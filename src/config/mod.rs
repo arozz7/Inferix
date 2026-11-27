@@ -1,0 +1,165 @@
+mod backend;
+mod kv_cache;
+mod logging;
+mod model;
+mod server;
+
+pub use backend::BackendConfig;
+pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
+pub use logging::LoggingConfig;
+pub use model::{LoadConfig, ModelConfig, ModelDefinition};
+pub use server::ServerConfig;
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+/// Top-level application configuration.
+///
+/// Loaded from `config.toml` via [`load_from_file`], then refined by
+/// [`AppConfig::apply_cli_overrides`] before use.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AppConfig {
+    /// HTTP server settings.
+    #[serde(default)]
+    pub server: ServerConfig,
+    /// Model loading and inference settings.
+    #[serde(default)]
+    pub model: ModelConfig,
+    /// KV cache compression settings.
+    #[serde(default)]
+    pub kv_cache: KvCacheConfig,
+    /// llama-server subprocess backend settings.
+    #[serde(default)]
+    pub backend: BackendConfig,
+    /// Named model registry (`[[models]]` in TOML).
+    ///
+    /// Agents select a model by sending its `name` as the OpenAI `model` field.
+    /// Absent → empty list (server uses `[model] model_path` directly).
+    #[serde(default)]
+    pub models: Vec<ModelDefinition>,
+    /// Log file output and retention settings.
+    #[serde(default)]
+    pub logging: LoggingConfig,
+}
+
+impl AppConfig {
+    /// Override config values with any fields that were explicitly set on the CLI.
+    pub fn apply_cli_overrides(&mut self, overrides: &CliOverrides) {
+        if let Some(ref p) = overrides.model_path {
+            self.model.model_path = p.clone();
+        }
+        if let Some(port) = overrides.port {
+            self.server.port = port;
+        }
+        if let Some(ctx) = overrides.context_size {
+            self.model.context_size = ctx;
+        }
+        if let Some(layers) = overrides.n_gpu_layers {
+            self.model.n_gpu_layers = layers;
+        }
+        if let Some(type_k) = overrides.kv_type_k {
+            self.kv_cache.type_k = type_k;
+        }
+        if let Some(type_v) = overrides.kv_type_v {
+            self.kv_cache.type_v = type_v;
+        }
+    }
+}
+
+/// CLI-supplied values that override the corresponding `config.toml` settings.
+///
+/// All fields are `Option` — only `Some` fields overwrite the loaded config.
+#[derive(Debug, Default)]
+pub struct CliOverrides {
+    /// Override `[model] model_path`.
+    pub model_path: Option<std::path::PathBuf>,
+    /// Override `[server] port`.
+    pub port: Option<u16>,
+    /// Override `[model] context_size`.
+    pub context_size: Option<u32>,
+    /// Override `[model] n_gpu_layers`.
+    pub n_gpu_layers: Option<i32>,
+    /// Override `[kv_cache] type_k`.
+    pub kv_type_k: Option<KvType>,
+    /// Override `[kv_cache] type_v`.
+    pub kv_type_v: Option<KvType>,
+}
+
+/// Load [`AppConfig`] from a TOML file at `path`.
+///
+/// Missing TOML sections fall back to their [`Default`] implementations.
+/// Returns an error if the file cannot be read or contains invalid TOML.
+pub fn load_from_file(path: &Path) -> Result<AppConfig> {
+    let raw = std::fs::read_to_string(path)
+        .with_context(|| format!("failed to read config file: {}", path.display()))?;
+    toml::from_str(&raw).with_context(|| format!("invalid TOML in config file: {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXAMPLE: &str = include_str!("../../config.example.toml");
+
+    /// Dotted paths of every key in `value`, descending into tables.
+    fn key_paths(prefix: &str, value: &toml::Value, out: &mut Vec<String>) {
+        if let toml::Value::Table(table) = value {
+            for (key, child) in table {
+                let path = format!("{prefix}.{key}");
+                out.push(path.clone());
+                key_paths(&path, child, out);
+            }
+        }
+    }
+
+    #[test]
+    fn example_config_loads() {
+        let config: AppConfig = toml::from_str(EXAMPLE).expect("example config must parse");
+
+        assert_eq!(config.server.port, 7432);
+        assert_eq!(config.backend.internal_port, 7433);
+        assert_eq!(config.model.context_size, 32768);
+        assert_eq!(config.kv_cache.strategy, KvStrategy::LlamaNative);
+    }
+
+    /// Unknown keys are ignored when loading, so a misspelled example key would
+    /// go unnoticed. Every example key must survive a round trip.
+    #[test]
+    fn example_config_has_no_unknown_keys() {
+        let config: AppConfig = toml::from_str(EXAMPLE).expect("example config must parse");
+        let written: toml::Value = toml::from_str(EXAMPLE).expect("example must be TOML");
+        let known = toml::Value::try_from(config).expect("config must serialize");
+
+        let (mut written_paths, mut known_paths) = (Vec::new(), Vec::new());
+        key_paths("", &written, &mut written_paths);
+        key_paths("", &known, &mut known_paths);
+
+        let unknown: Vec<_> = written_paths
+            .iter()
+            .filter(|path| !known_paths.contains(path))
+            .collect();
+        assert!(unknown.is_empty(), "unknown example keys: {unknown:?}");
+    }
+
+    #[test]
+    fn removed_backend_variant_is_a_clear_error() {
+        let toml = "[backend]\nvariant = \"turbo_quant\"\nbinary_path = \"llama-server\"\n";
+
+        let message = toml::from_str::<AppConfig>(toml).unwrap_err().to_string();
+
+        assert!(message.contains("turbo_quant"), "{message}");
+        assert!(message.contains("llama_server"), "{message}");
+    }
+
+    #[test]
+    fn removed_kv_strategy_is_a_clear_error() {
+        let toml = "[kv_cache]\nstrategy = \"turbo_quant\"\n";
+
+        let message = toml::from_str::<AppConfig>(toml).unwrap_err().to_string();
+
+        assert!(message.contains("turbo_quant"), "{message}");
+        assert!(message.contains("llama_native"), "{message}");
+    }
+}

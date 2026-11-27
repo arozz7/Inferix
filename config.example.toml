@@ -1,0 +1,68 @@
+# Inferix example configuration.
+#
+# Copy to config.toml (gitignored) and edit the paths for your machine:
+#   Copy-Item config.example.toml config.toml
+#
+# To keep several configurations, pass one with `--config <file>`.
+
+[server]
+host                    = "127.0.0.1"
+port                    = 7432
+max_concurrent_requests = 4
+request_timeout_secs    = 300
+
+[backend]
+variant              = "llama_server"
+binary_path          = "C:/llama/llama-server.exe"   # your llama-server binary
+internal_port        = 7433                          # Inferix proxies 7432 -> 7433
+startup_timeout_secs = 180
+restart_on_crash     = true
+
+# Speculative decoding. Measure with and without it on your hardware: it can
+# slow prompt processing considerably. Remove both lines to turn it off.
+# spec_type        = "draft-mtp"
+# spec_draft_n_max = 4
+
+# Defaults used when neither the request nor the model entry sets a value.
+temperature = 1.0
+top_p       = 0.95
+min_p       = 0.0
+
+# Extra llama-server flags appended to every model.
+extra_flags = ["--flash-attn", "on", "--parallel", "1"]
+
+[model]
+model_path   = "C:/llama/models/your-model.gguf"
+# mmproj_path = "C:/llama/models/mmproj-F16.gguf"    # vision models only
+models_dir   = "C:/llama/models"                     # scanned by `inferix list`
+
+n_gpu_layers = -1      # -1 offloads all layers
+main_gpu     = 0       # device index; check `llama-server --list-devices`
+# tensor_split = [1.0, 1.0]   # only to split one model across GPUs
+
+context_size = 32768
+batch_size   = 2048
+threads      = 8
+model_idle_timeout_secs = 1800   # idle time before a client may switch models
+
+[kv_cache]
+type_k   = "f16"   # f32 | f16 | bf16 | q8_0 | q4_0 | q4_1 | iq4_nl | q5_0 | q5_1
+type_v   = "f16"
+strategy = "llama_native"
+# memory_budget_mb = 8192   # host RAM for the prompt cache (--cache-ram)
+
+[logging]
+log_dir            = "logs"
+log_retention_days = 7        # 0 keeps logs forever
+file_log_level     = "info"
+stdout_log_level   = "info"
+# Writes full prompts and responses to logs/. Leave off unless debugging.
+log_conversations  = false
+
+# Named models. Clients select one by sending its `name` as the `model` field.
+# [[models]]
+# name         = "my-second-model"
+# path         = "C:/llama/models/second-model.gguf"
+# context_size = 8192
+# [models.load]
+# temperature  = 0.6

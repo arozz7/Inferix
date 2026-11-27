@@ -1,0 +1,54 @@
+# Rust
+/target/
+Cargo.lock
+**/*.rs.bk
+
+# Build artifacts
+*.pdb
+*.exp
+*.lib
+*.dll
+*.exe
+
+# CUDA build artifacts
+*.cu.o
+*.fatbin
+
+# Local coordination note; names other private projects
+docs/suite-status.md
+
+# Machine-specific config (copy config.example.toml)
+config.toml
+config.local.toml
+
+# Benchmark output
+bench_results.json
+bench_results_*.json
+
+# Logs
+*.log
+logs/
+
+# IDE
+.idea/
+.vscode/settings.json
+.vscode/launch.json
+*.iml
+.claude/
+.agent/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Env files
+.env
+.env.*
+
+# Large model files — never commit these
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth

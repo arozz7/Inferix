@@ -1,0 +1,1 @@
+Write a detailed technical explanation of how transformer attention mechanisms work, including the mathematical formulation of scaled dot-product attention, the role of query, key, and value matrices, multi-head attention, and why positional encodings are necessary. Include concrete examples and explain the computational complexity.
