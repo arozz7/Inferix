@@ -25,6 +25,7 @@ own Anthropic endpoint instead of translating it to the OpenAI form.
 | `README.md`, `config.example.toml` | Describe the new behavior. |
 | `docs/claude-code-setup.md` | Claude Code section rewritten for `/v1/messages`. |
 | `Cargo.toml` | Test-only `tokio` feature for a clock tests can advance. |
+| `run.ps1` | Runs from the project folder, takes `-Config` and `serve` options, stops if the config file is missing. |
 
 ## Moved code
 
@@ -99,6 +100,10 @@ b12774 and the two-GPU 256K setup, on Qwen3.8-27B:
 - 256K, OpenAI route, run before the opening message was added: a cold read took
   504 s and found the planted detail; returning after an unrelated request took
   54 s with 344 new prompt tokens.
+
+Pi 0.73.1 through the OpenAI route: a two-step task with its read, write and edit
+tools passed, and the user then ran a short session (4 requests, no errors, the
+prompt cache reused).
 
 ## Assumptions and risks
 

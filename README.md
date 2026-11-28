@@ -157,19 +157,27 @@ To keep several configurations, pass one with `--config <file>`. The file replac
 ### 3. Build and run
 
 ```powershell
-# Windows — recommended (sets env vars, starts server)
+# Windows: builds if needed, then starts the server with config.toml
 .\run.ps1
-
-# Or directly:
-cargo build --release
-cargo run --release -- serve
+.\run.ps1 -Config other.toml      # another configuration
+.\run.ps1 --port 7500             # extra `serve` options
 ```
 
 ```sh
-# macOS / Linux
-cargo build --release
-./target/release/inferix serve
+# macOS / Linux, or without the script (`--config` goes before `serve`)
+cargo run --release -- --config config.toml serve
 ```
+
+The server is ready when it logs `API server listening`; loading a large model can
+take a minute or more. Check it from another window, and stop it with Ctrl+C:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:7432/health
+```
+
+Only one Inferix can run at a time. Stop it before rebuilding: Windows cannot
+replace a running program. If it stops during startup, the reason is printed in
+its window.
 
 ### Other commands
 
@@ -203,7 +211,7 @@ Full `config.toml` settings:
 | `extra_flags` | `[]` | Extra CLI flags passed verbatim to llama-server |
 | `restart_on_crash` | `true` | Auto-restart subprocess on unexpected exit |
 | `startup_timeout_secs` | `180` | Max seconds to wait for llama-server `/health` |
-| `temperature` / `top_p` / `min_p` / `top_k` | unset | Sampling used when the request omits it (`top_k` is 20 if unset here too) |
+| `temperature` / `top_p` / `min_p` / `top_k` | unset | Sampling used when the request omits it. Unset `temperature` and `top_p` become 0.6 and 0.95; unset `top_k` and `min_p` are left to llama-server (`top_k` 40) |
 
 **`[model]`**
 
@@ -441,19 +449,44 @@ Building on Windows needs the Visual Studio 2022 C++ build tools.
 
 ## Claude Code Integration
 
-Once the server is running, configure Claude Code:
+Claude Code uses the Anthropic API at `/v1/messages`. See
+[`docs/claude-code-setup.md`](docs/claude-code-setup.md); this setup has not been
+tested with Claude Code yet.
+
+## Pi Integration
+
+Tested with [Pi](https://pi.dev) 0.73.1. Add a provider to
+`~/.pi/agent/models.json`:
 
 ```json
 {
-  "openai": {
-    "apiKey": "local",
-    "baseUrl": "http://127.0.0.1:7432/v1",
-    "model": "Qwen3.6-27B-Q6_K"
+  "providers": {
+    "local-server": {
+      "baseUrl": "http://127.0.0.1:7432/v1",
+      "api": "openai-completions",
+      "apiKey": "none",
+      "models": [
+        {
+          "id": "Qwen3.8-27B-UD-Q6_K_M",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 262144,
+          "maxTokens": 32768
+        }
+      ]
+    }
   }
 }
 ```
 
-See [`docs/claude-code-setup.md`](docs/claude-code-setup.md) for full instructions.
+Then, in your project folder:
+
+```powershell
+pi --provider local-server --model Qwen3.8-27B-UD-Q6_K_M
+```
+
+Set `contextWindow` to the model's `context_size`. Pi's thinking level has no
+effect: set `reasoning_effort` in the Inferix config.
 
 ## Agent Integration
 

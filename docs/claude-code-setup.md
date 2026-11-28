@@ -5,7 +5,7 @@ local inference backend.
 
 ## Prerequisites
 
-1. Inferix server running: `cargo run --release -- serve`
+1. Inferix server running: `.un.ps1` (see the README)
 2. Verify it's up: `curl http://127.0.0.1:7432/health`
 
 ## Claude Code
