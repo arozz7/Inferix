@@ -15,6 +15,7 @@
 //! | POST   | `/v1/admin/load`         | both      |
 
 mod error;
+mod llama_args;
 pub mod llama_process;
 pub mod proxy;
 mod routes;
@@ -32,7 +33,7 @@ use axum::Router;
 use tokio::sync::RwLock;
 use tracing::info;
 
-use crate::config::AppConfig;
+use crate::config::{apply_definition, AppConfig};
 use crate::conversation_log::ConversationLogger;
 use crate::metrics::MetricsCollector;
 use crate::model::registry::ModelRegistry;
@@ -46,8 +47,10 @@ use llama_process::{LlamaProcess, ProcessState};
 pub struct AppState {
     /// The running llama-server subprocess. Swapped on `POST /v1/admin/load`.
     pub process: Arc<RwLock<Arc<LlamaProcess>>>,
-    /// Active configuration. Written by admin/load to change model path.
+    /// Configuration of the running model. Replaced on every model switch.
     pub config: Arc<RwLock<Arc<AppConfig>>>,
+    /// Configuration read at startup; every model switch starts from it.
+    pub base_config: Arc<AppConfig>,
     /// Rolling request metrics + GPU telemetry.
     pub metrics: Arc<MetricsCollector>,
     /// Set to `true` while a model switch is in progress.
@@ -108,10 +111,17 @@ impl AppState {
     pub async fn trigger_model_switch(&self, name: &str) -> bool {
         let config = self.config_snapshot().await;
 
-        let Some(def) = ModelRegistry::resolve(name, &config) else {
+        let Some(def) = ModelRegistry::resolve(name, &self.base_config) else {
             tracing::warn!(model = %name, "model not found in registry or models_dir — ignoring switch request");
             return false;
         };
+
+        // A registry name can differ from the file name of the loaded model;
+        // reloading identical settings would only interrupt the client.
+        let new_config = apply_definition(&self.base_config, &def);
+        if new_config.same_settings(&config) {
+            return false;
+        }
 
         // Idle guard: refuse the switch while the model has been recently used.
         let timeout_secs = config.model.model_idle_timeout_secs;
@@ -142,27 +152,6 @@ impl AppState {
             return true;
         }
 
-        // Build updated config from the definition, falling back to base values.
-        let mut new_config = (*config).clone();
-        new_config.model.model_path = def.path;
-        if let Some(ctx) = def.context_size {
-            new_config.model.context_size = ctx;
-        }
-        if let Some(layers) = def.n_gpu_layers {
-            new_config.model.n_gpu_layers = layers;
-        }
-        if let Some(gpu) = def.main_gpu {
-            new_config.model.main_gpu = gpu;
-        }
-        if let Some(batch) = def.batch_size {
-            new_config.model.batch_size = batch;
-        }
-        if let Some(split) = def.tensor_split {
-            new_config.model.tensor_split = split;
-        }
-        if let Some(load) = def.load {
-            apply_load_overrides(&mut new_config, load);
-        }
         let new_config = Arc::new(new_config);
 
         let state = self.clone();
@@ -194,41 +183,6 @@ impl AppState {
         });
 
         true
-    }
-}
-
-/// Merge a resolved model's `[models.load]` overrides onto a cloned config's
-/// `[backend]` section. `Some` fields win; `None` leaves the existing
-/// `[backend]` global value untouched. Shared by [`AppState::trigger_model_switch`]
-/// so the merge behavior can't drift between call sites that resolve a
-/// [`crate::config::ModelDefinition`] before starting `llama-server`.
-fn apply_load_overrides(config: &mut AppConfig, load: crate::config::LoadConfig) {
-    if let Some(spec_type) = load.spec_type {
-        config.backend.spec_type = Some(spec_type);
-    }
-    if let Some(n_max) = load.spec_draft_n_max {
-        config.backend.spec_draft_n_max = Some(n_max);
-    }
-    if let Some(draft_model) = load.draft_model {
-        config.backend.draft_model = Some(draft_model);
-    }
-    if let Some(kwargs) = load.chat_template_kwargs {
-        config.backend.chat_template_kwargs = Some(kwargs);
-    }
-    if let Some(reasoning_preserve) = load.reasoning_preserve {
-        config.backend.reasoning_preserve = Some(reasoning_preserve);
-    }
-    if let Some(temperature) = load.temperature {
-        config.backend.temperature = Some(temperature);
-    }
-    if let Some(top_p) = load.top_p {
-        config.backend.top_p = Some(top_p);
-    }
-    if let Some(min_p) = load.min_p {
-        config.backend.min_p = Some(min_p);
-    }
-    if !load.extra_flags.is_empty() {
-        config.backend.extra_flags.extend(load.extra_flags);
     }
 }
 
@@ -344,6 +298,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
 
     let state = AppState {
         process: Arc::new(RwLock::new(Arc::new(process))),
+        base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),
         metrics,
         switching: Arc::new(AtomicBool::new(false)),

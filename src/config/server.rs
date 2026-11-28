@@ -9,8 +9,14 @@ pub struct ServerConfig {
     pub port: u16,
     /// Maximum number of requests processed concurrently (default: `4`).
     pub max_concurrent_requests: usize,
-    /// Per-request timeout in seconds (default: `300`).
-    pub request_timeout_secs: u64,
+    /// Removed setting, read only so that startup can tell users to delete it.
+    /// There is no request time limit.
+    #[serde(
+        default,
+        rename = "request_timeout_secs",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removed_request_timeout_secs: Option<u64>,
 }
 
 impl Default for ServerConfig {
@@ -19,7 +25,7 @@ impl Default for ServerConfig {
             host: "127.0.0.1".to_string(),
             port: 7432,
             max_concurrent_requests: 4,
-            request_timeout_secs: 300,
+            removed_request_timeout_secs: None,
         }
     }
 }
