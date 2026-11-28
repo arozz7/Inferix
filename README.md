@@ -177,7 +177,7 @@ Invoke-RestMethod http://127.0.0.1:7432/health
 
 Only one Inferix can run at a time. Stop it before rebuilding: Windows cannot
 replace a running program. If it stops during startup, the reason is printed in
-its window.
+its window and written to the log file.
 
 ### Other commands
 

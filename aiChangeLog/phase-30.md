@@ -25,6 +25,8 @@ own Anthropic endpoint instead of translating it to the OpenAI form.
 | `README.md`, `config.example.toml` | Describe the new behavior. |
 | `docs/claude-code-setup.md` | Claude Code section rewritten for `/v1/messages`. |
 | `Cargo.toml` | Test-only `tokio` feature for a clock tests can advance. |
+| `src/failure_log.rs`, `failure_log_tests.rs` | New. Writes the reason for a failed command to the log. |
+| `src/main.rs` | Commands run through `run_command`, whose errors are logged. |
 | `run.ps1` | Runs from the project folder, takes `-Config` and `serve` options, stops if the config file is missing. |
 
 ## Moved code
@@ -84,7 +86,7 @@ own Anthropic endpoint instead of translating it to the OpenAI form.
 
 ## Verification
 
-`scripts/dev/verify.ps1` passed (133 tests). Through port 7432 with llama-server
+`scripts/dev/verify.ps1` passed (135 tests). Through port 7432 with llama-server
 b12774 and the two-GPU 256K setup, on Qwen3.8-27B:
 
 - Read, answer and file write: 3 of 3 rounds on each route, and the OpenAI route
@@ -104,6 +106,10 @@ b12774 and the two-GPU 256K setup, on Qwen3.8-27B:
 Pi 0.73.1 through the OpenAI route: a two-step task with its read, write and edit
 tools passed, and the user then ran a short session (4 requests, no errors, the
 prompt cache reused).
+
+A server start with a missing llama-server binary, and one with a broken config
+file, each wrote the reason to a log file. A config file that cannot be read is
+logged to `logs/` with the default settings, and no old log is deleted.
 
 ## Assumptions and risks
 

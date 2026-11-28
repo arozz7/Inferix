@@ -1,5 +1,8 @@
 mod config;
 mod conversation_log;
+mod failure_log;
+#[cfg(test)]
+mod failure_log_tests;
 mod gpu_stats;
 mod inference;
 mod kv_cache;
@@ -20,6 +23,7 @@ use tracing_subscriber::prelude::*;
 use tracing_subscriber::{fmt, EnvFilter};
 
 use config::{load_from_file, AppConfig, CliOverrides, KvCacheConfig, KvType, LoggingConfig};
+use failure_log::log_failure;
 use inference::engine::{ChatMessage, ChatRequest, InferenceEngine};
 use model::backend::{GenerateEvent, SamplerParams};
 use model::registry::ModelRegistry;
@@ -112,8 +116,11 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     // Load config before initialising tracing so the file appender knows where to write.
-    let mut app_config = if cli.config.exists() {
-        load_from_file(&cli.config)?
+    let app_config = if cli.config.exists() {
+        match load_from_file(&cli.config) {
+            Ok(config) => config,
+            Err(error) => return report_config_failure(error),
+        }
     } else {
         eprintln!(
             "warn: config file not found at '{}' — using built-in defaults",
@@ -130,23 +137,40 @@ async fn main() -> Result<()> {
         tracing::warn!("{warning}");
     }
 
-    match cli.command {
+    let result = run_command(cli.command, app_config).await;
+    log_failure(result)
+}
+
+/// Run the chosen command. Every error it returns is logged by the caller.
+async fn run_command(command: Command, mut config: AppConfig) -> Result<()> {
+    match command {
         Command::Serve(args) => {
             let overrides = serve_overrides(&args)?;
-            app_config.apply_cli_overrides(&overrides);
-            cmd_serve(app_config).await
+            config.apply_cli_overrides(&overrides);
+            cmd_serve(config).await
         }
         Command::Run(args) => {
             let overrides = run_overrides(&args);
-            app_config.apply_cli_overrides(&overrides);
-            cmd_run(app_config).await
+            config.apply_cli_overrides(&overrides);
+            cmd_run(config).await
         }
         Command::Bench(args) => {
-            app_config.apply_cli_overrides(&CliOverrides::default());
-            cmd_bench(app_config, args).await
+            config.apply_cli_overrides(&CliOverrides::default());
+            cmd_bench(config, args).await
         }
-        Command::List => cmd_list(&app_config),
+        Command::List => cmd_list(&config),
     }
+}
+
+/// Record that the config file could not be loaded. The log settings are in that
+/// file, so the default ones are used, without deleting any old log.
+fn report_config_failure(error: anyhow::Error) -> Result<()> {
+    let logging = LoggingConfig {
+        log_retention_days: 0,
+        ..LoggingConfig::default()
+    };
+    let _log_guard = init_tracing(&logging)?;
+    log_failure(Err(error))
 }
 
 // ─── Override builders ────────────────────────────────────────────────────────
