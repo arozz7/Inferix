@@ -1,8 +1,9 @@
 # Plan: model switching, per-model settings and native tool calls (phases 29-31)
 
 Status: **approved 2026-11-28** with the recommended choices for D1 to D5.
-Phase 29 is implemented (see `aiChangeLog/phase-29.md`); phases 30 and 31 are
-not started. The tables below describe the code as it was before phase 29.
+Phase 29 is implemented (see `aiChangeLog/phase-29.md`), as are tasks 30.1 and
+30.2 (`aiChangeLog/phase-30.md`). The rest is not started. The tables below
+describe the code as it was before phase 29.
 
 ## Why
 

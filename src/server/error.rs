@@ -8,6 +8,7 @@ use serde_json::json;
 /// Wraps [`anyhow::Error`] so handler functions can return `Result<T, ApiError>`.
 ///
 /// Serialises to `{"error":{"message":"...","type":"api_error"}}` with HTTP 500.
+#[derive(Debug)]
 pub struct ApiError(anyhow::Error);
 
 impl IntoResponse for ApiError {

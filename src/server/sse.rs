@@ -22,6 +22,9 @@ pub fn sse_response(
 ///
 /// Panics if serialisation fails (only possible for non-serialisable types,
 /// which never appear here).
+///
+/// Unused since phase 30; kept until removal is approved after phase 31.
+#[allow(dead_code)]
 pub fn data_event(value: &impl serde::Serialize) -> Event {
     Event::default()
         .data(serde_json::to_string(value).expect("serialisation of SSE payload must not fail"))

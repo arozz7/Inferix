@@ -13,8 +13,8 @@ Client (7432) → Inferix → llama-server (7433)
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
-it spawns `llama-server`, health-checks it, proxies requests, injects tool-call
-scaffolding for Qwen3, and exposes Prometheus metrics + a hot-swap admin API.
+it spawns `llama-server`, health-checks it, forwards requests, translates the
+Anthropic API, and exposes Prometheus metrics + a hot-swap admin API.
 
 ## Status
 
@@ -37,7 +37,8 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | OpenAI-compatible HTTP API (`/v1/chat/completions`) | 6 | Done |
 | Streaming SSE responses (proxy) | 6 | Done |
 | Anthropic API translation layer | 6 | Done |
-| Qwen3 tool-call XML injection + parsing | 6 | Done |
+| Native tool calls, images and reasoning on the OpenAI route | 30 | Done |
+| Qwen3 tool-call XML injection + parsing (Anthropic route only) | 6 | Done |
 | MTP speculative decoding (`--spec-type draft-mtp`) | 6 | Done |
 | Prometheus metrics (`/metrics`) | 6 | Done |
 | Admin API — hot-swap model, restart | 6 | Done |
@@ -280,6 +281,14 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
 | `GET` | `/v1/models` | List available models |
 
+`/v1/chat/completions` forwards the request to llama-server as received,
+including `tools`, `tool_choice`, images and earlier `reasoning_content`, and
+returns its `tool_calls` and `reasoning_content`. Inferix only fills in omitted
+`max_tokens` and sampling values, and replaces the reply's `id` and `model`.
+Errors from llama-server keep their status and body. Two exceptions: a client's
+`reasoning_effort` is ignored (set it per model in the config), and tool calls
+need a llama-server build and model template that support them.
+
 ### Observability
 
 | Method | Path | Description |
@@ -390,7 +399,9 @@ logs/conversations.2025-05-17.jsonl
 }
 ```
 
-`messages` contains the **prepared** messages (after tool injection into the system prompt), so the record reflects exactly what the model received.
+`messages` holds the messages sent to llama-server as text: images appear as
+`[image_url]`, and tool definitions are not logged. On the Anthropic route they
+include the tool instructions added to the system prompt.
 
 Enable in `config.toml`:
 ```toml

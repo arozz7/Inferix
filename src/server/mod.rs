@@ -17,11 +17,25 @@
 mod error;
 mod llama_args;
 pub mod llama_process;
+mod openai_reply;
+#[cfg(test)]
+mod openai_reply_tests;
+mod openai_request;
+#[cfg(test)]
+mod openai_request_tests;
 pub mod proxy;
+mod reply_summary;
+#[cfg(test)]
+mod reply_summary_tests;
 mod routes;
 mod sse;
+mod sse_decoder;
+#[cfg(test)]
+mod sse_decoder_tests;
 pub mod stream_parser;
+mod tracking;
 pub mod types;
+mod upstream;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
