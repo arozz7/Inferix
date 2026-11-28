@@ -46,8 +46,19 @@ of `config.toml` with a test key and one listed origin, listening on 127.0.0.1.
 - The phase 31 tool script passed 4/4, and two Pi 0.73.1 file tasks with
   `apiKey` `none` gave correct results.
 
-Not run live: a request from another device, or from this machine's network
-address. Those rules are covered by tests with a network address as the sender.
+Later the same day, listening on the network with a key set and a firewall rule
+for TCP 7432 (private networks, local subnet):
+
+- The health check, run by the user on a laptop with the key, worked.
+- Sent to the server's own network address, `/health` without a key or with a
+  wrong one got 401, and with the right one 200, both as `Authorization: Bearer`
+  and as `x-api-key`. The refusals were logged with the sender; the key appeared
+  in no log.
+- `/health` over loopback still needed no key.
+
+Not run live from another device: refusals, chat, tool calls and an agent
+session. Those access rules are covered by tests with a network address as the
+sender.
 
 ## Assumptions and risks
 
