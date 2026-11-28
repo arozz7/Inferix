@@ -10,6 +10,7 @@ commit, authored without an email address.
 - Added `config.example.toml`; `config.toml` is now gitignored.
 - Corrected the advice to use `config.local.toml`, which the server never read.
   Use `--config <file>` instead.
+- Added the MIT `LICENSE` file named in `Cargo.toml`.
 - Added `scripts/dev/verify.ps1` (format, lint, build, tests, file sizes).
 - The CI workflow now runs only when started by hand.
 - `scripts/build-backend.ps1` defaults to `C:/llama`; pass `-OutputDir` to use
