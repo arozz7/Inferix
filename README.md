@@ -13,8 +13,8 @@ Client (7432) → Inferix → llama-server (7433)
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
-it spawns `llama-server`, health-checks it, forwards requests, translates the
-Anthropic API, and exposes Prometheus metrics + a hot-swap admin API.
+it spawns `llama-server`, health-checks it, forwards requests for both APIs,
+and exposes Prometheus metrics + a hot-swap admin API.
 
 ## Status
 
@@ -36,9 +36,8 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | llama-server subprocess manager | 6 | Done |
 | OpenAI-compatible HTTP API (`/v1/chat/completions`) | 6 | Done |
 | Streaming SSE responses (proxy) | 6 | Done |
-| Anthropic API translation layer | 6 | Done |
-| Native tool calls, images and reasoning on the OpenAI route | 30 | Done |
-| Qwen3 tool-call XML injection + parsing (Anthropic route only) | 6 | Done |
+| Anthropic-compatible HTTP API (`/v1/messages`) | 6 | Done |
+| Native tool calls, images and reasoning on both APIs | 30 | Done |
 | MTP speculative decoding (`--spec-type draft-mtp`) | 6 | Done |
 | Prometheus metrics (`/metrics`) | 6 | Done |
 | Admin API — hot-swap model, restart | 6 | Done |
@@ -289,6 +288,23 @@ Errors from llama-server keep their status and body. Two exceptions: a client's
 `reasoning_effort` is ignored (set it per model in the config), and tool calls
 need a llama-server build and model template that support them.
 
+`/v1/messages` forwards to llama-server's own Anthropic endpoint in the same
+way. Tool calls come back as `tool_use` blocks and reasoning as `thinking`
+blocks. Inferix also:
+
+- sends `system` messages inside `messages` as user messages;
+- applies `tool_choice` `none` and a named tool by limiting the tools offered;
+- leaves out tools without an `input_schema` (web search and other tools that
+  Anthropic defines);
+- ignores `output_config.effort`;
+- closes each reply block before the next one starts, reports `stop_sequence`
+  when a stop sequence ended the reply, and returns errors in the Anthropic
+  shape.
+
+llama-server drops content blocks it does not know, such as `document`, without
+an error. `/v1/messages/count_tokens` is not served. Both routes accept request
+bodies up to 64 MB.
+
 ### Observability
 
 | Method | Path | Description |
@@ -400,8 +416,8 @@ logs/conversations.2025-05-17.jsonl
 ```
 
 `messages` holds the messages sent to llama-server as text: images appear as
-`[image_url]`, and tool definitions are not logged. On the Anthropic route they
-include the tool instructions added to the system prompt.
+`[image_url]` (`[image]` on the Anthropic route), and tool definitions are not
+logged.
 
 Enable in `config.toml`:
 ```toml

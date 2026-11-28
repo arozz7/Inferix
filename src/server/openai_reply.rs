@@ -4,27 +4,18 @@
 //! Only the request id and model name are replaced (llama-server reports the
 //! model's file path).
 
-use std::convert::Infallible;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use axum::http::{header, StatusCode};
 use axum::response::sse::Event;
-use axum::response::{IntoResponse, Response};
-use futures::stream::BoxStream;
-use futures::StreamExt;
+use axum::response::Response;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
 
 use crate::server::error::ApiError;
 use crate::server::openai_request::PreparedRequest;
+use crate::server::relay::{relay, ReplyFormat, Step};
 use crate::server::reply_summary::ReplySummary;
-use crate::server::sse::sse_response;
-use crate::server::sse_decoder::SseDecoder;
 use crate::server::tracking::{RequestInfo, RequestTracker};
-use crate::server::upstream::{Upstream, UpstreamReply};
-
-type Events = mpsc::Sender<Result<Event, Infallible>>;
+use crate::server::upstream::Upstream;
 
 /// Send `request` to the backend and build the client's response.
 pub async fn respond(
@@ -32,126 +23,55 @@ pub async fn respond(
     request: PreparedRequest,
     tracker: RequestTracker,
 ) -> Result<Response, ApiError> {
-    let reply = match upstream.chat(request.body).await {
-        Ok(reply) => reply,
-        Err(error) => {
-            tracker.fail(&error.to_string());
-            return Err(error.into());
-        }
+    let format = OpenAiReply {
+        include_usage: request.include_usage,
     };
-    if !reply.status.is_success() {
-        return pass_through_error(reply, tracker).await;
-    }
-    if request.stream {
-        Ok(streamed(reply.body, tracker, request.include_usage))
-    } else {
-        complete(reply, tracker).await
-    }
+    relay(upstream, request.body, request.stream, format, tracker).await
 }
 
-/// Give the client the backend's own error, so that it can tell, for example,
-/// that its prompt is too long.
-async fn pass_through_error(
-    reply: UpstreamReply,
-    tracker: RequestTracker,
-) -> Result<Response, ApiError> {
-    let status = reply.status;
-    let body = reply.into_bytes().await.unwrap_or_default();
-    tracker.fail(&format!(
-        "llama-server returned {status}: {}",
-        String::from_utf8_lossy(&body)
-    ));
-    Ok(json_response(status, body))
-}
-
-async fn complete(reply: UpstreamReply, tracker: RequestTracker) -> Result<Response, ApiError> {
-    let status = reply.status;
-    let bytes = match reply.into_bytes().await {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            tracker.fail(&error);
-            return Err(anyhow::anyhow!("failed to read upstream body: {error}").into());
-        }
-    };
-    let Ok(mut body) = serde_json::from_slice::<Value>(&bytes) else {
-        tracker.fail("the backend's reply is not JSON");
-        return Ok(json_response(status, bytes));
-    };
-    rewrite_completion(&mut body, tracker.info());
-    let summary = ReplySummary::from_completion(&body);
-    tracker.complete(&summary).await;
-    Ok(json_response(status, body.to_string().into_bytes()))
-}
-
-fn streamed(
-    body: BoxStream<'static, Result<axum::body::Bytes, String>>,
-    tracker: RequestTracker,
+struct OpenAiReply {
+    /// The client asked for the token counts at the end of a stream.
     include_usage: bool,
-) -> Response {
-    let (tx, rx) = mpsc::channel(256);
-    tokio::spawn(forward(body, tracker, include_usage, tx));
-    sse_response(ReceiverStream::new(rx))
 }
 
-/// Copy the backend's stream to the client until it ends or the client leaves.
-async fn forward(
-    mut body: BoxStream<'static, Result<axum::body::Bytes, String>>,
-    mut tracker: RequestTracker,
-    include_usage: bool,
-    tx: Events,
-) {
-    // llama-server sends nothing until it has read the prompt, which can take
-    // minutes. Some clients give up if no message arrives, so open at once.
-    if !send(&tx, opening_chunk(tracker.info()).to_string()).await {
-        return;
+impl ReplyFormat for OpenAiReply {
+    fn opening(&self, info: &RequestInfo) -> Event {
+        event(&opening_chunk(info))
     }
-    let mut decoder = SseDecoder::default();
-    let mut summary = ReplySummary::default();
-    'read: while let Some(piece) = body.next().await {
-        let piece = match piece {
-            Ok(piece) => piece,
-            Err(error) => return interrupt(tracker, &tx, &error).await,
-        };
-        for data in decoder.push(&piece) {
-            if data == "[DONE]" {
-                break 'read;
-            }
-            let Ok(chunk) = serde_json::from_str::<Value>(&data) else {
-                tracing::warn!("skipped a stream line that is not JSON");
-                continue;
+
+    fn stream_message(
+        &mut self,
+        chunk: Value,
+        info: &RequestInfo,
+        summary: &mut ReplySummary,
+    ) -> Step {
+        if chunk["error"].is_object() {
+            return Step::Failed {
+                error: chunk["error"].to_string(),
+                event: event(&chunk),
             };
-            if chunk["error"].is_object() {
-                tracker.fail(&chunk["error"].to_string());
-                send(&tx, chunk.to_string()).await;
-                return;
-            }
-            if summary.add_chunk(&chunk) {
-                tracker.saw_output();
-            }
-            if let Some(chunk) = rewrite_chunk(chunk, tracker.info(), include_usage) {
-                if !send(&tx, chunk.to_string()).await {
-                    return;
-                }
-            }
         }
+        summary.add_chunk(&chunk);
+        let chunk = rewrite_chunk(chunk, info, self.include_usage);
+        Step::Forward(chunk.iter().map(event).collect())
     }
-    if summary.finish_reason.is_none() {
-        return interrupt(tracker, &tx, "the model server ended the reply early").await;
+
+    fn closing(&self) -> Event {
+        Event::default().data("[DONE]")
     }
-    tracker.complete(&summary).await;
-    send(&tx, "[DONE]".to_string()).await;
+
+    fn failure(&self, error: &str) -> Event {
+        event(&json!({"error": {"message": error, "type": "server_error"}}))
+    }
+
+    fn completion(&self, body: &mut Value, info: &RequestInfo) -> ReplySummary {
+        rewrite_completion(body, info);
+        ReplySummary::from_completion(body)
+    }
 }
 
-/// End a stream that cannot be completed, telling the client why.
-async fn interrupt(tracker: RequestTracker, tx: &Events, error: &str) {
-    tracker.fail(error);
-    let body = json!({"error": {"message": error, "type": "server_error"}});
-    send(tx, body.to_string()).await;
-}
-
-/// Returns `false` when the client has gone away.
-async fn send(tx: &Events, data: String) -> bool {
-    tx.send(Ok(Event::default().data(data))).await.is_ok()
+fn event(message: &Value) -> Event {
+    Event::default().data(message.to_string())
 }
 
 /// The first message of a stream, naming the speaker.
@@ -256,10 +176,6 @@ fn split_reasoning(content: &str) -> (String, Option<String>) {
         }
     }
     (content.to_string(), None)
-}
-
-fn json_response(status: StatusCode, body: Vec<u8>) -> Response {
-    (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
 #[cfg(test)]

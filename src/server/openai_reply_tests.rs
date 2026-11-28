@@ -1,52 +1,20 @@
 //! Tests for [`super::openai_reply`], run against a mock backend.
 
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::response::Response;
-use futures::future::BoxFuture;
-use futures::StreamExt;
 use serde_json::{json, Value};
 
 use super::openai_reply::respond;
 use super::openai_request::{ChatRequest, PreparedRequest};
-use super::sse_decoder::SseDecoder;
-use super::tracking::{RequestInfo, RequestTracker};
-use super::upstream::{Upstream, UpstreamReply};
+use super::test_support::{
+    data_lines, first_piece, json_messages, text, tracker, MockUpstream, SilentUpstream,
+};
+use super::upstream::Upstream;
 use crate::config::BackendConfig;
-use crate::conversation_log::ConversationLogger;
 use crate::metrics::MetricsCollector;
-
-/// A backend that answers with recorded bytes.
-struct MockUpstream {
-    status: StatusCode,
-    pieces: Vec<Result<Vec<u8>, String>>,
-    sent: Mutex<Option<Value>>,
-}
-
-impl MockUpstream {
-    fn ok(body: &str) -> Self {
-        Self {
-            status: StatusCode::OK,
-            // Small pieces, so that lines are split between them.
-            pieces: body.as_bytes().chunks(37).map(|c| Ok(c.to_vec())).collect(),
-            sent: Mutex::new(None),
-        }
-    }
-}
-
-impl Upstream for MockUpstream {
-    fn chat(&self, body: Value) -> BoxFuture<'_, anyhow::Result<UpstreamReply>> {
-        *self.sent.lock().unwrap() = Some(body);
-        let pieces = self.pieces.clone().into_iter();
-        let reply = UpstreamReply {
-            status: self.status,
-            body: futures::stream::iter(pieces.map(|p| p.map(Into::into))).boxed(),
-        };
-        Box::pin(async move { Ok(reply) })
-    }
-}
 
 fn prepared(extra: Value) -> PreparedRequest {
     let mut body = json!({"model": "m", "messages": [{"role": "user", "content": "hi"}]});
@@ -59,32 +27,14 @@ fn prepared(extra: Value) -> PreparedRequest {
 }
 
 async fn run(upstream: &dyn Upstream, extra: Value) -> (Arc<MetricsCollector>, Response) {
-    let metrics = MetricsCollector::start();
     let request = prepared(extra);
-    let tracker = RequestTracker::start(
-        Arc::clone(&metrics),
-        Arc::new(ConversationLogger::new("unused".into(), false).unwrap()),
-        RequestInfo {
-            id: "chatcmpl-test".into(),
-            model: "friendly-name".into(),
-            protocol: "openai",
-            stream: request.stream,
-            messages: request.log_messages(),
-        },
-    );
+    let (metrics, tracker) = tracker("chatcmpl-test", "openai", request.stream);
     let response = respond(upstream, request, tracker).await.unwrap();
     (metrics, response)
 }
 
-async fn text(response: Response) -> String {
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    String::from_utf8(bytes.to_vec()).unwrap()
-}
-
 async fn events(response: Response) -> Vec<String> {
-    SseDecoder::default().push(text(response).await.as_bytes())
+    data_lines(&text(response).await)
 }
 
 fn chunks(events: &[String]) -> Vec<Value> {
@@ -116,32 +66,12 @@ async fn streamed_tool_calls_reach_the_client() {
     assert_eq!(events.last().map(String::as_str), Some("[DONE]"));
 }
 
-/// A backend that accepts the request and then says nothing, as llama-server
-/// does while it reads a long prompt.
-struct SilentUpstream;
-
-impl Upstream for SilentUpstream {
-    fn chat(&self, _body: Value) -> BoxFuture<'_, anyhow::Result<UpstreamReply>> {
-        let reply = UpstreamReply {
-            status: StatusCode::OK,
-            body: futures::stream::pending().boxed(),
-        };
-        Box::pin(async move { Ok(reply) })
-    }
-}
-
 #[tokio::test]
 async fn a_stream_opens_before_the_backend_produces_anything() {
     let (_, response) = run(&SilentUpstream, json!({"stream": true})).await;
 
-    let mut body = response.into_body().into_data_stream();
-    let first = tokio::time::timeout(std::time::Duration::from_secs(5), body.next())
-        .await
-        .expect("nothing was sent")
-        .unwrap()
-        .unwrap();
+    let chunk = json_messages(&first_piece(response).await).remove(0);
 
-    let chunk = chunks(&SseDecoder::default().push(&first)).remove(0);
     assert_eq!(chunk["choices"][0]["delta"]["role"], "assistant");
     assert_eq!(chunk["object"], "chat.completion.chunk");
     assert_eq!(chunk["model"], "friendly-name");

@@ -10,11 +10,13 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use serde_json::json;
 
 use crate::model::registry::ModelRegistry;
 use crate::server::error::ApiError;
 use crate::server::openai_reply::respond;
 use crate::server::openai_request::ChatRequest;
+use crate::server::routes::{model_name, retry_later, SWITCHING_MESSAGE};
 use crate::server::tracking::{RequestInfo, RequestTracker};
 use crate::server::upstream::HttpUpstream;
 use crate::server::AppState;
@@ -51,7 +53,7 @@ pub async fn chat_completions(
 
     let proc = state.process_snapshot().await;
     let cfg = state.config_snapshot().await;
-    let model_name = model_name_from_config(&cfg);
+    let model_name = model_name(&cfg);
 
     let request = request.into_upstream(&cfg.backend);
     let info = RequestInfo {
@@ -73,7 +75,11 @@ pub async fn chat_completions(
     );
 
     let tracker = RequestTracker::start(state.metrics.clone(), state.conv_logger.clone(), info);
-    let upstream = HttpUpstream::new(proc.http_client().clone(), &proc.base_url());
+    let upstream = HttpUpstream::new(
+        proc.http_client().clone(),
+        &proc.base_url(),
+        "/v1/chat/completions",
+    );
     respond(&upstream, request, tracker).await
 }
 
@@ -87,28 +93,9 @@ fn invalid_request(message: String) -> Response {
 }
 
 fn switching_503() -> Response {
-    let body = serde_json::json!({
-        "error": {
-            "message": "model switching in progress — retry in a few seconds",
-            "type": "service_unavailable",
-        }
-    });
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        [("Retry-After", "10")],
-        Json(body),
-    )
-        .into_response()
-}
-
-fn model_name_from_config(config: &crate::config::AppConfig) -> String {
-    config
-        .model
-        .model_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("local-model")
-        .to_string()
+    retry_later(json!({
+        "error": {"message": SWITCHING_MESSAGE, "type": "service_unavailable"}
+    }))
 }
 
 fn new_id(prefix: &str) -> String {

@@ -1,7 +1,7 @@
 //! What a llama-server reply contained, for metrics and conversation logs.
 //!
-//! Reads OpenAI-format replies, either chunk by chunk or as one body. The reply
-//! itself is not changed here.
+//! Reads OpenAI and Anthropic replies, either as they stream or as one body. The
+//! reply itself is not changed here.
 
 use std::collections::BTreeMap;
 
@@ -53,6 +53,44 @@ impl ReplySummary {
         summary
     }
 
+    /// Add one event of an Anthropic stream.
+    pub fn add_anthropic_event(&mut self, event: &Value) {
+        let index = event["index"].as_u64().unwrap_or_default();
+        match event["type"].as_str().unwrap_or_default() {
+            "message_start" => self.add_anthropic_prompt(&event["message"]["usage"]),
+            "content_block_start" => self.add_tool_use(index, &event["content_block"]),
+            "content_block_delta" => self.add_anthropic_delta(index, &event["delta"]),
+            "message_delta" => {
+                self.add_stop_reason(&event["delta"]);
+                self.add_output_tokens(&event["usage"]);
+            }
+            _ => {}
+        }
+    }
+
+    /// Summarise an Anthropic reply that arrived as one body.
+    pub fn from_anthropic_message(body: &Value) -> Self {
+        let mut summary = Self::default();
+        summary.add_anthropic_prompt(&body["usage"]);
+        summary.add_output_tokens(&body["usage"]);
+        summary.add_stop_reason(body);
+        let blocks = body["content"].as_array().into_iter().flatten();
+        for (index, block) in (0u64..).zip(blocks) {
+            append(&mut summary.content, &block["text"]);
+            append(&mut summary.reasoning, &block["thinking"]);
+            summary.add_tool_use(index, block);
+            if let Some(call) = summary.tool_calls.get_mut(&index) {
+                call.arguments = block["input"].to_string();
+            }
+        }
+        summary
+    }
+
+    /// Whether any generated output has arrived.
+    pub fn has_output(&self) -> bool {
+        self.output_chunks > 0
+    }
+
     /// Tokens generated: as reported, or else the number of output chunks.
     pub fn completion_tokens(&self) -> u32 {
         self.reported_completion_tokens
@@ -92,6 +130,53 @@ impl ReplySummary {
     fn add_finish_reason(&mut self, choice: &Value) {
         if let Some(reason) = choice["finish_reason"].as_str() {
             self.finish_reason = Some(reason.to_string());
+        }
+    }
+
+    fn add_tool_use(&mut self, index: u64, block: &Value) {
+        if block["type"] != "tool_use" {
+            return;
+        }
+        let call = self.tool_calls.entry(index).or_default();
+        append(&mut call.name, &block["name"]);
+    }
+
+    fn add_anthropic_delta(&mut self, index: u64, delta: &Value) {
+        let mut had_output = append(&mut self.content, &delta["text"]);
+        had_output |= append(&mut self.reasoning, &delta["thinking"]);
+        if let Some(call) = self.tool_calls.get_mut(&index) {
+            had_output |= append(&mut call.arguments, &delta["partial_json"]);
+        }
+        if had_output {
+            self.output_chunks += 1;
+        }
+    }
+
+    /// Store an Anthropic stop reason under its OpenAI name, which metrics use.
+    fn add_stop_reason(&mut self, reply: &Value) {
+        let Some(reason) = reply["stop_reason"].as_str() else {
+            return;
+        };
+        let reason = match reason {
+            "end_turn" | "stop_sequence" => "stop",
+            "max_tokens" => "length",
+            "tool_use" => "tool_calls",
+            other => other,
+        };
+        self.finish_reason = Some(reason.to_string());
+    }
+
+    /// Anthropic counts cached prompt tokens apart from newly read ones.
+    fn add_anthropic_prompt(&mut self, usage: &Value) {
+        self.cached_tokens = count(&usage["cache_read_input_tokens"]);
+        self.prompt_tokens = count(&usage["input_tokens"])
+            .saturating_add(count(&usage["cache_creation_input_tokens"]))
+            .saturating_add(self.cached_tokens);
+    }
+
+    fn add_output_tokens(&mut self, usage: &Value) {
+        if usage["output_tokens"].is_u64() {
+            self.reported_completion_tokens = Some(count(&usage["output_tokens"]));
         }
     }
 

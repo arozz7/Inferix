@@ -1,8 +1,10 @@
 # Plan: model switching, per-model settings and native tool calls (phases 29-31)
 
 Status: **approved 2026-11-28** with the recommended choices for D1 to D5.
-Phase 29 is implemented (see `aiChangeLog/phase-29.md`), as are tasks 30.1 and
-30.2 (`aiChangeLog/phase-30.md`). The rest is not started. The tables below
+Phases 29 (`aiChangeLog/phase-29.md`) and 30 (`aiChangeLog/phase-30.md`) are
+implemented; phase 31 is not started. On 2026-11-28 the user chose to replace
+tasks 30.3 and 30.4: `/v1/messages` is forwarded to llama-server's own Anthropic
+endpoint instead of being translated to the OpenAI form. The tables below
 describe the code as it was before phase 29.
 
 ## Why

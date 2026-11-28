@@ -1,6 +1,9 @@
 //! Anthropic Messages API — request and response types.
 //!
 //! Reference: <https://docs.anthropic.com/en/api/messages>
+//!
+//! Unused since phase 30; kept until removal is approved after phase 31.
+#![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
 

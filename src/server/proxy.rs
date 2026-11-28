@@ -3,6 +3,9 @@
 //! - [`proxy_request`] — transparent byte-stream proxy (OpenAI route pass-through)
 //! - [`spawn_event_reader`] — converts an OpenAI SSE response into a
 //!   [`GenerateEvent`] channel consumed by the Anthropic translation layer
+//!
+//! Unused since phase 30; kept until removal is approved after phase 31.
+#![allow(dead_code)]
 
 use std::sync::Arc;
 use std::time::Instant;

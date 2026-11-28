@@ -27,9 +27,10 @@ impl UpstreamReply {
     }
 }
 
-/// Something that answers OpenAI-format chat requests.
+/// Something that answers chat requests, in the format of the endpoint it was
+/// built for.
 pub trait Upstream: Send + Sync {
-    /// Send `body` to the chat completions endpoint.
+    /// Send `body` to the chat endpoint.
     fn chat(&self, body: Value) -> BoxFuture<'_, anyhow::Result<UpstreamReply>>;
 }
 
@@ -40,11 +41,11 @@ pub struct HttpUpstream {
 }
 
 impl HttpUpstream {
-    /// `base_url` is the server's address without a path.
-    pub fn new(client: reqwest::Client, base_url: &str) -> Self {
+    /// `base_url` is the server's address; `path` is the endpoint on it.
+    pub fn new(client: reqwest::Client, base_url: &str, path: &str) -> Self {
         Self {
             client,
-            url: format!("{base_url}/v1/chat/completions"),
+            url: format!("{base_url}{path}"),
         }
     }
 }

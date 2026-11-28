@@ -11,6 +11,13 @@ use serde_json::json;
 #[derive(Debug)]
 pub struct ApiError(anyhow::Error);
 
+impl ApiError {
+    /// What went wrong, for a route that shapes its own error body.
+    pub fn message(&self) -> String {
+        self.0.to_string()
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = json!({

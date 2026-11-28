@@ -10,6 +10,9 @@
 //! Tokens can straddle tag boundaries (e.g. a token that starts with `</` and
 //! the next token completes `think>`).  The parser maintains a small lookahead
 //! buffer to detect these cases reliably.
+//!
+//! Unused since phase 30; kept until removal is approved after phase 31.
+#![allow(dead_code)]
 
 const LOOKAHEAD: usize = 32;
 

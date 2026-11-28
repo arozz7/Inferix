@@ -79,3 +79,47 @@ fn log_text_holds_reasoning_content_and_tool_calls() {
     assert!(text.contains("read_file"));
     assert!(text.contains("src/main.rs"));
 }
+
+fn anthropic_streamed(fixture: &str) -> ReplySummary {
+    let mut summary = ReplySummary::default();
+    for data in SseDecoder::default().push(fixture.as_bytes()) {
+        summary.add_anthropic_event(&serde_json::from_str(&data).unwrap());
+    }
+    summary
+}
+
+fn parsed_arguments(summary: &ReplySummary) -> Vec<Value> {
+    arguments(summary)
+        .iter()
+        .map(|a| serde_json::from_str(a).unwrap())
+        .collect()
+}
+
+#[test]
+fn anthropic_streams_and_bodies_are_summarised_alike() {
+    let streamed = anthropic_streamed(include_str!("testdata/anthropic_tool_calls.sse"));
+    let whole = ReplySummary::from_anthropic_message(
+        &serde_json::from_str(include_str!("testdata/anthropic_tool_calls.json")).unwrap(),
+    );
+
+    let expected: Vec<Value> = BOTH_READS
+        .iter()
+        .map(|a| serde_json::from_str(a).unwrap())
+        .collect();
+    for summary in [streamed, whole] {
+        assert_eq!(parsed_arguments(&summary), expected);
+        assert!(summary.tool_calls.values().all(|c| c.name == "read_file"));
+        assert_eq!(summary.finish_reason.as_deref(), Some("tool_calls"));
+        assert_eq!(summary.prompt_tokens, 296);
+        assert!(summary.completion_tokens() > 0);
+        assert!(!summary.reasoning.is_empty());
+    }
+}
+
+#[test]
+fn an_anthropic_cut_off_reply_is_reported_as_length() {
+    let summary = anthropic_streamed(include_str!("testdata/anthropic_length.sse"));
+
+    assert_eq!(summary.finish_reason.as_deref(), Some("length"));
+    assert_eq!(summary.completion_tokens(), 8);
+}
