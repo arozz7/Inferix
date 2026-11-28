@@ -22,7 +22,7 @@ own Anthropic endpoint instead of translating it to the OpenAI form.
 | `src/server/error.rs` | `ApiError` gives its message; derives `Debug` for tests. |
 | `src/server/*_tests.rs`, `test_support.rs` | Tests, run against a mock backend. |
 | `src/server/testdata/` | Replies recorded from llama-server b12774, model path replaced. |
-| `README.md`, `config.example.toml` | Describe the new behavior. |
+| `README.md`, `config.example.toml` | Describe the new behavior. The README's hardware, model and speculative decoding sections now give the measured setup in place of the outdated Qwen3.6 one. |
 | `docs/claude-code-setup.md` | Claude Code section rewritten for `/v1/messages`. |
 | `Cargo.toml` | Test-only `tokio` feature for a clock tests can advance. |
 | `src/failure_log.rs`, `failure_log_tests.rs` | New. Writes the reason for a failed command to the log. |

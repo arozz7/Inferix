@@ -71,9 +71,12 @@ not need GPU feature flags to run in proxy mode.
 
 ## Hardware (Primary Dev Machine)
 
-- Intel Arc Pro B70 — 32 GB VRAM (Vulkan device 1, primary inference GPU)
-- RTX 4070 Ti Super — 16 GB VRAM (Vulkan device 0, KV cache overflow)
-- Windows 11
+- Intel Arc Pro B70, 32 GB VRAM (`Vulkan1`)
+- RTX 4070 Ti Super, 16 GB VRAM (`Vulkan0`)
+- Intel i7-14700K, 128 GB RAM, Windows 11
+
+The default setup splits one model across both cards; see
+[Tested Models](#tested-models).
 
 ## Build Prerequisites
 
@@ -502,28 +505,83 @@ Inferix manages its own model lifecycle. It does not implement LM Studio's
 load/unload API, so configure clients to treat it as a generic OpenAI-compatible
 server.
 
-## Model
+## Tested Models
 
-Primary model: **Qwen3.6-27B** (Unsloth Q6_K quantization)
-- 27B parameters, ~22 GB on disk (Q6_K)
-- Fits entirely on Intel Arc Pro B70 (32 GB VRAM)
-- 262k token context window
-- MTP speculative decoding: `--spec-type draft-mtp --spec-draft-n-max 2`
-- Path: `C:/llama/Models/unsloth/Qwen3.6-27B-MTP-GGUF/Qwen3.6-27B-Q6_K.gguf`
+Measured on the machine above with llama.cpp b12774 (Vulkan), one run each, on
+27 and 28 November 2026. "First request" is the first time a prompt of that size
+is sent: reading it plus a short reply.
 
-## MTP Speculative Decoding
+| Model | GPUs | Context | First request | Reply speed at that depth |
+|-------|------|---------|------------|---------------------------|
+| **Qwen3.8-27B** UD-Q6_K_M, f16 cache (default) | both | 256K | 256K tokens in 504 s | 10.6 tok/s |
+| Qwen3.8-27B | both | 128K | 125K in 175 s | 14.1 tok/s |
+| Qwen3.8-27B | B70 | 128K | 125K in 260 s | 13.7 tok/s |
+| Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 | B70 | 128K | 125K in 595 s | 24.9 tok/s |
+| Inkling 2 Mini, q8_0, `ubatch_size` 128 | B70 | 256K | 256K in 62 min | 6.7 tok/s |
+| Qwen3.8 Flash-Next GSQ-RCO IQ3_XXS, partly on the CPU | B70 | 128K | about 97 tok/s (16K prompt) | 17.8 tok/s (16K) |
 
-Qwen3.6 ships with Multi-Token Prediction (MTP) heads baked into the `.gguf`.
-llama-server uses these as a draft model — no separate draft model download needed.
+- **Qwen3.8-27B** is the only setup here that makes 256K usable. It was checked
+  through Inferix: tool calls on both APIs, an image, and the Pi agent. Only about
+  2 GB stays free on the NVIDIA card, so avoid other GPU-heavy programs. On the
+  B70 alone, a 256K request did not finish, even with a q8_0 cache; GPU memory
+  most likely ran out.
+- With a 32 GB prompt cache, returning to a 256K conversation after another
+  request took 54 s. With llama-server's default of 8 GB, the whole prompt is read
+  again.
+- **Inkling 2 Mini** works well at 128K. At `ubatch_size` 512 its reading speed
+  collapsed after about 82K tokens. It needs a newer llama.cpp than b10488
+  (tested with b12774). Its tool calls were checked with llama-server directly,
+  not through the current Inferix routes.
+- **Flash-Next** is too slow for long contexts on this machine; a 125K first read
+  is estimated at 21 minutes or more and was not run.
 
-Expected acceptance rate: ~83% (per Unsloth benchmarks). At 262k context this
-can yield 1.5–2× throughput improvement over vanilla sampling.
+### The default setup
 
-Enabled by default in `config.toml`:
+Set these in your copy of `config.example.toml`:
+
 ```toml
+[model]
+model_path   = "/path/to/Qwen3.8-27B-UD-Q6_K_M.gguf"
+mmproj_path  = "/path/to/mmproj-F16.gguf"     # image input
+devices      = ["Vulkan0", "Vulkan1"]
+main_gpu     = -1
+tensor_split = [1.0, 2.6]                     # in `devices` order
+context_size = 262144
+batch_size   = 8192
+ubatch_size  = 512
+threads      = 8
+
+[kv_cache]
+type_k           = "f16"
+type_v           = "f16"
+memory_budget_mb = 32768                      # prompt cache in system RAM
+
 [backend]
-extra_flags = ["--flash-attn", "--spec-type", "draft-mtp", "--spec-draft-n-max", "2"]
+chat_template_kwargs = { reasoning_effort = "medium" }
+reasoning_preserve   = true
+temperature          = 1.0
+top_p                = 0.95
+top_k                = 20
+min_p                = 0.0
+extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off"]
 ```
+
+Models can have their own settings in `[[models]]`, such as `devices` and
+`ubatch_size` for Inkling 2 Mini; see the
+[configuration reference](#configuration-reference).
+
+## Speculative Decoding
+
+Off in the tested setup, because it was slower here. A four-request test with
+Qwen3.8-27B and a 64K prompt on the B70 took:
+
+| llama.cpp | With MTP drafting | Without |
+|-----------|-------------------|---------|
+| b10488 | 1344 s | 719 s |
+| b12774 | 423 s | 256 s |
+
+Measure on your own hardware; `config.example.toml` shows the `spec_type`
+settings.
 
 ## License
 
