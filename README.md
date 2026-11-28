@@ -201,8 +201,10 @@ Full `config.toml` settings:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `port` | `7432` | External API port |
-| `host` | `127.0.0.1` | Bind address |
+| `host` | `127.0.0.1` | Bind address; see [Network Access](#network-access) |
 | `max_concurrent_requests` | `4` | Request concurrency limit |
+| `api_key` | unset | Key other devices must send; without it they are refused |
+| `allowed_origins` | `[]` | Website origins accepted besides this machine's |
 
 **`[backend]`**
 
@@ -331,6 +333,58 @@ bodies up to 64 MB.
 | `GET` | `/v1/admin/status` | Subprocess PID, uptime, config snapshot |
 | `POST` | `/v1/admin/restart` | Gracefully restart the llama-server subprocess |
 | `POST` | `/v1/admin/load` | Hot-swap model: `{"model_path": "/path/to/new.gguf"}` |
+
+## Network Access
+
+By default only programs on the same machine can connect (`host = "127.0.0.1"`).
+Every request is checked:
+
+| Request | Result |
+|---------|--------|
+| From this machine, from a program | Allowed, no key needed |
+| From a web page served by this machine (`localhost`, `127.0.0.1`, `[::1]`) | Passes the website check |
+| From any other web page | Refused (403), unless its origin is in `allowed_origins` |
+| From another device with the `api_key` | Allowed |
+| From another device without it | Refused (401, or 403 if no `api_key` is set) |
+
+A web page is recognized by the `Origin` header browsers send. A request is from
+this machine only if it connects over loopback (`127.0.0.1` or `::1`); one sent
+to the machine's network address needs the key, even from the machine itself.
+`allowed_origins` is for apps that send an origin of their own. It does not make
+Inferix usable from a browser page elsewhere: Inferix sends no CORS headers.
+Do not list `"null"`: sandboxed frames on any website send it.
+
+### Using it from another device
+
+1. Make a key, for example in PowerShell: `[guid]::NewGuid().ToString("N")`
+2. Set both in `config.toml`, then restart Inferix:
+
+   ```toml
+   [server]
+   host    = "0.0.0.0"        # accept connections from the network
+   api_key = "your-long-random-key"
+   ```
+
+3. Allow the port through the firewall, for your own private network only. On
+   Windows, in an Administrator PowerShell:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Inferix" -Direction Inbound -Protocol TCP `
+       -LocalPort 7432 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+   ```
+
+   If Windows also asks whether to allow `inferix.exe`, allow private networks
+   only. Cancelling that prompt adds a rule that blocks it.
+
+4. In the client on the other device, use `http://<server address>:7432/v1` for
+   the OpenAI API (without `/v1` for the Anthropic API) and give it the key: Pi's
+   `apiKey`, or `ANTHROPIC_AUTH_TOKEN` for Claude Code. Inferix reads
+   `Authorization: Bearer <key>` and `x-api-key`.
+
+Keep this to a network you trust. The connection is plain HTTP, so the key and
+the conversations travel unencrypted. Do not put a proxy or tunnel on this
+machine in front of Inferix: what it forwards arrives over loopback and needs no
+key. llama-server's own port stays on this machine.
 
 ## Dynamic Model Selection
 
