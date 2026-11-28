@@ -29,6 +29,8 @@ min_p       = 0.0
 # top_k     = 20     # 0 turns top_k off; llama-server uses 40 if nothing sets it
 
 # Extra llama-server flags appended to every model.
+# Newer builds: add "--cors-origins", "localhost", or any web page open in a
+# browser on this machine can call llama-server's port.
 extra_flags = ["--flash-attn", "on", "--parallel", "1"]
 
 [model]

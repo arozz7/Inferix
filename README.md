@@ -450,6 +450,19 @@ powershell -ExecutionPolicy Bypass -File scripts/dev/verify.ps1
 
 Building on Windows needs the Visual Studio 2022 C++ build tools.
 
+With the server running, check tool calls end to end. For both APIs, streamed and
+not, the loaded model reads a file with a tool and saves a corrected copy in a
+temporary folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/deploy/smoke-tools.ps1
+# or switch to a named model first
+powershell -ExecutionPolicy Bypass -File scripts/deploy/smoke-tools.ps1 -Model Inkling-2-Mini
+```
+
+A switch is refused until the loaded model has been idle for
+`model_idle_timeout_secs`.
+
 ## Claude Code Integration
 
 Claude Code uses the Anthropic API at `/v1/messages`. See
@@ -563,7 +576,9 @@ temperature          = 1.0
 top_p                = 0.95
 top_k                = 20
 min_p                = 0.0
-extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off"]
+# --cors-origins localhost: llama-server otherwise accepts requests from any web page
+extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off",
+                        "--cors-origins", "localhost"]
 ```
 
 Models can have their own settings in `[[models]]`, such as `devices` and
