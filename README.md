@@ -192,7 +192,6 @@ Full `config.toml` settings:
 | `port` | `7432` | External API port |
 | `host` | `127.0.0.1` | Bind address |
 | `max_concurrent_requests` | `4` | Request concurrency limit |
-| `request_timeout_secs` | `300` | Per-request timeout |
 
 **`[backend]`**
 
@@ -204,6 +203,7 @@ Full `config.toml` settings:
 | `extra_flags` | `[]` | Extra CLI flags passed verbatim to llama-server |
 | `restart_on_crash` | `true` | Auto-restart subprocess on unexpected exit |
 | `startup_timeout_secs` | `180` | Max seconds to wait for llama-server `/health` |
+| `temperature` / `top_p` / `min_p` / `top_k` | unset | Sampling used when the request omits it (`top_k` is 20 if unset here too) |
 
 **`[model]`**
 
@@ -211,10 +211,12 @@ Full `config.toml` settings:
 |---------|---------|-------------|
 | `model_path` | — | Path to the default `.gguf` model file |
 | `models_dir` | `models` | Root directory scanned by the `list` command and model auto-discovery |
-| `main_gpu` | `-1` | Primary GPU device index (`-1` = auto) |
-| `tensor_split` | `[]` | Per-device VRAM weights for multi-GPU splitting |
+| `devices` | `[]` | Devices to use (`--device`), named as in `llama-server --list-devices`. Empty = all |
+| `main_gpu` | `-1` | Primary GPU, as an index into `devices` (`-1` = auto) |
+| `tensor_split` | `[]` | Per-device weights for multi-GPU splitting, in `devices` order. Use with `main_gpu = -1` |
 | `context_size` | `262144` | Max context window in tokens |
 | `batch_size` | `512` | Prompt evaluation batch size |
+| `ubatch_size` | llama-server default | Physical batch size (`--ubatch-size`); replaces the same flag in `extra_flags` |
 | `threads` | half CPUs | CPU threads for non-GPU ops |
 | `n_gpu_layers` | `-1` | Layers offloaded to GPU (`-1` = all) |
 | `model_idle_timeout_secs` | `1800` | Seconds of inactivity before a client-requested model switch is allowed. Prevents mid-session reloads. Set `0` to disable. |
@@ -247,7 +249,26 @@ Full `config.toml` settings:
 | `n_gpu_layers` | No | Overrides `[model] n_gpu_layers` |
 | `main_gpu` | No | Overrides `[model] main_gpu` |
 | `batch_size` | No | Overrides `[model] batch_size` |
-| `tensor_split` | No | Overrides `[model] tensor_split` |
+| `ubatch_size` | No | Overrides `[model] ubatch_size` |
+| `devices` | No | Devices for this model * |
+| `tensor_split` | No | Multi-GPU weights for this model * |
+| `mmproj_path` | No | Vision projector for this model * |
+| `binary_path` | No | Overrides `[backend] binary_path` |
+| `type_k` / `type_v` | No | Override the `[kv_cache]` types |
+| `memory_budget_mb` | No | Overrides `[kv_cache] memory_budget_mb` |
+
+\* `mmproj_path`, `devices`, `main_gpu` and `tensor_split` belong to one model
+file. They are inherited from `[model]` only when the entry's `path` is the
+`[model] model_path` file.
+
+`[models.load]` overrides the `[backend]` speculative-decoding, chat-template and
+sampling settings (including `top_k`) and appends its own `extra_flags`.
+
+Every model switch, including `/v1/admin/load`, starts from the settings read at
+startup, so one model's overrides never carry over to the next. Restart Inferix
+after editing the config file.
+
+There is no request time limit: reading a very long prompt can take minutes.
 
 ## API Endpoints
 

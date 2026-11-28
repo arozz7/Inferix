@@ -9,7 +9,6 @@
 host                    = "127.0.0.1"
 port                    = 7432
 max_concurrent_requests = 4
-request_timeout_secs    = 300
 
 [backend]
 variant              = "llama_server"
@@ -27,6 +26,7 @@ restart_on_crash     = true
 temperature = 1.0
 top_p       = 0.95
 min_p       = 0.0
+# top_k     = 20     # 0 turns top_k off; 20 is sent if nothing sets it
 
 # Extra llama-server flags appended to every model.
 extra_flags = ["--flash-attn", "on", "--parallel", "1"]
@@ -37,11 +37,14 @@ model_path   = "C:/llama/models/your-model.gguf"
 models_dir   = "C:/llama/models"                     # scanned by `inferix list`
 
 n_gpu_layers = -1      # -1 offloads all layers
-main_gpu     = 0       # device index; check `llama-server --list-devices`
-# tensor_split = [1.0, 1.0]   # only to split one model across GPUs
+main_gpu     = 0       # index into `devices`; -1 lets llama-server choose
+# devices      = ["Vulkan0", "Vulkan1"]  # names from `llama-server --list-devices`
+# tensor_split = [1.0, 1.0]   # only to split one model across GPUs, in `devices` order
+#                             # (set main_gpu = -1 with it)
 
 context_size = 32768
 batch_size   = 2048
+# ubatch_size = 512    # physical batch size (--ubatch-size)
 threads      = 8
 model_idle_timeout_secs = 1800   # idle time before a client may switch models
 
@@ -60,9 +63,23 @@ stdout_log_level   = "info"
 log_conversations  = false
 
 # Named models. Clients select one by sending its `name` as the `model` field.
+#
+# Each switch starts from the settings above, so an entry only names what
+# differs. Exception: `mmproj_path`, `devices`, `main_gpu` and `tensor_split`
+# belong to one model file. An entry for a different file than `[model]
+# model_path` gets only the ones it names.
 # [[models]]
-# name         = "my-second-model"
-# path         = "C:/llama/models/second-model.gguf"
-# context_size = 8192
+# name             = "my-second-model"
+# path             = "C:/llama/models/second-model.gguf"
+# context_size     = 8192
+# ubatch_size      = 256
+# devices          = ["Vulkan1"]
+# mmproj_path      = "C:/llama/models/second-mmproj.gguf"
+# binary_path      = "C:/llama-newer/llama-server.exe"
+# type_k           = "q8_0"
+# type_v           = "q8_0"
+# memory_budget_mb = 8192
 # [models.load]
-# temperature  = 0.6
+# temperature      = 0.6
+# top_k            = 0
+# extra_flags      = ["--n-cpu-moe", "20"]

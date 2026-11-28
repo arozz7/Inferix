@@ -2,11 +2,15 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::KvType;
+
 /// A named model entry in the `[[models]]` registry.
 ///
 /// Fields other than `name` and `path` are optional per-model overrides; absent
-/// values fall back to the corresponding `[model]` section defaults.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// values fall back to the corresponding startup settings. The exceptions are
+/// `mmproj_path`, `devices`, `main_gpu` and `tensor_split`, which are inherited
+/// only by an entry whose `path` is the `[model] model_path` file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelDefinition {
     /// Short identifier used as the OpenAI `model` field (e.g. `"qwen3-27b"`).
     pub name: String,
@@ -22,6 +26,20 @@ pub struct ModelDefinition {
     pub batch_size: Option<u32>,
     /// Override tensor split weights (one float per device).
     pub tensor_split: Option<Vec<f32>>,
+    /// Vision projector for this model.
+    pub mmproj_path: Option<PathBuf>,
+    /// Devices llama-server may use (`--device`), e.g. `["Vulkan1"]`.
+    pub devices: Option<Vec<String>>,
+    /// Override the physical batch size (`--ubatch-size`).
+    pub ubatch_size: Option<u32>,
+    /// llama-server binary for this model.
+    pub binary_path: Option<PathBuf>,
+    /// Override the KV cache key type.
+    pub type_k: Option<KvType>,
+    /// Override the KV cache value type.
+    pub type_v: Option<KvType>,
+    /// Override the host RAM prompt cache (`--cache-ram`), in MiB.
+    pub memory_budget_mb: Option<u32>,
     /// Load-time and sampling overrides for this model (speculative decoding,
     /// chat-template kwargs, default sampling params). Absent fields fall back
     /// to the corresponding `[backend]` section defaults.
@@ -52,6 +70,8 @@ pub struct LoadConfig {
     pub temperature: Option<f32>,
     /// Default nucleus sampling (`top_p`) for this model.
     pub top_p: Option<f32>,
+    /// Default `top_k` for this model (`0` turns it off).
+    pub top_k: Option<u32>,
     /// Default `min_p` for this model.
     pub min_p: Option<f32>,
     /// Escape hatch: verbatim CLI flags appended after the typed flags above,
@@ -79,6 +99,13 @@ pub struct ModelConfig {
     /// Example: `[16.0, 32.0]` for RTX 4070 Ti Super (16 GB) + Arc B70 (32 GB).
     #[serde(default)]
     pub tensor_split: Vec<f32>,
+    /// Devices llama-server may use (`--device`), as named by
+    /// `llama-server --list-devices`. `tensor_split` and `main_gpu` refer to
+    /// this list in order. Empty lets llama-server use every device.
+    #[serde(default)]
+    pub devices: Vec<String>,
+    /// Physical batch size (`--ubatch-size`); llama-server's default if unset.
+    pub ubatch_size: Option<u32>,
     /// KV cache context window size in tokens (default: `262144`).
     pub context_size: u32,
     /// Prompt evaluation batch size (default: `512`).
@@ -109,6 +136,8 @@ impl Default for ModelConfig {
             n_gpu_layers: -1,
             main_gpu: default_main_gpu(),
             tensor_split: vec![],
+            devices: vec![],
+            ubatch_size: None,
             context_size: 262144,
             batch_size: 512,
             threads: default_thread_count(),

@@ -3,12 +3,16 @@ mod kv_cache;
 mod logging;
 mod model;
 mod server;
+mod switch;
+#[cfg(test)]
+mod switch_tests;
 
 pub use backend::BackendConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::ServerConfig;
+pub use switch::{apply_definition, apply_load_request};
 
 use std::path::Path;
 
@@ -45,6 +49,26 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
+    /// Messages about settings in the file that no longer do anything.
+    pub fn deprecation_warnings(&self) -> Vec<&'static str> {
+        let mut warnings = Vec::new();
+        if self.server.removed_request_timeout_secs.is_some() {
+            warnings.push(
+                "[server] request_timeout_secs is no longer used (there is no request time \
+                 limit); delete it from the config file",
+            );
+        }
+        warnings
+    }
+
+    /// `true` when `other` would run the model exactly as `self` does.
+    pub fn same_settings(&self, other: &Self) -> bool {
+        match (serde_json::to_value(self), serde_json::to_value(other)) {
+            (Ok(mine), Ok(theirs)) => mine == theirs,
+            _ => false,
+        }
+    }
+
     /// Override config values with any fields that were explicitly set on the CLI.
     pub fn apply_cli_overrides(&mut self, overrides: &CliOverrides) {
         if let Some(ref p) = overrides.model_path {
@@ -141,6 +165,31 @@ mod tests {
             .filter(|path| !known_paths.contains(path))
             .collect();
         assert!(unknown.is_empty(), "unknown example keys: {unknown:?}");
+    }
+
+    #[test]
+    fn removed_request_timeout_still_loads_and_is_reported() {
+        let config: AppConfig = toml::from_str(
+            "[server]
+host = \"127.0.0.1\"
+port = 7432
+max_concurrent_requests = 4
+             request_timeout_secs = 300
+",
+        )
+        .expect("old config must still load");
+
+        let warnings = config.deprecation_warnings();
+
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("request_timeout_secs"));
+    }
+
+    #[test]
+    fn current_config_has_no_deprecation_warnings() {
+        let config: AppConfig = toml::from_str(EXAMPLE).expect("example config must parse");
+
+        assert!(config.deprecation_warnings().is_empty());
     }
 
     #[test]

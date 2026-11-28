@@ -74,6 +74,11 @@ pub struct BackendConfig {
     /// Overridden per-model via `[models.load] top_p`.
     #[serde(default)]
     pub top_p: Option<f32>,
+    /// Global default `top_k` (`0` turns it off).
+    ///
+    /// Overridden per-model via `[models.load] top_k`.
+    #[serde(default)]
+    pub top_k: Option<u32>,
     /// Global default `min_p`.
     ///
     /// Overridden per-model via `[models.load] min_p`.
@@ -103,6 +108,7 @@ impl Default for BackendConfig {
             reasoning_preserve: None,
             temperature: None,
             top_p: None,
+            top_k: None,
             min_p: None,
             extra_flags: Vec::new(),
         }

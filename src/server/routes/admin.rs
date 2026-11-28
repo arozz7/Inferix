@@ -15,6 +15,7 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::config::apply_load_request;
 use crate::server::llama_process::LlamaProcess;
 use crate::server::AppState;
 
@@ -53,6 +54,9 @@ pub async fn restart(State(state): State<AppState>) -> impl IntoResponse {
     tracing::info!("admin/restart: restarting llama-server");
 
     let config = state.config_snapshot().await;
+
+    // The old process holds the backend port until it has exited.
+    state.process_snapshot().await.kill().await;
 
     match LlamaProcess::start(Arc::clone(&config)).await {
         Ok(new_proc) => {
@@ -94,17 +98,12 @@ pub async fn load(
 ) -> impl IntoResponse {
     tracing::info!(model_path = %req.model_path, "admin/load: loading new model");
 
-    // Build updated config.
-    let base_config = state.config_snapshot().await;
-    let mut new_config = (*base_config).clone();
-    new_config.model.model_path = req.model_path.clone().into();
-    if let Some(ctx) = req.context_size {
-        new_config.model.context_size = ctx;
-    }
-    if let Some(layers) = req.n_gpu_layers {
-        new_config.model.n_gpu_layers = layers;
-    }
-    let new_config = Arc::new(new_config);
+    let new_config = Arc::new(apply_load_request(
+        &state.base_config,
+        req.model_path.clone().into(),
+        req.context_size,
+        req.n_gpu_layers,
+    ));
 
     // Kill the old process before spawning the new one.
     {

@@ -129,12 +129,7 @@ impl ModelRegistry {
                 return Some(ModelDefinition {
                     name: entry.name.clone(),
                     path: entry.path.clone(),
-                    context_size: None,
-                    n_gpu_layers: None,
-                    main_gpu: None,
-                    batch_size: None,
-                    tensor_split: None,
-                    load: None,
+                    ..ModelDefinition::default()
                 });
             }
         }

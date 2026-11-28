@@ -126,6 +126,9 @@ async fn main() -> Result<()> {
     // _log_guard must stay alive for the duration of main — dropping it flushes the
     // non-blocking writer and terminates the background logging thread.
     let _log_guard = init_tracing(&app_config.logging)?;
+    for warning in app_config.deprecation_warnings() {
+        tracing::warn!("{warning}");
+    }
 
     match cli.command {
         Command::Serve(args) => {

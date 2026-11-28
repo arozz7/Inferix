@@ -106,7 +106,7 @@ pub async fn create_message(
 
     let temperature = req.temperature.or(cfg.backend.temperature).unwrap_or(0.6);
     let top_p = req.top_p.or(cfg.backend.top_p).unwrap_or(0.95);
-    let top_k = req.top_k.unwrap_or(20);
+    let top_k = req.top_k.or(cfg.backend.top_k).unwrap_or(20);
     let min_p = req.min_p.or(cfg.backend.min_p);
     let base_url = proc.base_url();
     let http = proc.http_client().clone();
