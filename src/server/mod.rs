@@ -14,14 +14,41 @@
 //! | POST   | `/v1/admin/restart`      | both      |
 //! | POST   | `/v1/admin/load`         | both      |
 
+mod anthropic_reply;
+#[cfg(test)]
+mod anthropic_reply_tests;
+mod anthropic_request;
+#[cfg(test)]
+mod anthropic_request_tests;
+mod client_request;
 mod error;
 mod llama_args;
 pub mod llama_process;
+mod openai_reply;
+#[cfg(test)]
+mod openai_reply_tests;
+mod openai_request;
+#[cfg(test)]
+mod openai_request_tests;
 pub mod proxy;
+mod relay;
+mod reply_summary;
+#[cfg(test)]
+mod reply_summary_tests;
+mod request_limit;
+#[cfg(test)]
+mod request_limit_tests;
 mod routes;
 mod sse;
+mod sse_decoder;
+#[cfg(test)]
+mod sse_decoder_tests;
 pub mod stream_parser;
+#[cfg(test)]
+mod test_support;
+mod tracking;
 pub mod types;
+mod upstream;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -38,6 +65,7 @@ use crate::conversation_log::ConversationLogger;
 use crate::metrics::MetricsCollector;
 use crate::model::registry::ModelRegistry;
 use llama_process::{LlamaProcess, ProcessState};
+use request_limit::allow_large_requests;
 
 /// Shared state injected into every request handler via axum `State`.
 ///
@@ -188,7 +216,7 @@ impl AppState {
 
 /// Build the axum router with all API routes mounted.
 pub fn build_router(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         // ── Inference ─────────────────────────────────────────────────────────
         .route("/v1/models", get(routes::models::list_models))
         .route(
@@ -203,8 +231,8 @@ pub fn build_router(state: AppState) -> Router {
         // ── Admin ─────────────────────────────────────────────────────────────
         .route("/v1/admin/status", get(routes::admin::status))
         .route("/v1/admin/restart", post(routes::admin::restart))
-        .route("/v1/admin/load", post(routes::admin::load))
-        .with_state(state)
+        .route("/v1/admin/load", post(routes::admin::load));
+    allow_large_requests(router).with_state(state)
 }
 
 /// Polls the subprocess state every 5 s and restarts it when a crash is detected.

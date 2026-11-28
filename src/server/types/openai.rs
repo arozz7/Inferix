@@ -1,6 +1,10 @@
 //! OpenAI Chat Completions API — request and response types.
 //!
 //! Reference: <https://platform.openai.com/docs/api-reference/chat>
+//!
+//! Unused since phase 30, which forwards requests and replies as JSON. Kept
+//! until removal is approved after phase 31.
+#![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
 

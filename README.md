@@ -13,8 +13,8 @@ Client (7432) → Inferix → llama-server (7433)
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
-it spawns `llama-server`, health-checks it, proxies requests, injects tool-call
-scaffolding for Qwen3, and exposes Prometheus metrics + a hot-swap admin API.
+it spawns `llama-server`, health-checks it, forwards requests for both APIs,
+and exposes Prometheus metrics + a hot-swap admin API.
 
 ## Status
 
@@ -36,8 +36,8 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | llama-server subprocess manager | 6 | Done |
 | OpenAI-compatible HTTP API (`/v1/chat/completions`) | 6 | Done |
 | Streaming SSE responses (proxy) | 6 | Done |
-| Anthropic API translation layer | 6 | Done |
-| Qwen3 tool-call XML injection + parsing | 6 | Done |
+| Anthropic-compatible HTTP API (`/v1/messages`) | 6 | Done |
+| Native tool calls, images and reasoning on both APIs | 30 | Done |
 | MTP speculative decoding (`--spec-type draft-mtp`) | 6 | Done |
 | Prometheus metrics (`/metrics`) | 6 | Done |
 | Admin API — hot-swap model, restart | 6 | Done |
@@ -71,9 +71,12 @@ not need GPU feature flags to run in proxy mode.
 
 ## Hardware (Primary Dev Machine)
 
-- Intel Arc Pro B70 — 32 GB VRAM (Vulkan device 1, primary inference GPU)
-- RTX 4070 Ti Super — 16 GB VRAM (Vulkan device 0, KV cache overflow)
-- Windows 11
+- Intel Arc Pro B70, 32 GB VRAM (`Vulkan1`)
+- RTX 4070 Ti Super, 16 GB VRAM (`Vulkan0`)
+- Intel i7-14700K, 128 GB RAM, Windows 11
+
+The default setup splits one model across both cards; see
+[Tested Models](#tested-models).
 
 ## Build Prerequisites
 
@@ -157,19 +160,27 @@ To keep several configurations, pass one with `--config <file>`. The file replac
 ### 3. Build and run
 
 ```powershell
-# Windows — recommended (sets env vars, starts server)
+# Windows: builds if needed, then starts the server with config.toml
 .\run.ps1
-
-# Or directly:
-cargo build --release
-cargo run --release -- serve
+.\run.ps1 -Config other.toml      # another configuration
+.\run.ps1 --port 7500             # extra `serve` options
 ```
 
 ```sh
-# macOS / Linux
-cargo build --release
-./target/release/inferix serve
+# macOS / Linux, or without the script (`--config` goes before `serve`)
+cargo run --release -- --config config.toml serve
 ```
+
+The server is ready when it logs `API server listening`; loading a large model can
+take a minute or more. Check it from another window, and stop it with Ctrl+C:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:7432/health
+```
+
+Only one Inferix can run at a time. Stop it before rebuilding: Windows cannot
+replace a running program. If it stops during startup, the reason is printed in
+its window and written to the log file.
 
 ### Other commands
 
@@ -203,7 +214,7 @@ Full `config.toml` settings:
 | `extra_flags` | `[]` | Extra CLI flags passed verbatim to llama-server |
 | `restart_on_crash` | `true` | Auto-restart subprocess on unexpected exit |
 | `startup_timeout_secs` | `180` | Max seconds to wait for llama-server `/health` |
-| `temperature` / `top_p` / `min_p` / `top_k` | unset | Sampling used when the request omits it (`top_k` is 20 if unset here too) |
+| `temperature` / `top_p` / `min_p` / `top_k` | unset | Sampling used when the request omits it. Unset `temperature` and `top_p` become 0.6 and 0.95; unset `top_k` and `min_p` are left to llama-server (`top_k` 40) |
 
 **`[model]`**
 
@@ -279,6 +290,31 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
 | `GET` | `/v1/models` | List available models |
+
+`/v1/chat/completions` forwards the request to llama-server as received,
+including `tools`, `tool_choice`, images and earlier `reasoning_content`, and
+returns its `tool_calls` and `reasoning_content`. Inferix only fills in omitted
+`max_tokens` and sampling values, and replaces the reply's `id` and `model`.
+Errors from llama-server keep their status and body. Two exceptions: a client's
+`reasoning_effort` is ignored (set it per model in the config), and tool calls
+need a llama-server build and model template that support them.
+
+`/v1/messages` forwards to llama-server's own Anthropic endpoint in the same
+way. Tool calls come back as `tool_use` blocks and reasoning as `thinking`
+blocks. Inferix also:
+
+- sends `system` messages inside `messages` as user messages;
+- applies `tool_choice` `none` and a named tool by limiting the tools offered;
+- leaves out tools without an `input_schema` (web search and other tools that
+  Anthropic defines);
+- ignores `output_config.effort`;
+- closes each reply block before the next one starts, reports `stop_sequence`
+  when a stop sequence ended the reply, and returns errors in the Anthropic
+  shape.
+
+llama-server drops content blocks it does not know, such as `document`, without
+an error. `/v1/messages/count_tokens` is not served. Both routes accept request
+bodies up to 64 MB.
 
 ### Observability
 
@@ -390,7 +426,9 @@ logs/conversations.2025-05-17.jsonl
 }
 ```
 
-`messages` contains the **prepared** messages (after tool injection into the system prompt), so the record reflects exactly what the model received.
+`messages` holds the messages sent to llama-server as text: images appear as
+`[image_url]` (`[image]` on the Anthropic route), and tool definitions are not
+logged.
 
 Enable in `config.toml`:
 ```toml
@@ -414,19 +452,44 @@ Building on Windows needs the Visual Studio 2022 C++ build tools.
 
 ## Claude Code Integration
 
-Once the server is running, configure Claude Code:
+Claude Code uses the Anthropic API at `/v1/messages`. See
+[`docs/claude-code-setup.md`](docs/claude-code-setup.md); this setup has not been
+tested with Claude Code yet.
+
+## Pi Integration
+
+Tested with [Pi](https://pi.dev) 0.73.1. Add a provider to
+`~/.pi/agent/models.json`:
 
 ```json
 {
-  "openai": {
-    "apiKey": "local",
-    "baseUrl": "http://127.0.0.1:7432/v1",
-    "model": "Qwen3.6-27B-Q6_K"
+  "providers": {
+    "local-server": {
+      "baseUrl": "http://127.0.0.1:7432/v1",
+      "api": "openai-completions",
+      "apiKey": "none",
+      "models": [
+        {
+          "id": "Qwen3.8-27B-UD-Q6_K_M",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "contextWindow": 262144,
+          "maxTokens": 32768
+        }
+      ]
+    }
   }
 }
 ```
 
-See [`docs/claude-code-setup.md`](docs/claude-code-setup.md) for full instructions.
+Then, in your project folder:
+
+```powershell
+pi --provider local-server --model Qwen3.8-27B-UD-Q6_K_M
+```
+
+Set `contextWindow` to the model's `context_size`. Pi's thinking level has no
+effect: set `reasoning_effort` in the Inferix config.
 
 ## Agent Integration
 
@@ -442,28 +505,83 @@ Inferix manages its own model lifecycle. It does not implement LM Studio's
 load/unload API, so configure clients to treat it as a generic OpenAI-compatible
 server.
 
-## Model
+## Tested Models
 
-Primary model: **Qwen3.6-27B** (Unsloth Q6_K quantization)
-- 27B parameters, ~22 GB on disk (Q6_K)
-- Fits entirely on Intel Arc Pro B70 (32 GB VRAM)
-- 262k token context window
-- MTP speculative decoding: `--spec-type draft-mtp --spec-draft-n-max 2`
-- Path: `C:/llama/Models/unsloth/Qwen3.6-27B-MTP-GGUF/Qwen3.6-27B-Q6_K.gguf`
+Measured on the machine above with llama.cpp b12774 (Vulkan), one run each, on
+27 and 28 November 2026. "First request" is the first time a prompt of that size
+is sent: reading it plus a short reply.
 
-## MTP Speculative Decoding
+| Model | GPUs | Context | First request | Reply speed at that depth |
+|-------|------|---------|------------|---------------------------|
+| **Qwen3.8-27B** UD-Q6_K_M, f16 cache (default) | both | 256K | 256K tokens in 504 s | 10.6 tok/s |
+| Qwen3.8-27B | both | 128K | 125K in 175 s | 14.1 tok/s |
+| Qwen3.8-27B | B70 | 128K | 125K in 260 s | 13.7 tok/s |
+| Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 | B70 | 128K | 125K in 595 s | 24.9 tok/s |
+| Inkling 2 Mini, q8_0, `ubatch_size` 128 | B70 | 256K | 256K in 62 min | 6.7 tok/s |
+| Qwen3.8 Flash-Next GSQ-RCO IQ3_XXS, partly on the CPU | B70 | 128K | about 97 tok/s (16K prompt) | 17.8 tok/s (16K) |
 
-Qwen3.6 ships with Multi-Token Prediction (MTP) heads baked into the `.gguf`.
-llama-server uses these as a draft model — no separate draft model download needed.
+- **Qwen3.8-27B** is the only setup here that makes 256K usable. It was checked
+  through Inferix: tool calls on both APIs, an image, and the Pi agent. Only about
+  2 GB stays free on the NVIDIA card, so avoid other GPU-heavy programs. On the
+  B70 alone, a 256K request did not finish, even with a q8_0 cache; GPU memory
+  most likely ran out.
+- With a 32 GB prompt cache, returning to a 256K conversation after another
+  request took 54 s. With llama-server's default of 8 GB, the whole prompt is read
+  again.
+- **Inkling 2 Mini** works well at 128K. At `ubatch_size` 512 its reading speed
+  collapsed after about 82K tokens. It needs a newer llama.cpp than b10488
+  (tested with b12774). Its tool calls were checked with llama-server directly,
+  not through the current Inferix routes.
+- **Flash-Next** is too slow for long contexts on this machine; a 125K first read
+  is estimated at 21 minutes or more and was not run.
 
-Expected acceptance rate: ~83% (per Unsloth benchmarks). At 262k context this
-can yield 1.5–2× throughput improvement over vanilla sampling.
+### The default setup
 
-Enabled by default in `config.toml`:
+Set these in your copy of `config.example.toml`:
+
 ```toml
+[model]
+model_path   = "/path/to/Qwen3.8-27B-UD-Q6_K_M.gguf"
+mmproj_path  = "/path/to/mmproj-F16.gguf"     # image input
+devices      = ["Vulkan0", "Vulkan1"]
+main_gpu     = -1
+tensor_split = [1.0, 2.6]                     # in `devices` order
+context_size = 262144
+batch_size   = 8192
+ubatch_size  = 512
+threads      = 8
+
+[kv_cache]
+type_k           = "f16"
+type_v           = "f16"
+memory_budget_mb = 32768                      # prompt cache in system RAM
+
 [backend]
-extra_flags = ["--flash-attn", "--spec-type", "draft-mtp", "--spec-draft-n-max", "2"]
+chat_template_kwargs = { reasoning_effort = "medium" }
+reasoning_preserve   = true
+temperature          = 1.0
+top_p                = 0.95
+top_k                = 20
+min_p                = 0.0
+extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off"]
 ```
+
+Models can have their own settings in `[[models]]`, such as `devices` and
+`ubatch_size` for Inkling 2 Mini; see the
+[configuration reference](#configuration-reference).
+
+## Speculative Decoding
+
+Off in the tested setup, because it was slower here. A four-request test with
+Qwen3.8-27B and a 64K prompt on the B70 took:
+
+| llama.cpp | With MTP drafting | Without |
+|-----------|-------------------|---------|
+| b10488 | 1344 s | 719 s |
+| b12774 | 423 s | 256 s |
+
+Measure on your own hardware; `config.example.toml` shows the `spec_type`
+settings.
 
 ## License
 

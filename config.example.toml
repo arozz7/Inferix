@@ -26,7 +26,7 @@ restart_on_crash     = true
 temperature = 1.0
 top_p       = 0.95
 min_p       = 0.0
-# top_k     = 20     # 0 turns top_k off; 20 is sent if nothing sets it
+# top_k     = 20     # 0 turns top_k off; llama-server uses 40 if nothing sets it
 
 # Extra llama-server flags appended to every model.
 extra_flags = ["--flash-attn", "on", "--parallel", "1"]

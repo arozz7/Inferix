@@ -1,41 +1,65 @@
 # Claude Code Setup Guide
 
-How to configure Claude Code (and other OpenAI-compatible clients) to use Inferix
-as a local inference backend.
+How to configure Claude Code and OpenAI-compatible clients to use Inferix as a
+local inference backend.
 
 ## Prerequisites
 
-1. Inferix server running: `cargo run --release -- serve`
+1. Inferix server running: `.un.ps1` (see the README)
 2. Verify it's up: `curl http://127.0.0.1:7432/health`
 
 ## Claude Code
 
-Open your Claude Code settings and add a custom API configuration:
+Claude Code uses the Anthropic API, which Inferix serves at `/v1/messages`.
+**This setup has not been tested with Claude Code yet.** The variable names come
+from [Claude Code's documentation](https://code.claude.com/docs/en/llm-gateway-connect).
 
-```json
-{
-  "openai": {
-    "apiKey": "local",
-    "baseUrl": "http://127.0.0.1:7432/v1",
-    "model": "Qwen3.5-35B-A3B-UD-IQ3_XXS"
-  }
-}
-```
-
-Or via environment variables before launching Claude Code:
+Set the variables in the PowerShell window you start Claude Code from. Only that
+session then uses the local model. (Putting them in your user `settings.json`
+would redirect every session.)
 
 ```powershell
-$env:OPENAI_API_KEY  = "local"
-$env:OPENAI_BASE_URL = "http://127.0.0.1:7432/v1"
+$env:ANTHROPIC_BASE_URL   = "http://127.0.0.1:7432"   # no /v1
+# Inferix does not check this, but Claude Code needs a credential to be set.
+$env:ANTHROPIC_AUTH_TOKEN = "local"
+
+# Use the loaded model for everything, including background work and subagents.
+$model = "Qwen3.8-27B-UD-Q6_K_M"
+$env:ANTHROPIC_MODEL                = $model
+$env:ANTHROPIC_DEFAULT_OPUS_MODEL   = $model
+$env:ANTHROPIC_DEFAULT_SONNET_MODEL = $model
+$env:ANTHROPIC_DEFAULT_HAIKU_MODEL  = $model
+$env:CLAUDE_CODE_SUBAGENT_MODEL     = $model
+
+# Match the model's context_size, or Claude Code assumes a much larger window.
+$env:CLAUDE_CODE_MAX_CONTEXT_TOKENS = "262144"
+# Reading a long prompt for the first time can take over 8 minutes.
+$env:CLAUDE_STREAM_IDLE_TIMEOUT_MS  = "900000"
+
+claude
 ```
+
+- A model name that matches another `[[models]]` entry makes Inferix switch
+  models, so keep all five names the same.
+- With `--parallel 1`, requests are answered one at a time; background and
+  subagent requests wait their turn.
+- `/v1/messages/count_tokens` is not served. Claude Code then estimates context
+  use.
+- Claude Code turns Remote Control off when the base URL is not Anthropic's.
+
+## Other clients
+
+Clients that use the OpenAI API take `http://127.0.0.1:7432/v1` as the base URL.
+Any API key works.
 
 ## Available Endpoints
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/v1/chat/completions` | POST | Chat inference (streaming + non-streaming) |
+| `/v1/messages` | POST | Anthropic chat (streaming + non-streaming) |
+| `/v1/chat/completions` | POST | OpenAI chat (streaming + non-streaming) |
 | `/v1/models` | GET | List loaded models |
-| `/health` | GET | Server status + VRAM usage |
+| `/health` | GET | Server status |
 
 ## Changing the Model
 

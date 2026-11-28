@@ -1,4 +1,8 @@
 //! Shared SSE response builder for OpenAI and Anthropic streaming handlers.
+//!
+//! Since phase 30 only [`sse_response`] is used. The event builders are kept
+//! until removal is approved after phase 31.
+#![allow(dead_code)]
 
 use std::convert::Infallible;
 
@@ -6,16 +10,15 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use futures::Stream;
 
-/// Wrap any `Stream<Item = Result<Event, Infallible>>` into a keep-alive SSE `Response`.
+/// Wrap any `Stream<Item = Result<Event, Infallible>>` into an SSE `Response`.
 ///
-/// A 15-second keep-alive ping is added automatically to prevent proxy
-/// timeouts on long-running generations.
+/// `keep_alive` says what to send while the stream is quiet, so that nothing
+/// between the server and the client gives up on a long generation.
 pub fn sse_response(
     stream: impl Stream<Item = Result<Event, Infallible>> + Send + 'static,
+    keep_alive: KeepAlive,
 ) -> Response {
-    Sse::new(stream)
-        .keep_alive(KeepAlive::default())
-        .into_response()
+    Sse::new(stream).keep_alive(keep_alive).into_response()
 }
 
 /// Serialise `value` to a JSON string and wrap it in an SSE `data:` line.
