@@ -9,6 +9,12 @@
 host                    = "127.0.0.1"
 port                    = 7432
 max_concurrent_requests = 4
+# To use the server from other devices, set host = "0.0.0.0" and a long random
+# key; they must send it. Programs on this machine need no key. See "Network
+# Access" in the README.
+# api_key         = "your-long-random-key"
+# Web pages from other sites are refused. Origins listed here are accepted:
+# allowed_origins = ["app://my-editor"]
 
 [backend]
 variant              = "llama_server"

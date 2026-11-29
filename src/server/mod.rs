@@ -13,7 +13,15 @@
 //! | GET    | `/v1/admin/status`       | both      |
 //! | POST   | `/v1/admin/restart`      | both      |
 //! | POST   | `/v1/admin/load`         | both      |
+//!
+//! Every request passes the access check in [`access`].
 
+mod access;
+mod access_guard;
+#[cfg(test)]
+mod access_guard_tests;
+#[cfg(test)]
+mod access_tests;
 mod anthropic_reply;
 #[cfg(test)]
 mod anthropic_reply_tests;
@@ -64,6 +72,8 @@ use crate::config::{apply_definition, AppConfig};
 use crate::conversation_log::ConversationLogger;
 use crate::metrics::MetricsCollector;
 use crate::model::registry::ModelRegistry;
+use access::AccessPolicy;
+use access_guard::{guard, serve_with_peers};
 use llama_process::{LlamaProcess, ProcessState};
 use request_limit::allow_large_requests;
 
@@ -232,7 +242,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/admin/status", get(routes::admin::status))
         .route("/v1/admin/restart", post(routes::admin::restart))
         .route("/v1/admin/load", post(routes::admin::load));
-    allow_large_requests(router).with_state(state)
+    let policy = AccessPolicy::new(&state.base_config.server);
+    guard(allow_large_requests(router).with_state(state), policy)
 }
 
 /// Polls the subprocess state every 5 s and restarts it when a crash is detected.
@@ -347,13 +358,12 @@ pub async fn serve(config: AppConfig) -> Result<()> {
 
     info!(addr = %listener.local_addr().unwrap(), "API server listening");
 
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-            info!("shutdown signal received");
-        })
-        .await
-        .context("server error")?;
+    serve_with_peers(listener, router, async {
+        let _ = tokio::signal::ctrl_c().await;
+        info!("shutdown signal received");
+    })
+    .await
+    .context("server error")?;
 
     Ok(())
 }

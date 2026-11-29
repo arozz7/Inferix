@@ -3,6 +3,8 @@ mod kv_cache;
 mod logging;
 mod model;
 mod server;
+#[cfg(test)]
+mod server_tests;
 mod switch;
 #[cfg(test)]
 mod switch_tests;
@@ -11,7 +13,7 @@ pub use backend::BackendConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
-pub use server::ServerConfig;
+pub use server::{ApiKey, ServerConfig};
 pub use switch::{apply_definition, apply_load_request};
 
 use std::path::Path;

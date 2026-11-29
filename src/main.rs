@@ -136,6 +136,9 @@ async fn main() -> Result<()> {
     for warning in app_config.deprecation_warnings() {
         tracing::warn!("{warning}");
     }
+    if let Some(warning) = app_config.server.access_warning() {
+        tracing::warn!("{warning}");
+    }
 
     let result = run_command(cli.command, app_config).await;
     log_failure(result)
