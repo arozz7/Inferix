@@ -31,6 +31,7 @@ mod anthropic_request_tests;
 mod client_request;
 mod error;
 mod llama_args;
+mod llama_output;
 pub mod llama_process;
 mod openai_reply;
 #[cfg(test)]
