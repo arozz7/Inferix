@@ -1,3 +1,141 @@
+# Testing a new model
+
+Five tests compare models on one PC: a speed and recall sweep, five coding tasks, four
+short prompts and a small game. They are in `scripts/eval/` and run on Windows. Past
+scores are in [model-results.md](model-results.md); how the code is checked is at the
+end of this section.
+
+Run one GPU test at a time, with other GPU programs closed. Coding models here need at
+least a 128K context, and 256K is better.
+
+## Set up once
+
+- `cargo build --release --features vulkan` (or your GPU feature).
+- Python 3.12, then `pip install -r scripts/eval/requirements.txt`.
+- [Pi](https://pi.dev) on `PATH`, with `rg` and `fd` in its `bin` folder (tested with
+  0.74.2).
+- Chrome, for the game check.
+- For the coding tasks, a clone of
+  [rasbt/local-coding-agent-evals](https://github.com/rasbt/local-coding-agent-evals),
+  tested at commit `030184a`. It has no licence, so keep it outside this repository.
+- Copy `scripts/eval/settings.example.toml` to `settings.local.toml` and set the paths.
+  Results go outside the repository.
+
+## For each new model
+
+Add it to `config.toml` under `[[models]]` and stop any running server: each run starts
+its own, on `127.0.0.1`, without the API key. Below, `run` stands for
+`powershell -ExecutionPolicy Bypass -File scripts/eval/run.ps1`, and `NEW` for the
+model's name in the config. `--config config.local.toml` tests another profile.
+
+Every results folder gets `manifest.json` (llama.cpp build, model file, settings,
+prompt hashes). Compare two scores only when the manifests differ in nothing but the
+model.
+
+### 1. Speed, recall, tool calls
+
+```text
+run sweep --results sweep-new NEW
+```
+
+Rows are in `results.jsonl`: reply speed, reading speed at half and near full context,
+codewords found, the tool script and two Pi file tasks. A long reply that hits the
+token limit without all codewords is marked `inconclusive`.
+
+The long prompt is Rust source from the crate versions in `stages/corpus.txt`, read
+from cargo's source cache. If the sweep says crates are missing (a new PC, or cargo
+cleared sources it had not used), restore each exact version from an empty folder
+outside the repository, then run the sweep again:
+
+```powershell
+cargo new restore-crate; Set-Location restore-crate
+cargo add aho-corasick@=1.1.4    # the name and version the sweep reported
+cargo fetch
+```
+
+Do not swap in other versions: the prompt would change.
+
+### 2. Coding tasks
+
+```text
+run pack run --results pack-new NEW
+```
+
+Pi solves five tasks with file tools only. Then:
+
+1. Read `contamination.txt`. Pi's file tools are **not** confined to the workspace. A
+   `REACHED` line means the model read protected material: look at what it got before
+   counting that task. Exit code 1 flags this, or search tools that did not work.
+2. Read each `<model>/<problem>/artifacts/diff.patch`.
+3. Test the ones you have read. This runs the model's code:
+
+```text
+run pack verify --results pack-new NEW/problem-01-tokenizer-regression
+```
+
+### 3. Four short prompts
+
+```text
+run prompts --results prompts-new NEW
+run blind --results blind-new prompts-new
+```
+
+Replies are `<model>/<prompt>.reply.md`. Grade with
+[the rubric](../scripts/eval/prompts/rubric.md):
+
+- `debug` and `ambiguity`: score the shuffled copies in `blind-new/` first, then open
+  `blind-new.key.json`. Copy several results folders into one blind folder to compare
+  models without seeing names.
+- The other checks run code. The rubric says which code block to take. Save it to a
+  file in the results folder, **read it**, then:
+
+```text
+run grade debug <fix.py>
+run grade edge <fetcher.py> --tests <test_fetcher.py>
+run grade refactor <new.rs> --results grade-new
+```
+
+`grade edge` writes `grade.json` beside the module, so give each model its own folder.
+Its network block is a guard against mistakes, not a sandbox. `grade refactor` builds
+a copy of the repository with cargo, offline.
+
+### 4. Game
+
+```text
+run shooter run --results shooter-new-1 NEW
+run shooter run --results shooter-new-2 --seed 2 NEW
+```
+
+Read each `index.html`, then drive it in headless Chrome:
+
+```text
+run shooter check <results>/shooter-new-1/NEW/index.html
+```
+
+`check.json` and two screenshots appear beside the page. Score as the rubric says, and
+play the games that run.
+
+### 5. Record the scores
+
+Add a row to [model-results.md](model-results.md): scores only, no logs or local paths.
+
+## Checking the tests themselves
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/eval/test.ps1         # seconds, no GPU
+powershell -ExecutionPolicy Bypass -File scripts/eval/test.ps1 -Slow   # minutes: graders, cargo, Chrome
+```
+
+Run them after changing anything under `scripts/eval/`. `verify.ps1` covers the Rust
+code only. Changing a prompt, the crate list in `stages/corpus.txt` or the rubric makes
+new scores incomparable with old ones, so note it in the rubric.
+
+The short prompts fill in four patterns from
+[How to evaluate a new AI model for real-world coding](https://gab.ai/blog/how-to-evaluate-new-ai-model-for-real-world-coding)
+(gab.ai).
+
+---
+
 # Phase 2 — Smoke Test Checklist
 
 Run these checks after building to verify Phase 2 works end-to-end.

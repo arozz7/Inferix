@@ -1,7 +1,8 @@
 """Entry point of the model tests. Use run.ps1; see docs/testing.md.
 
-Model code is never run straight from a reply: `pack run` only saves what changed,
-and `pack verify` runs the workspaces you name after reading their diffs.
+Model code is never run straight from a reply. The run commands only save what a model
+wrote; `pack verify`, `shooter check` and `grade` run the files you name, after you
+have read them.
 """
 from __future__ import annotations
 
@@ -103,6 +104,70 @@ def contamination(local: settings.Settings, options: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def short_prompts(local: settings.Settings, options: argparse.Namespace) -> int:
+    from stages import prompts as stage
+
+    def prepare(server: inferix.Inferix, results: Results) -> tuple[Mapping[str, str], Check]:
+        return stage.texts(), stage.PromptRun(server, results, options.seed).check
+
+    run_stage(local, "prompts", options.results, options.config, options.models,
+              options.seed, prepare)
+    return 0
+
+
+def shooter_run(local: settings.Settings, options: argparse.Namespace) -> int:
+    from stages import prompts, shooter
+
+    def prepare(server: inferix.Inferix, results: Results) -> tuple[Mapping[str, str], Check]:
+        runner = shooter.ShooterRun(server, results, options.seed)
+        return prompts.texts((shooter.NAME,)), runner.check
+
+    run_stage(local, "shooter", options.results, options.config, options.models,
+              options.seed, prepare)
+    return 0
+
+
+def shooter_check(local: settings.Settings, options: argparse.Namespace) -> int:
+    from graders import shooter_check as grader
+
+    for page, result in zip(options.pages, grader.check_files(options.pages)):
+        print(page.parent.name, json.dumps(result)[:2000])
+    return 0
+
+
+def blind(local: settings.Settings, options: argparse.Namespace) -> int:
+    from graders import blind as grader
+
+    out = Results(local.results, options.results).folder
+    sources = [Results(local.results, name).folder for name in options.sources]
+    local.results.mkdir(parents=True, exist_ok=True)
+    print(f"{len(grader.copy(out, sources))} copies in {out}; score them before the key")
+    return 0
+
+
+def grade_debug(local: settings.Settings, options: argparse.Namespace) -> int:
+    from graders import debug
+
+    print(json.dumps(debug.grade(options.file, options.function), indent=2))
+    return 0
+
+
+def grade_edge(local: settings.Settings, options: argparse.Namespace) -> int:
+    from graders import edge_cases
+
+    print(json.dumps(edge_cases.grade(options.module, options.tests), indent=2))
+    return 0
+
+
+def grade_refactor(local: settings.Settings, options: argparse.Namespace) -> int:
+    from graders import refactor
+
+    out = Results(local.results, options.results).folder
+    report = refactor.grade(local.repo, options.file, local.results / "refactor-work", out)
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def parser() -> argparse.ArgumentParser:
     main_parser = argparse.ArgumentParser(prog="run.ps1", description="Inferix model tests")
     stages = main_parser.add_subparsers(dest="stage", required=True)
@@ -127,7 +192,37 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument("workspaces", nargs="+", help="<model folder>/<problem>")
     command(stages, "contamination", contamination,
             "check that a pack run did not read outside material")
+    seeded = [command(stages, "prompts", short_prompts, "the four short prompts",
+                      models=True)]
+    shooter = stages.add_parser("shooter", help="the single-file game prompt")
+    shooter_actions = shooter.add_subparsers(dest="shooter_action", required=True)
+    seeded.append(command(shooter_actions, "run", shooter_run, "save each model's game",
+                          models=True))
+    for added in seeded:
+        added.add_argument("--seed", type=int, default=1, help="for a further attempt")
+    check = shooter_actions.add_parser(
+        "check", help="drive pages you have read in headless Chrome")
+    check.add_argument("pages", nargs="+", type=Path, help="index.html files")
+    check.set_defaults(action=shooter_check)
+    copies = command(stages, "blind", blind, "shuffled copies of replies graded by reading")
+    copies.add_argument("sources", nargs="+", help="results folders of prompt runs")
+    _grade_commands(stages, command)
     return main_parser
+
+
+def _grade_commands(stages: Any, command: Callable[..., argparse.ArgumentParser]) -> None:
+    grade = stages.add_parser("grade", help="run the checks on code you have read")
+    kinds = grade.add_subparsers(dest="grade_kind", required=True)
+    debug = kinds.add_parser("debug", help="a fix for the debug prompt")
+    debug.add_argument("file", type=Path)
+    debug.add_argument("--function", default="base_args", help="name of the reader")
+    debug.set_defaults(action=grade_debug)
+    edge = kinds.add_parser("edge", help="a fetch_all module")
+    edge.add_argument("module", type=Path)
+    edge.add_argument("--tests", type=Path, help="the model's own tests (not scored)")
+    edge.set_defaults(action=grade_edge)
+    rewrite = command(kinds, "refactor", grade_refactor, "a rewritten Rust function")
+    rewrite.add_argument("file", type=Path)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:

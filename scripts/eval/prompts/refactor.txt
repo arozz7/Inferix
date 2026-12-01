@@ -1,0 +1,122 @@
+Here is a Rust function that works but is poorly structured. Refactor it for readability and maintainability without changing its behaviour. Keep the signature of `try_parse_tool_call`. You may add private helper functions. Explain each change and why it keeps the behaviour. Return the complete new code in one ```rust block, then the explanation.
+
+These already exist, work, and must not be redefined:
+
+```rust
+pub enum ParsedEvent {
+    TextToken(String),
+    ThinkingToken(String),
+    ThinkingEnd,
+    ToolCallReady { name: String, arguments: serde_json::Value },
+}
+
+/// Find `"key"` in `buf` and return the quoted value that follows it, tolerating a bad separator.
+fn extract_value_after_key(buf: &str, key: &str) -> Option<String>;
+/// Index of the `}` that closes the `{` at `open_idx`.
+fn find_matching_brace(buf: &str, open_idx: usize) -> Option<usize>;
+/// A name given as a bare first string, as in `{"bash", "arguments": {}}`.
+fn extract_bare_leading_name(buf: &str) -> Option<String>;
+```
+
+The function to refactor:
+
+```rust
+/// Try to parse a tool call JSON buffer into a [`ParsedEvent::ToolCallReady`].
+fn try_parse_tool_call(buf: &str) -> Option<ParsedEvent> {
+    let trimmed = buf.trim();
+
+    // First try standard JSON
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        if let Some(name) = v
+            .get("name")
+            .or_else(|| v.get("function"))
+            .and_then(|n| n.as_str())
+        {
+            let mut arguments = v
+                .get("arguments")
+                .or_else(|| v.get("parameters"))
+                .or_else(|| v.get("input"))
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            if let Some(s) = arguments.as_str() {
+                if let Ok(p) = serde_json::from_str(s) {
+                    arguments = p;
+                }
+            }
+            tracing::info!(tool_call_name = %name, args = %arguments, "Successfully parsed model tool call output");
+            return Some(ParsedEvent::ToolCallReady {
+                name: name.to_string(),
+                arguments,
+            });
+        }
+    }
+
+    // Fallback: Model hallucinated XML tags (e.g. <function_name>Write</function_name> or <Write>) OR produced invalid JSON structure
+    let mut ext_name = None;
+
+    // Try to extract name from `"name": "bash"` or `"function": "bash"` directly.
+    // Tolerates the key/value separator being malformed (e.g. `"name="bash"`
+    // with an `=` instead of `:` — an occasional model generation glitch)
+    // since we only care about locating the quoted value, not validating the
+    // JSON structure around it.
+    for key in ["name", "function"] {
+        if let Some(name) = extract_value_after_key(buf, key) {
+            ext_name = Some(name);
+            break;
+        }
+    }
+
+    if ext_name.is_none() {
+        if let Some(start) = buf.find("<function_name>") {
+            if let Some(end) = buf[start..].find("</function_name>") {
+                ext_name = Some(buf[start + 15..start + end].trim().to_string());
+            }
+        } else if let Some(start) = buf.find('<') {
+            if let Some(end) = buf[start..].find('>') {
+                let tag = buf[start + 1..start + end].trim();
+                if !tag.contains('/') && !tag.contains(' ') {
+                    ext_name = Some(tag.to_string());
+                }
+            }
+        }
+    }
+
+    if ext_name.is_none() {
+        ext_name = extract_bare_leading_name(buf);
+    }
+
+    let name = ext_name?;
+
+    // Fallback extract JSON arguments object embedded anywhere inside the invalid object
+    let mut arguments = serde_json::json!({});
+    let mut search_idx = 0;
+    while let Some(start) = buf[search_idx..].find('{') {
+        let abs_start = search_idx + start;
+        if let Some(end) = find_matching_brace(buf, abs_start) {
+            let json_slice = &buf[abs_start..=end];
+            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json_slice) {
+                if let Some(obj) = parsed.as_object() {
+                    if obj.contains_key("arguments") {
+                        arguments = obj["arguments"].clone();
+                        break;
+                    } else if obj.contains_key("name")
+                        && obj.len() <= 2
+                        && !obj.contains_key("command")
+                    {
+                        // Probably parsed the outer shell successfully but it didn't contain anything useful
+                        // Just continue searching inner brackets!
+                    } else {
+                        // Direct arguments embedded (e.g., {"command": "..."})
+                        arguments = parsed;
+                        break;
+                    }
+                }
+            }
+        }
+        search_idx = abs_start + 1;
+    }
+
+    tracing::info!(tool_call_name = %name, args = %arguments, "Successfully extracted fallback model tool call output");
+    Some(ParsedEvent::ToolCallReady { name, arguments })
+}
+```

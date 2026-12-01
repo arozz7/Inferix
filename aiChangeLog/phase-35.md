@@ -58,15 +58,77 @@ Also changed: `.gitignore` (local settings, `eval-results/`, `__pycache__/`).
 - Manifests made from both local configs hold neither the API key nor the home folder
   name.
 
-### Run with a model
+## Part B: prompts, graders, game and documents (tasks 35.7-35.10)
 
-LFM3 1.7B completed the sweep and the coding tasks with these scripts on 2026-12-01.
-The figures are recorded with part B.
+### Files
 
-### Risks
+| Old file | New file |
+|----------|----------|
+| `prompt_run.py` | `stages/prompts.py` |
+| `shooter_run.py` | `stages/shooter.py` |
+| `blind_copies.py` | `graders/blind.py` |
+| `grade_debug.py` | `graders/debug.py` |
+| `grade_edge.py` | `graders/edge_cases.py` (runner), `graders/edge_checks.py` (checks, server) |
+| `grade_refactor.py`, `refactor_diff_main.rs` | `graders/refactor.py`, `graders/refactor_diff_main.rs` |
+| `shooter_check.py` | `graders/shooter_check.py` |
+| `prompts/*.txt`, `shooter_prompt.txt` | `prompts/` (byte-identical) |
+| `prompt-rubrics.md` | `prompts/rubric.md` |
+| `grader-selftest/` | `tests/fixtures/`, `tests/test_graders.py` |
+| `model-summary.md`, `prompt-scores.md` | `docs/model-results.md` (scores only) |
+
+Also changed: `docs/testing.md` (how to test a new model), `README.md` (pointers, and
+the sentence saying coding quality had not been compared), `requirements.txt`
+(Playwright).
+
+### Behaviour changes
+
+- Prompt rows record `cut_off`.
+- `blind` takes results names, refuses a source without replies and never replaces an
+  earlier blind folder.
+- The debug grader's second test path is `models/a/b-Q6_K_M.gguf`, not a local path.
+- The edge-case grader scores 0, instead of stopping, for a module with a syntax error.
+- The refactor grader takes the old code from commit `6828064` (the same parser as the
+  commit used before) and builds under `<results>/refactor-work/`.
+- The game check runs Chrome with its sandbox on (Playwright turns it off by default)
+  and also blocks and lists web sockets.
+- The rubric names the new commands and writes down the game rule; no rule changed.
+
+## Acceptance (2026-12-01)
+
+### Without a GPU
+
+| Check | Result |
+|-------|--------|
+| Repository graders on the saved, already reviewed replies | Same results: 5 edge-case modules (score, each check, own tests), 5 rewrites (compile, tests, lint, differences, function lengths), 5 debug fixes (points, pass pattern) |
+| Contamination check on the saved coding run | Same two calls reaching protected folders |
+| Prompt files | Byte-identical to the ones used before |
+
+### One run of LFM3 1.7B (256K) through every stage
+
+| Stage | Now | Before |
+|-------|-----|--------|
+| Reply speed (median) | 120.4 tok/s | 118.9 tok/s |
+| Reading near full context | 1182 tok/s at 254K | 1183 tok/s at 254K |
+| Codewords near full context | 3/3, follow-up wrong | 1/3 (different prompt text) |
+| Tool script and Pi file tasks | passed | passed |
+| Coding tasks | 4/5, the same task failed, about 3 minutes (4 of 5 diffs differ; Pi runs have no fixed seed) | 4/5, 264 s |
+| Contamination check (ran by itself) | clean, 27 searches worked | |
+| Four prompt replies | byte-identical to before | |
+| Graders on the code from those replies | debug 0 run points, edge 7.3, rewrite does not compile | the same |
+| Game page | identical page and error | |
+
+The codeword result shows how much the long-prompt text matters: compare recall only
+between runs of the new corpus. No result file holds the API key, and no server was left
+running.
+
+## Risks
 
 - Windows only (process control, memory and GPU counters).
-- The long prompt depends on exact crate versions in cargo's source cache, which can go
-  missing. The sweep then stops and names them; restore steps come with part B.
+- The long prompt depends on exact crate versions in cargo's source cache. `Cargo.lock`
+  is not tracked, and cargo removes sources it has not used for a while, so they can go
+  missing. The sweep then stops and names them; `docs/testing.md` says how to restore
+  them.
+- The sweep, coding-task and game runners were exercised with one model. Other models
+  have not been run with the new scripts.
 - Pi's file tools are not confined to the workspace. The check reports outside reading
   and does not prevent it.

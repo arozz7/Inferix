@@ -517,6 +517,12 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy/smoke-tools.ps1 -Model I
 A switch is refused until the loaded model has been idle for
 `model_idle_timeout_secs`.
 
+To compare a new model (speed, long-context recall, coding tasks, prompts), follow
+[docs/testing.md](docs/testing.md). The test code is in `scripts/eval/`, with its own
+self-tests (`scripts/eval/test.ps1`). Its four short prompts fill in patterns from
+[How to evaluate a new AI model for real-world coding](https://gab.ai/blog/how-to-evaluate-new-ai-model-for-real-world-coding)
+(gab.ai).
+
 ## Claude Code Integration
 
 Claude Code uses the Anthropic API at `/v1/messages`. See
@@ -620,8 +626,9 @@ for reading alone, because the reply ran long.
   and the LFM Open License allows commercial use only below US$10 million in
   annual revenue.
 - Granite Q6_K on the B70 and LFM3 passed the tool script through Inferix (both
-  APIs, streamed and not) and two small file tasks in Pi. Coding quality has not
-  been compared for any model here.
+  APIs, streamed and not) and two small file tasks in Pi.
+- Coding tasks, prompts and a game were compared for five of these models on 30
+  November and 1 December: see [docs/model-results.md](docs/model-results.md).
 
 ### The default setup
 

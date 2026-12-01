@@ -1,0 +1,22 @@
+Build a playable retro first-person shooter in one file, index.html, in the style
+of 1990s dungeon shooters. Use original designs and names.
+
+Load Three.js with exactly this import map:
+{"imports": {"three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+"three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"}}
+
+Requirements:
+1. Click to start; mouse look with pointer lock.
+2. WASD movement, jumping and gravity. Walls and pillars block the player.
+3. A dark stone room with four pillars; generate all textures in code.
+4. Crosshair, and a retro display showing health and ammo.
+5. Two weapons on keys 1 and 2: a fast instant-hit gun and a slower launcher
+   with splash damage.
+6. Three enemies that chase and hurt the player, take damage and die.
+7. A boss that appears after they die, with more health and a ranged attack.
+8. A glowing health pack that heals once and disappears.
+9. Win and game-over screens; R restarts.
+10. No other files or downloads, and no console errors.
+
+Keep window.gameState updated with playerHealth, ammo, weapon, position,
+enemiesAlive and bossAlive.

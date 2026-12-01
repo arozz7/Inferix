@@ -43,6 +43,18 @@ class ArgumentTest(TempTest):
     def test_a_results_name_is_required(self) -> None:
         self.refused("sweep", "small")
 
+    def test_running_and_grading_are_separate_commands(self) -> None:
+        for arguments in (("prompts", "--results", "r", "small"),
+                          ("shooter", "run", "--results", "r", "--seed", "2", "small"),
+                          ("shooter", "check", "index.html"),
+                          ("blind", "--results", "blind-1", "run-1"),
+                          ("grade", "debug", "fix.py"),
+                          ("grade", "edge", "fetcher.py", "--tests", "t.py"),
+                          ("grade", "refactor", "new.rs", "--results", "grade-1")):
+            self.assertTrue(callable(evaluate.parser().parse_args(arguments).action))
+        self.refused("shooter", "check")
+        self.refused("grade", "refactor", "new.rs")
+
     def test_help_runs_in_isolated_mode_from_elsewhere(self) -> None:
         script = Path(evaluate.__file__)
         run = subprocess.run([sys.executable, "-I", "-B", str(script), "--help"], cwd=self.top,
