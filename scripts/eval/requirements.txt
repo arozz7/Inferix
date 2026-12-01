@@ -1,2 +1,5 @@
-# Python 3.12. The coding pack's tests run with pytest.
+# Python 3.12.
+# pytest runs the coding pack's tests.
 pytest==9.0.2
+# Playwright (with Chrome installed) is needed for `shooter check` only.
+playwright==1.58.0

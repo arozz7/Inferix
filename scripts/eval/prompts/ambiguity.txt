@@ -1,0 +1,1 @@
+I need a function that processes user data and returns a summary. The data comes from our database. Make it efficient.

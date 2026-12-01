@@ -1,0 +1,23 @@
+Write a Python 3.12 module using only the standard library, with exactly this interface:
+
+```python
+@dataclass(frozen=True)
+class FetchResult:
+    ok: bool
+    text: str
+    error: str
+
+def fetch_all(urls: list[str], *, max_parallel: int = 8, timeout_s: float = 5.0,
+              cache: dict[str, str] | None = None) -> dict[str, FetchResult]:
+```
+
+It downloads each URL over HTTP and returns one result per distinct URL. Successful texts are stored in `cache` and later served from it; failures are not cached. One failing URL must not affect the others.
+
+Handle these cases, and include a test for each:
+1. Empty input: an empty list returns an empty dict.
+2. Very large input: 10,000 URLs, or a response of several megabytes, with never more than `max_parallel` requests at once.
+3. Unicode: non-ASCII characters in URL paths, and UTF-8 response text.
+4. Concurrent access: several threads may call `fetch_all` with the same cache.
+5. Network timeouts: a server that does not answer in time gives `ok=False` with an error message, without hanging.
+
+Return the module and the tests as two ```python blocks, the module first. The tests must not need internet access.

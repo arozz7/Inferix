@@ -1,0 +1,21 @@
+This Python code should return the argument list from the first server start recorded in a log file. It passes a test with a log line I typed by hand, but fails on the real log file. Find the bug, explain why it happens, and give a fix.
+
+```python
+import json
+import pathlib
+
+
+def base_args(path):
+    text = pathlib.Path(path).read_text(encoding="utf-8", errors="ignore")
+    line = next(l for l in text.splitlines() if "spawning llama-server subprocess" in l)
+    return json.loads(line.split("args=", 1)[1].strip())
+```
+
+The line in the real log, as my terminal shows it (the program that writes it is a Rust server using the `tracing` library):
+
+```
+2026-11-30T18:30:13.524497Z  INFO spawning llama-server subprocess binary=llama-server.exe args=["--model", "model.gguf", "--port", "7433"]
+```
+
+Expected: ["--model", "model.gguf", "--port", "7433"]
+Actual: IndexError: list index out of range
