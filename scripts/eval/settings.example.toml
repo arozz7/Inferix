@@ -1,0 +1,22 @@
+# Paths for the model tests. Copy to settings.local.toml (gitignored) and edit:
+#   Copy-Item scripts/eval/settings.example.toml scripts/eval/settings.local.toml
+# Paths must be absolute; "~" means your home folder.
+
+[paths]
+# Where results, logs and model replies are written. Must be outside the repository.
+results = "D:/llm-eval/results"
+
+# Other folders a model must not read during a coding task, such as older results.
+# Each must exist. Use [] if there are none.
+protected = []
+
+# The agent-problem-pack folder inside a clone of rasbt/local-coding-agent-evals
+# (tested at commit 030184a). The pack has no licence, so it stays outside this
+# repository. Needed only for the `pack` stage. The clone folder is protected too.
+# pack = "D:/llm-eval/local-coding-agent-evals/agent-problem-pack"
+
+# Pi's rg and fd. Each isolated Pi run gets a copy, because offline it cannot fetch them.
+pi_tools = "~/.pi/agent/bin"
+
+# Cargo's source cache, the text of the long prompt (see stages/corpus.txt).
+corpus = "~/.cargo/registry/src"

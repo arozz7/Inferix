@@ -1,0 +1,2 @@
+# Python 3.12. The coding pack's tests run with pytest.
+pytest==9.0.2
