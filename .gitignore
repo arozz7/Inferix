@@ -52,3 +52,8 @@ desktop.ini
 *.safetensors
 *.pt
 *.pth
+
+# model tests: local paths and results stay out of the repository
+scripts/eval/settings.local.toml
+eval-results/
+__pycache__/

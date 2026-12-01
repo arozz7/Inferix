@@ -1,0 +1,41 @@
+# Crates whose source makes the long prompt, read in path order. All were
+# dependencies of this repository when listed. Windows binding crates are left out
+# (repetitive generated code). Changing this list changes the prompt: results then
+# differ. To restore a missing version, see docs/testing.md.
+aho-corasick-1.1.4
+allocator-api2-0.2.21
+anstream-1.0.0
+anstyle-1.0.14
+anstyle-parse-1.0.0
+anstyle-query-1.1.5
+anstyle-wincon-3.0.11
+anyhow-1.0.102
+async-trait-0.1.89
+atomic-waker-1.1.2
+axum-0.7.9
+axum-core-0.4.5
+axum-macros-0.4.2
+base64-0.22.1
+bitflags-2.11.0
+bytes-1.11.1
+cassowary-0.3.0
+castaway-0.2.4
+cc-1.2.62
+cexpr-0.6.0
+cfg-if-1.0.4
+clap-4.6.0
+clap_builder-4.6.0
+clap_derive-4.6.0
+clap_lex-1.1.0
+colorchoice-1.0.5
+compact_str-0.7.1
+core-foundation-0.10.1
+core-foundation-sys-0.8.7
+crossbeam-channel-0.5.15
+crossbeam-utils-0.8.21
+crossterm-0.27.0
+crossterm_winapi-0.9.1
+deranged-0.5.8
+displaydoc-0.2.5
+either-1.15.0
+encoding_rs-0.8.35
