@@ -575,8 +575,9 @@ server.
 ## Tested Models
 
 Measured on the machine above with llama.cpp b12774 (Vulkan), one run each, on
-27 and 28 November 2026. "First request" is the first time a prompt of that size
-is sent: reading it plus a short reply.
+27, 28 and 30 November 2026. "First request" is the first time a prompt of that
+size is sent: reading it plus a short reply. Where a row says "read", the time is
+for reading alone, because the reply ran long.
 
 | Model | GPUs | Context | First request | Reply speed at that depth |
 |-------|------|---------|------------|---------------------------|
@@ -586,8 +587,14 @@ is sent: reading it plus a short reply.
 | Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 | B70 | 128K | 125K in 595 s | 24.9 tok/s |
 | Inkling 2 Mini, q8_0, `ubatch_size` 128 | B70 | 256K | 256K in 62 min | 6.7 tok/s |
 | Qwen3.8 Flash-Next GSQ-RCO IQ3_XXS, partly on the CPU | B70 | 128K | about 97 tok/s (16K prompt) | 17.8 tok/s (16K) |
+| Granite 4.2 8B Q6_K, f16, `ubatch_size` 256 | both | 128K | 125K read in 168 s | 15.0 tok/s |
+| Granite 4.2 8B Q6_K, f16, `ubatch_size` 256 | B70 | 128K | 125K read in 266 s | 13.5 tok/s |
+| Granite 4.2 8B BF16, f16, `ubatch_size` 256 | both | 128K | 125K read in 249 s | 6.2 tok/s |
+| Granite 4.2 8B Q6_K, q8_0, `ubatch_size` 256 | B70 | 256K | 256K read in 117 min | 1.9 tok/s |
+| LFM3 1.7B BF16, f16, `ubatch_size` 512 | B70 | 256K | 256K read in 218 s | 45 tok/s |
 
-- **Qwen3.8-27B** is the only setup here that makes 256K usable. It was checked
+- **Qwen3.8-27B** is the only setup here that read 256K in a usable time and
+  recalled a codeword planted near the start of the prompt. It was checked
   through Inferix: tool calls on both APIs, an image, and the Pi agent. Only about
   2 GB stays free on the NVIDIA card, so avoid other GPU-heavy programs. On the
   B70 alone, a 256K request did not finish, even with a q8_0 cache; GPU memory
@@ -601,6 +608,20 @@ is sent: reading it plus a short reply.
   not through the current Inferix routes.
 - **Flash-Next** is too slow for long contexts on this machine; a 125K first read
   is estimated at 21 minutes or more and was not run.
+- **Granite 4.2 8B** (Apache 2.0) is usable at 128K, its native window. With
+  Q6_K it gave the codeword only when asked again: its first reply spent the
+  test's 2,000-token limit on reasoning. BF16 gave it in the first reply but wrote
+  at less than half the speed on the same two cards (cause not established).
+  256K needs `--override-kv granite.context_length=int:262144`, was too slow to
+  use, and its recall was not verified.
+- **LFM3 1.7B** uses about 6.6 GB at its native 256K and is the fastest here. It
+  gave the codeword for 16K and 32K prompts and missed it at 125K and 256K (a
+  64K reply was cut off). Its model card does not recommend it for agentic coding,
+  and the LFM Open License allows commercial use only below US$10 million in
+  annual revenue.
+- Granite Q6_K on the B70 and LFM3 passed the tool script through Inferix (both
+  APIs, streamed and not) and two small file tasks in Pi. Coding quality has not
+  been compared for any model here.
 
 ### The default setup
 
@@ -636,8 +657,29 @@ extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off",
 ```
 
 Models can have their own settings in `[[models]]`, such as `devices` and
-`ubatch_size` for Inkling 2 Mini; see the
-[configuration reference](#configuration-reference).
+`ubatch_size`; see the [configuration reference](#configuration-reference).
+Granite on the B70 alone, for example:
+
+```toml
+[[models]]
+name         = "Granite-4.2-8B"
+path         = "/path/to/granite-4.2-8b-Q6_K.gguf"
+context_size = 131072
+n_gpu_layers = -1
+devices      = ["Vulkan1"]                    # the B70
+ubatch_size  = 256
+
+[models.load]
+chat_template_kwargs = {}                     # replaces the Qwen value above
+reasoning_preserve   = false
+temperature          = 1.0
+top_p                = 0.95
+top_k                = 0
+min_p                = 0.0
+```
+
+For both cards, use `devices = ["Vulkan0", "Vulkan1"]` and add
+`tensor_split = [1.0, 2.6]` above `[models.load]`.
 
 ## Speculative Decoding
 

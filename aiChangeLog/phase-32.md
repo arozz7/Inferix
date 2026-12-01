@@ -56,9 +56,15 @@ for TCP 7432 (private networks, local subnet):
   in no log.
 - `/health` over loopback still needed no key.
 
-Not run live from another device: refusals, chat, tool calls and an agent
-session. Those access rules are covered by tests with a network address as the
-sender.
+That evening the user ran Pi on the laptop. The server log shows:
+
+- Two chat requests without the key refused with 401.
+- With the key, two chat requests completed: the first ended in a tool call and
+  the second in a reply, with no errors.
+
+Not run from another device: refusal of another website's request, the
+Anthropic route and a longer agent session. Those access rules are covered by
+tests with a network address as the sender.
 
 ## Assumptions and risks
 
