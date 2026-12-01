@@ -8,11 +8,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 
 use super::llama_args::build_args;
+use super::llama_output::{forward_stderr, forward_stdout};
 use crate::config::AppConfig;
 
 /// Longest wait for a killed subprocess to exit.
@@ -26,12 +26,6 @@ pub enum ProcessState {
     Ready,
     Crashed,
     Stopped,
-}
-
-/// True if a llama-server stderr line reports a fatal GPU/backend error that
-/// leaves the process running but permanently unable to serve requests.
-fn is_fatal_backend_error(line: &str) -> bool {
-    line.contains("device lost") || line.contains("ErrorDeviceLost")
 }
 
 /// Fail fast if `port` is already bound by some other process.
@@ -129,49 +123,11 @@ impl LlamaProcess {
             .spawn()
             .with_context(|| format!("failed to spawn {}", binary.display()))?;
 
-        // Forward stdout lines to tracing at DEBUG level.
         if let Some(stdout) = child.stdout.take() {
-            tokio::spawn(async move {
-                let mut lines = BufReader::new(stdout).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    tracing::debug!(target: "llama_server", "{}", line);
-                }
-            });
+            tokio::spawn(forward_stdout(stdout));
         }
-
-        // Forward stderr lines to tracing at INFO level (llama-server progress goes there).
         if let Some(stderr) = child.stderr.take() {
-            let state_ref = Arc::clone(&self.state);
-            tokio::spawn(async move {
-                let mut lines = BufReader::new(stderr).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    tracing::info!(target: "llama_server", "{}", line);
-
-                    // A lost GPU device (e.g. Vulkan `device lost`) leaves the
-                    // process running with its HTTP server still up but every
-                    // decode failing — stderr never closes, so the
-                    // exit-based detection below would never fire and the
-                    // watchdog would see a "healthy" process forever. Flag it
-                    // the same way a real exit is flagged so the existing
-                    // watchdog restart logic picks it up.
-                    if is_fatal_backend_error(&line) {
-                        let mut s = state_ref.lock().await;
-                        if *s == ProcessState::Ready || *s == ProcessState::Starting {
-                            *s = ProcessState::Crashed;
-                            tracing::warn!(
-                                "llama-server backend reported a fatal GPU error — marking crashed"
-                            );
-                        }
-                        break;
-                    }
-                }
-                // When stderr closes the process has exited.
-                let mut s = state_ref.lock().await;
-                if *s == ProcessState::Ready || *s == ProcessState::Starting {
-                    *s = ProcessState::Crashed;
-                    tracing::warn!("llama-server subprocess exited unexpectedly");
-                }
-            });
+            tokio::spawn(forward_stderr(stderr, Arc::clone(&self.state)));
         }
 
         *self.child.lock().await = Some(child);
@@ -389,16 +345,5 @@ mod tests {
             assert!(check_port_available(port).await.is_ok());
             assert_eq!(process.state().await, ProcessState::Stopped);
         }
-    }
-
-    #[test]
-    fn is_fatal_backend_error_detects_device_lost() {
-        assert!(is_fatal_backend_error(
-            "ggml_vulkan: device lost on Vulkan1"
-        ));
-        assert!(is_fatal_backend_error(
-            "srv update_slots: decode() failed: vk::Device::getFenceStatus: ErrorDeviceLost"
-        ));
-        assert!(!is_fatal_backend_error("srv update_slots: processing task"));
     }
 }
