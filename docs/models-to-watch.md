@@ -123,9 +123,23 @@ agent model, so it should go through the [test suite](testing.md).
 
   For comparison, `config.toml` records Qwen3.8-27B at 784 tok/s read at 128K and 537 at
   256K on b12774. Different build and model, so not a controlled comparison. Not yet run:
-  tool script, Pi file tasks, coding pack, the prompt tests and the vision check.
-- **Next:** the rest of the [test suite](testing.md). The suite's sweep starts Inferix
-  from `config.toml`, whose `binary_path` is still b12774, so it needs that moved (the
-  user's yes) or a copy of the config for the test.
+  The vision check was not run.
+- **Test suite through Inferix (2026-12-04, b12973 from a copy of the config, one run each,
+  default high thinking):**
+
+  | Test | Result |
+  |------|--------|
+  | Sweep | short replies median 68.7 tok/s; 131K read at 1330 tok/s and 254K at 923 tok/s (decode 42.9), 3 of 3 codewords at both; follow-up correct; tool script 4 of 4; both Pi file tasks correct |
+  | Coding tasks | 5 of 5 after reading each diff and running the checks; contamination check clean |
+  | Debug prompt | 1 of 10: blamed `splitlines()` and `errors="ignore"`, never named the ANSI colour codes; its fix fails on coloured lines |
+  | Unclear-request prompt | 10 of 10 |
+  | Edge-cases prompt | 0 of 10: all 32,768 tokens went to reasoning (523 s) and the reply was empty |
+  | Refactor prompt | about 5 of 10: compiles, 10 existing tests pass, clippy clean, no long function; the result differed from the original on 64 of 600,044 inputs |
+  | Game, seeds 1 and 2 | about 8.5 and 8 of 10, no console errors. Not played by hand; the check does not fight enemies. Seed 2: `R` does nothing on the game-over screen (the code tests a mode that is never set) |
+
+  The replies were graded by name, not as shuffled copies. A reading of single runs.
+  Not tried: a lower thinking effort, which might fix the empty edge-cases reply.
+- **Next:** the user decides whether to move `[backend] binary_path` to b12973. It affects
+  every model, so the others need a smoke test first.
 
 Source: [Unsloth's Qwen4 page](https://unsloth.ai/docs/models/qwen4).
