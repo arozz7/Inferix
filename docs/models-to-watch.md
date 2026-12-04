@@ -139,7 +139,62 @@ agent model, so it should go through the [test suite](testing.md).
 
   The replies were graded by name, not as shuffled copies. A reading of single runs.
   Not tried: a lower thinking effort, which might fix the empty edge-cases reply.
-- **Next:** the user decides whether to move `[backend] binary_path` to b12973. It affects
-  every model, so the others need a smoke test first.
+- **Next:** the user decides whether to move `[backend] binary_path` to b12973. Qwen3.8 and
+  Inkling both load and run on it (see the side-by-side below).
+
+- **Side by side on one build (2026-12-04, all three on llama.cpp b12973 from the same
+  config copy, no drafting, one run each):** Qwen3.8-27B at 256K, Inkling 2 Mini at 128K,
+  Qwen4 at 256K. The two older models were re-run so the build is not a variable.
+
+  | Test | Qwen3.8-27B | Inkling 2 Mini | Qwen4-35B-A3B |
+  |------|-------------|----------------|---------------|
+  | Short replies (tok/s) | 21.0 | 40.3 | 68.7 |
+  | Read near full context | 534 tok/s at 254K | 429 tok/s at 123K | 923 tok/s at 254K |
+  | Codewords near full | 3 of 3 | 3 of 3 | 3 of 3 |
+  | Tool script / Pi file tasks | 4 of 4 / pass | 4 of 4 / pass | 4 of 4 / pass |
+  | Coding tasks (5, after reading diffs and running checks) | 5 of 5 in 301 s | 5 of 5 in 291 s | 5 of 5 in 116 s |
+  | Debug / unclear / edge cases / refactor (of 10) | 10 / 7 / 9.1 / 10 | 10* / 7 / 10 / 9 | 1 / 10 / 0 / about 5 |
+  | Four prompts (of 40) | 36.1 | 36 | about 16 |
+  | Game, seed 1 / seed 2 | about 8.5 / 0 | 0 / about 5 | about 8.5 / about 8 |
+
+  \* Inkling named the colour codes but ended with a hedge ("either ... or ..."); scored as
+  named. Debug and unclear-request were scored on shuffled copies; the other parts were
+  graded by running or reading code.
+
+  - **The build changes nothing for the old models:** Qwen3.8 reads 534 tok/s at 254K here
+    against 539 on b12774, and replies at 21.0 in both. Inkling reads faster than in the
+    old table (429 against 231 at 123K), but the old run used another batch setting.
+  - **Games differ a lot between runs of the same prompt:** Qwen3.8 seed 2 fails to start
+    (`Cannot access 'flames' before initialization`, so the start screen never goes away).
+    Inkling seed 1 ran out of reply tokens inside the code, so there was no file. Inkling
+    seed 2 runs, but shows 0 foes from the start, so combat is not reachable. Qwen4 seed 2
+    ignores `R` on the game-over screen. Games were not played by hand.
+  - **Qwen4's problems are specific:** the empty edge-cases reply (all tokens went to
+    reasoning) and missing the ANSI cause in the debug prompt. A lower thinking effort is
+    untested.
 
 Source: [Unsloth's Qwen4 page](https://unsloth.ai/docs/models/qwen4).
+
+## Test queue from the Basalt model list (found 2026-12-04)
+
+Basalt's release notes list several models we have not tried. GGUF files and sizes were
+read from Hugging Face on 2026-12-04. Nothing is downloaded yet. Run one GPU job at a
+time, and only after the 192K comparison finishes.
+
+| Order | Model | GGUF (Unsloth) | Size of the Q6 file | Why |
+|-------|-------|----------------|---------------------|-----|
+| 1 | Qwen3.6-35B-A3B | `unsloth/Qwen3.6-35B-A3B-GGUF` (also an MTP variant) | UD-Q6_K 27.3 GiB, mmproj 0.84 | the predecessor of Qwen4, same size class; shows what Qwen4 gained |
+| 2 | Gemma 4 26B A4B | `unsloth/gemma-4-26B-A4B-it-GGUF` | UD-Q6_K 21.6 GiB, mmproj 1.1 | a different family, MoE with vision, 262K context |
+| 3 | Gemma 4 31B | `unsloth/gemma-4-31B-it-GGUF` | Q6_K 23.5 GiB, mmproj 1.1 | dense; a direct match for Qwen3.8-27B |
+| 4 | Gemma 4 12B | `unsloth/gemma-4-12b-it-GGUF` | Q6_K 9.1 GiB | small and fast; could run on the RTX 4070 Ti Super alone (laptop candidate too) |
+
+Use the same quant level as the others (UD-Q6_K where Unsloth offers it), 192K context
+if that becomes the standard, and the settings on each model card. Each needs a
+`config.toml` entry first, so ask before adding one.
+
+**Not queued, too big for this PC (48 GB of video memory):**
+
+- GLM-5.3-Flash: the smallest Unsloth file (UD-IQ4_XS) is 146 GiB.
+- Hy4-flash: AngelSlim's smallest listed file is 132 GiB.
+- ERNIE-5.5-Flash: only a preview, and only community GGUFs (no official or Unsloth one).
+  Look again when a proper release appears.
