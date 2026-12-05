@@ -173,6 +173,35 @@ agent model, so it should go through the [test suite](testing.md).
     reasoning) and missing the ANSI cause in the debug prompt. A lower thinking effort is
     untested.
 
+- **192K on llama.cpp b12995 (2026-12-04, one run each, Qwen3.8 and Qwen4 and LFM3 at
+  196,608 tokens):** the replies and the games of Qwen3.8 and Qwen4 were byte-identical to
+  the 256K runs on b12973, so the scores above carry over. The coding tasks changed text
+  but still passed.
+
+  | | Qwen3.8-27B | Qwen4-35B-A3B | LFM3-1.7B |
+  |---|---|---|---|
+  | Read at 98K / 189K (tok/s) | 850 / 634 | 1501 / 1105 | 2050 / 1441 |
+  | Decode at 189K (tok/s) | 12.2 | 45.9 | 56.4 |
+  | Codewords at 98K and 189K | 3 of 3, 3 of 3 | 3 of 3, 3 of 3 | 3 of 3, 3 of 3 |
+  | GPU memory at 189K (GiB) | 26.6 + 10.5 | 22.9 + 10.4 | 5.8 |
+  | Coding tasks | 5 of 5 in 233 s | 5 of 5 in 84 s | 5 of 5 in 179 s |
+  | Four prompts (of 40) | 36.1 | about 16 (high effort) | about 13 |
+
+  At 256K the same models read 534 and 923 tok/s and used 30.6 + 11.8 and 24.2 + 11.1 GiB.
+  192K is faster, lighter and loses nothing measured, so the 256K entries were cut to
+  196,608. LFM3's games do not start (syntax and import errors).
+- **Qwen4 at low reasoning effort (192K, b12995):** debug 10, unclear request 10, edge
+  cases 10, refactor 10, so **40 of 40** against about 16 at high effort, in 11 minutes
+  instead of 14. The edge-cases reply used 32,618 of the 32,768 token limit, so that 10 is
+  fragile. Both games start and restart with `R` (not played by hand). Low is now the
+  setting in `config.toml`.
+- **Config changes (2026-12-04):** `[backend] binary_path` is b12995; the default model
+  (`[model]`) is Qwen4-35B-A3B UD-Q6_K at low effort, 196,608 tokens; Qwen3.8-27B is a
+  registry entry with its own cards and projector. Unsloth's `--load-mode`, `--lazy-mode`
+  and `-ot` flags are not used: the default model loaded in 44 s and used 12.4 + 22.8 GiB
+  without them. `config.local.toml` (the drafting profile) moved to b12995; its Qwen3.8
+  stays at 128K for drafting.
+
 Source: [Unsloth's Qwen4 page](https://unsloth.ai/docs/models/qwen4).
 
 ## Test queue from the Basalt model list (found 2026-12-04)
