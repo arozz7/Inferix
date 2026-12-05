@@ -227,3 +227,33 @@ if that becomes the standard, and the settings on each model card. Each needs a
 - Hy4-flash: AngelSlim's smallest listed file is 132 GiB.
 - ERNIE-5.5-Flash: only a preview, and only community GGUFs (no official or Unsloth one).
   Look again when a proper release appears.
+
+## Qwen4 idle delay and Unsloth's flags (tested 2026-12-04)
+
+With Qwen4 as the default model, the first request after the server sits idle takes
+about 35 s, then runs at normal speed. The guess was that the memory-mapped weights were
+paged out while idle, and that Unsloth's flags (`--load-mode mmap --lazy-mode on
+-ot per_layer_token_embd=CPU`) would fix it. Test: start Inferix, send a 2,500-token
+prompt after load, then after 5 and 15 minutes idle, each followed by an immediate repeat.
+b12995, 192K, low effort, UD-Q6_K.
+
+| Step | No flags | With flags |
+|------|----------|------------|
+| Load | 41 s | 41 s |
+| First request after load | 1.5 s | 1.5 s |
+| After 5 min idle | 35.4 s | 0.7 s (see below) |
+| After 15 min idle | 36.3 s | about 36 s (from the server log) |
+| Immediate repeat | 1.4 s | 0.7 s |
+
+Findings:
+
+- The delay starts within 5 minutes of idle and does not grow with longer idle.
+- The llama-server working set stayed at 27 to 28 GiB the whole time, so the weights were
+  **not** paged out. The paging theory is wrong.
+- The with-flags run is unreliable. The server log shows a 34.8 s request at 22:11, about
+  a minute before the script's "5 min" request, so the 0.7 s figure does not match it. The
+  script then failed with a connection error at the 15-minute step, although the server
+  log shows that request finishing in 36 s.
+- Conclusion: the flags do not remove the delay, so they stay out of the config. The
+  cause is not found. Next thing to check: whether the llama-server log shows a long wait
+  before the prompt starts (GPU or driver power state rather than memory).
