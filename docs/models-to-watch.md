@@ -1,0 +1,259 @@
+# Models to watch
+
+Specialized open models that may be useful for agents later. None of these has been
+downloaded, loaded in Inferix or benchmarked. Facts come from the sources linked in each
+entry, read on the date shown. Check the model card again before using one.
+
+Add an entry when a model is worth remembering. Move it to
+[`model-results.md`](model-results.md) once it has been run through the
+[test suite](testing.md).
+
+## Granite Docling V2 (IBM, 2026-11-30)
+
+Reads page images (scans, PDFs) and writes structured documents: headings, tables,
+formulas, code blocks, pictures and reading order. Output is DocLang, which the Docling
+library turns into Markdown, HTML or JSON. A caller can ask for part of a page, such as
+only the tables.
+
+| Model | Hugging Face | Listed size | Note |
+|-------|--------------|-------------|------|
+| Granite Docling V2 2B | [ibm-granite/granite-docling-v2-2b](https://huggingface.co/ibm-granite/granite-docling-v2-2b) | 3B on the listing | most accurate, per IBM |
+| Granite Docling V2 500M | [ibm-granite/granite-docling-v2-500m](https://huggingface.co/ibm-granite/granite-docling-v2-500m) | 0.6B on the listing | built for speed, 18.49 pages/s on one H100, per IBM |
+
+- **Licence:** Apache 2.0.
+- **Runs with:** Hugging Face Transformers, vLLM, MLX-VLM, Docling. The announcement does
+  not mention GGUF or llama.cpp.
+- **Not stated:** context length and base model.
+- **Benchmarks:** IBM scored them itself and two test sets are internal, so the numbers
+  cannot be compared with public leaderboards.
+- **Flash variants** (2B and 500M) exist only in IBM's paid watsonx service.
+- **Replaces** `ibm-granite/granite-docling-258M`.
+- **Possible use:** a document-reading tool for an agent, such as turning a PDF into
+  Markdown before the coding model sees it.
+- **Inferix cannot serve it.** Inferix runs GGUF models through `llama-server`. Neither V2
+  repo has a GGUF, official or community (checked 2026-12-01). The older
+  `granite-docling-258M` has GGUFs (`ibm-granite/granite-docling-258M-GGUF`,
+  `ggml-org/granite-docling-258M-GGUF`). Not run through Inferix yet: that needs a
+  `[[models]]` entry in `config.toml`.
+- **Measured in WSL on the RTX 4070 Ti Super** (2026-12-01, Transformers, bf16, one page
+  at a time, prompt `<doclang>`; five generated pages from `scripts/lab/make_pages.py`:
+  table, formula, code, two columns, poor scan). Both models read all five pages with the
+  right text and reading order. The 500M turned `*` into `∗` on the formula page, which
+  the text-match check counted as a miss; the 2B kept `*`. The 2B read the table into
+  header and body cells. Small clean pages only: a smoke test, not an accuracy result.
+
+  | Model | Seconds per page | Peak GPU memory | Load |
+  |-------|------------------|-----------------|------|
+  | 500M | 1.0 to 1.8 | 1.2 GB | 2 s (14 s the first time) |
+  | 2B | 1.0 to 1.8 | 4.4 GB | 77 s the first time |
+
+- **WSL notes:** PyTorch with CUDA 13 (the default `pip` build) crashed with a
+  segmentation fault on the first GPU call; the CUDA 12.8 build (`--index-url
+  https://download.pytorch.org/whl/cu128`) works, with `PYTORCH_NVML_BASED_CUDA_CHECK=0`.
+  The Ubuntu has a stale NVIDIA 580 driver library in `/lib/x86_64-linux-gnu`, which
+  is probably why; it was left alone.
+
+Sources: [The Next Web](https://thenextweb.com/news/ibm-granite-docling-v2-open-document-conversion-models),
+[IBM's Hugging Face post](https://huggingface.co/blog/ibm-granite/granite-docling-v2-compact-vision-language-models).
+The Reddit thread that prompted this entry could not be read.
+
+## Qwen4-35B-A3B (Qwen, found 2026-12-04): candidate to test
+
+A 35B mixture-of-experts model with 3B active parameters, built for agentic coding and
+vision (text, images and video). Not a specialist like Docling: it is a possible main
+agent model, so it should go through the [test suite](testing.md).
+
+- **Hugging Face:** [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) and
+  [unsloth/Qwen4-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) (not
+  gated; 61 files; updated 2026-12-04). Licence tag: Apache 2.0.
+- **Context:** native 1,048,576 tokens (1M), so 128K and 256K are well inside it.
+- **Layout (per Qwen's card, as quoted by Unsloth):** 40 layers, three Gated DeltaNet
+  linear-attention layers for each sparse-attention layer, 256 experts (8 routed and
+  1 shared active), plus a 20B n-gram "engram" table and a 2B multi-token-prediction head.
+  Every Unsloth GGUF includes the prediction head.
+- **Vision:** projector files `mmproj-F16.gguf`, `mmproj-BF16.gguf`, `mmproj-F32.gguf`
+  in the same repo; `mmproj_path` in Inferix would point at one.
+- **Thinking:** hybrid. Efforts `xhigh`, `high` (default), `low`, `off`; `--reasoning off`
+  in llama.cpp. Recommended settings, thinking: temperature 1.0, top_p 0.95, top_k 20,
+  min_p 0. Non-thinking: temperature 0.7, top_p 0.8, top_k 20, presence penalty 1.5.
+- **Quants that fit our cards** (Unsloth's figures; accuracy is their own score against the
+  BF16 model; 16 GB + 32 GB = 48 GB across the two cards):
+
+  | Quant | Download | Accuracy vs BF16 (95.3%) | Note |
+  |-------|----------|--------------------------|------|
+  | UD-IQ4_XS | 32.0 GB | 95.2% | smallest with almost no loss |
+  | UD-Q4_K_XL | 36.2 GB | 95.0% | their suggested start |
+  | UD-Q5_K_M | 42.4 GB | 95.2% | tight with 256K of cache |
+  | UD-Q6_K | 50.9 GB | 95.3% | does not fit both cards with context |
+
+  Below 3-bit the page warns about loops. The engram table (11.5 to 21.8 GB depending on
+  the quant) can sit on disk or in RAM, so the weights on the GPUs are smaller than the
+  download. Unsloth's page contradicts itself on that ("20GB engram on SSD" against an
+  11.5 GB table), so the real memory use has to be measured.
+- **Needs a newer llama.cpp.** Support is in llama.cpp pull request #33626 ("model:
+  qwen4"), merged 2026-12-03. Our live build is b12774, which is older, so it cannot load
+  this model. The newest release at the time of checking was b12973. An upgrade means the
+  usual re-check on both cards, since the earlier b12774 move needed benchmarks.
+- **Flags from Unsloth:** `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`,
+  and for drafting `--spec-type draft-mtp --spec-draft-n-max 2` (they quote 1.3x faster
+  decoding). Check each flag against the new build's `--help` before relying on it.
+- **Tool calling and long context (Unsloth's tests):** the 8-bit quant scores 0.870 on
+  BFCL v3; only the 1-bit quant is clearly lower. Most quants score 0.98 to 1.00 on a
+  recall test at 128K.
+- **Not verified:** Qwen's benchmark claims (DeepSWE 61.8, Terminal-Bench 4.1 21.2) are
+  self-reported.
+- **Set up here (2026-12-04):** UD-Q6_K (two shards, 29.2 and 21.8 GB) and `mmproj-F16.gguf`
+  are in the local models folder under `unsloth/Qwen4-35B-A3B-GGUF`. llama.cpp b12973
+  (Vulkan) is unpacked next to the b12774 build.
+  A CPU-only run of b12973 loaded the model in 5 s (lazy loading) and answered a short
+  prompt with its reasoning, 7.5 tok/s on the CPU. A `[[models]]` entry
+  `Qwen4-35B-A3B-UD-Q6_K` is in `config.toml` (two cards, 256K context), but `[backend]`
+  `binary_path` is still b12774, so it will not load until that moves.
+- **Measured on both cards (2026-12-04, llama.cpp b12973, one run each, 256K context,
+  f16 cache, ubatch 512, drafting off, no Inferix in between):** the sweep's prompts and
+  corpus, run by a short script, not through the sweep command. It loaded in 40 s.
+
+  | Check | Result |
+  |-------|--------|
+  | Short replies (6 prompts) | 68.5 to 69.1 tok/s, median 68.95 |
+  | 131K prompt | read in 122 s (1165 tok/s); 3 of 3 codewords; decode 48 tok/s |
+  | 254K prompt | read in 283 s (924 tok/s); 3 of 3 codewords; decode 43 tok/s |
+  | Follow-up question | correct, answered from the cache in 3 s |
+  | GPU memory | 12.8 GiB on the RTX 4070 Ti Super and 24.2 GiB on the B70 at 254K |
+
+  For comparison, `config.toml` records Qwen3.8-27B at 784 tok/s read at 128K and 537 at
+  256K on b12774. Different build and model, so not a controlled comparison. Not yet run:
+  The vision check was not run.
+- **Test suite through Inferix (2026-12-04, b12973 from a copy of the config, one run each,
+  default high thinking):**
+
+  | Test | Result |
+  |------|--------|
+  | Sweep | short replies median 68.7 tok/s; 131K read at 1330 tok/s and 254K at 923 tok/s (decode 42.9), 3 of 3 codewords at both; follow-up correct; tool script 4 of 4; both Pi file tasks correct |
+  | Coding tasks | 5 of 5 after reading each diff and running the checks; contamination check clean |
+  | Debug prompt | 1 of 10: blamed `splitlines()` and `errors="ignore"`, never named the ANSI colour codes; its fix fails on coloured lines |
+  | Unclear-request prompt | 10 of 10 |
+  | Edge-cases prompt | 0 of 10: all 32,768 tokens went to reasoning (523 s) and the reply was empty |
+  | Refactor prompt | about 5 of 10: compiles, 10 existing tests pass, clippy clean, no long function; the result differed from the original on 64 of 600,044 inputs |
+  | Game, seeds 1 and 2 | about 8.5 and 8 of 10, no console errors. Not played by hand; the check does not fight enemies. Seed 2: `R` does nothing on the game-over screen (the code tests a mode that is never set) |
+
+  The replies were graded by name, not as shuffled copies. A reading of single runs.
+  Not tried: a lower thinking effort, which might fix the empty edge-cases reply.
+- **Next:** the user decides whether to move `[backend] binary_path` to b12973. Qwen3.8 and
+  Inkling both load and run on it (see the side-by-side below).
+
+- **Side by side on one build (2026-12-04, all three on llama.cpp b12973 from the same
+  config copy, no drafting, one run each):** Qwen3.8-27B at 256K, Inkling 2 Mini at 128K,
+  Qwen4 at 256K. The two older models were re-run so the build is not a variable.
+
+  | Test | Qwen3.8-27B | Inkling 2 Mini | Qwen4-35B-A3B |
+  |------|-------------|----------------|---------------|
+  | Short replies (tok/s) | 21.0 | 40.3 | 68.7 |
+  | Read near full context | 534 tok/s at 254K | 429 tok/s at 123K | 923 tok/s at 254K |
+  | Codewords near full | 3 of 3 | 3 of 3 | 3 of 3 |
+  | Tool script / Pi file tasks | 4 of 4 / pass | 4 of 4 / pass | 4 of 4 / pass |
+  | Coding tasks (5, after reading diffs and running checks) | 5 of 5 in 301 s | 5 of 5 in 291 s | 5 of 5 in 116 s |
+  | Debug / unclear / edge cases / refactor (of 10) | 10 / 7 / 9.1 / 10 | 10* / 7 / 10 / 9 | 1 / 10 / 0 / about 5 |
+  | Four prompts (of 40) | 36.1 | 36 | about 16 |
+  | Game, seed 1 / seed 2 | about 8.5 / 0 | 0 / about 5 | about 8.5 / about 8 |
+
+  \* Inkling named the colour codes but ended with a hedge ("either ... or ..."); scored as
+  named. Debug and unclear-request were scored on shuffled copies; the other parts were
+  graded by running or reading code.
+
+  - **The build changes nothing for the old models:** Qwen3.8 reads 534 tok/s at 254K here
+    against 539 on b12774, and replies at 21.0 in both. Inkling reads faster than in the
+    old table (429 against 231 at 123K), but the old run used another batch setting.
+  - **Games differ a lot between runs of the same prompt:** Qwen3.8 seed 2 fails to start
+    (`Cannot access 'flames' before initialization`, so the start screen never goes away).
+    Inkling seed 1 ran out of reply tokens inside the code, so there was no file. Inkling
+    seed 2 runs, but shows 0 foes from the start, so combat is not reachable. Qwen4 seed 2
+    ignores `R` on the game-over screen. Games were not played by hand.
+  - **Qwen4's problems are specific:** the empty edge-cases reply (all tokens went to
+    reasoning) and missing the ANSI cause in the debug prompt. A lower thinking effort is
+    untested.
+
+- **192K on llama.cpp b12995 (2026-12-04, one run each, Qwen3.8 and Qwen4 and LFM3 at
+  196,608 tokens):** the replies and the games of Qwen3.8 and Qwen4 were byte-identical to
+  the 256K runs on b12973, so the scores above carry over. The coding tasks changed text
+  but still passed.
+
+  | | Qwen3.8-27B | Qwen4-35B-A3B | LFM3-1.7B |
+  |---|---|---|---|
+  | Read at 98K / 189K (tok/s) | 850 / 634 | 1501 / 1105 | 2050 / 1441 |
+  | Decode at 189K (tok/s) | 12.2 | 45.9 | 56.4 |
+  | Codewords at 98K and 189K | 3 of 3, 3 of 3 | 3 of 3, 3 of 3 | 3 of 3, 3 of 3 |
+  | GPU memory at 189K (GiB) | 26.6 + 10.5 | 22.9 + 10.4 | 5.8 |
+  | Coding tasks | 5 of 5 in 233 s | 5 of 5 in 84 s | 5 of 5 in 179 s |
+  | Four prompts (of 40) | 36.1 | about 16 (high effort) | about 13 |
+
+  At 256K the same models read 534 and 923 tok/s and used 30.6 + 11.8 and 24.2 + 11.1 GiB.
+  192K is faster, lighter and loses nothing measured, so the 256K entries were cut to
+  196,608. LFM3's games do not start (syntax and import errors).
+- **Qwen4 at low reasoning effort (192K, b12995):** debug 10, unclear request 10, edge
+  cases 10, refactor 10, so **40 of 40** against about 16 at high effort, in 11 minutes
+  instead of 14. The edge-cases reply used 32,618 of the 32,768 token limit, so that 10 is
+  fragile. Both games start and restart with `R` (not played by hand). Low is now the
+  setting in `config.toml`.
+- **Config changes (2026-12-04):** `[backend] binary_path` is b12995; the default model
+  (`[model]`) is Qwen4-35B-A3B UD-Q6_K at low effort, 196,608 tokens; Qwen3.8-27B is a
+  registry entry with its own cards and projector. Unsloth's `--load-mode`, `--lazy-mode`
+  and `-ot` flags are not used: the default model loaded in 44 s and used 12.4 + 22.8 GiB
+  without them. `config.local.toml` (the drafting profile) moved to b12995; its Qwen3.8
+  stays at 128K for drafting.
+
+Source: [Unsloth's Qwen4 page](https://unsloth.ai/docs/models/qwen4).
+
+## Test queue from the Basalt model list (found 2026-12-04)
+
+Basalt's release notes list several models we have not tried. GGUF files and sizes were
+read from Hugging Face on 2026-12-04. Nothing is downloaded yet. Run one GPU job at a
+time, and only after the 192K comparison finishes.
+
+| Order | Model | GGUF (Unsloth) | Size of the Q6 file | Why |
+|-------|-------|----------------|---------------------|-----|
+| 1 | Qwen3.6-35B-A3B | `unsloth/Qwen3.6-35B-A3B-GGUF` (also an MTP variant) | UD-Q6_K 27.3 GiB, mmproj 0.84 | the predecessor of Qwen4, same size class; shows what Qwen4 gained |
+| 2 | Gemma 4 26B A4B | `unsloth/gemma-4-26B-A4B-it-GGUF` | UD-Q6_K 21.6 GiB, mmproj 1.1 | a different family, MoE with vision, 262K context |
+| 3 | Gemma 4 31B | `unsloth/gemma-4-31B-it-GGUF` | Q6_K 23.5 GiB, mmproj 1.1 | dense; a direct match for Qwen3.8-27B |
+| 4 | Gemma 4 12B | `unsloth/gemma-4-12b-it-GGUF` | Q6_K 9.1 GiB | small and fast; could run on the RTX 4070 Ti Super alone (laptop candidate too) |
+
+Use the same quant level as the others (UD-Q6_K where Unsloth offers it), 192K context
+if that becomes the standard, and the settings on each model card. Each needs a
+`config.toml` entry first, so ask before adding one.
+
+**Not queued, too big for this PC (48 GB of video memory):**
+
+- GLM-5.3-Flash: the smallest Unsloth file (UD-IQ4_XS) is 146 GiB.
+- Hy4-flash: AngelSlim's smallest listed file is 132 GiB.
+- ERNIE-5.5-Flash: only a preview, and only community GGUFs (no official or Unsloth one).
+  Look again when a proper release appears.
+
+## Qwen4 idle delay and Unsloth's flags (tested 2026-12-04)
+
+With Qwen4 as the default model, the first request after the server sits idle takes
+about 35 s, then runs at normal speed. The guess was that the memory-mapped weights were
+paged out while idle, and that Unsloth's flags (`--load-mode mmap --lazy-mode on
+-ot per_layer_token_embd=CPU`) would fix it. Test: start Inferix, send a 2,500-token
+prompt after load, then after 5 and 15 minutes idle, each followed by an immediate repeat.
+b12995, 192K, low effort, UD-Q6_K.
+
+| Step | No flags | With flags |
+|------|----------|------------|
+| Load | 41 s | 41 s |
+| First request after load | 1.5 s | 1.5 s |
+| After 5 min idle | 35.4 s | 0.7 s (see below) |
+| After 15 min idle | 36.3 s | about 36 s (from the server log) |
+| Immediate repeat | 1.4 s | 0.7 s |
+
+Findings:
+
+- The delay starts within 5 minutes of idle and does not grow with longer idle.
+- The llama-server working set stayed at 27 to 28 GiB the whole time, so the weights were
+  **not** paged out. The paging theory is wrong.
+- The with-flags run is unreliable. The server log shows a 34.8 s request at 22:11, about
+  a minute before the script's "5 min" request, so the 0.7 s figure does not match it. The
+  script then failed with a connection error at the 15-minute step, although the server
+  log shows that request finishing in 36 s.
+- Conclusion: the flags do not remove the delay, so they stay out of the config. The
+  cause is not found. Next thing to check: whether the llama-server log shows a long wait
+  before the prompt starts (GPU or driver power state rather than memory).
