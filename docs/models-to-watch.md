@@ -255,8 +255,7 @@ Findings:
   script then failed with a connection error at the 15-minute step, although the server
   log shows that request finishing in 36 s.
 - Conclusion: the flags do not remove the delay, so they stay out of the config. The
-  cause is not found. Next thing to check: whether the llama-server log shows a long wait
-  before the prompt starts (GPU or driver power state rather than memory).
+  cause was found the next day: see the next section.
 
 ### Cause found: the Arc Pro B70 loses its video memory when idle (2026-12-06)
 
