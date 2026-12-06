@@ -257,3 +257,30 @@ Findings:
 - Conclusion: the flags do not remove the delay, so they stay out of the config. The
   cause is not found. Next thing to check: whether the llama-server log shows a long wait
   before the prompt starts (GPU or driver power state rather than memory).
+
+### Cause found: the Arc Pro B70 loses its video memory when idle (2026-12-06)
+
+Sampling video memory every 30 s with no requests (Inferix idle, Qwen4 loaded):
+
+| Time after the last request | NVIDIA 4070 | Intel B70 | llama-server RAM |
+|-----------------------------|-------------|-----------|------------------|
+| start | 10.8 GiB | 23.2 GiB | 33.8 GiB |
+| about 2 min | 10.8 | 7.1, then under 0.1 | 33.8 |
+| about 5 min | 10.8 | under 0.1 | 31.8 |
+
+- The model is not unloaded by Inferix: `model_idle_timeout_secs` only guards model
+  switching, and the llama-server process stays up. Windows or the Intel driver empties the
+  B70's dedicated memory while the card is idle. The next prompt has to bring about 23 GiB
+  back, which fits the roughly 35 s first-request delay. The earlier test missed it because
+  it tracked only RAM.
+- Samples were 30 s apart, so the exact eviction time is not known (between 1.5 and 2 min
+  here). Not yet confirmed by timing a request while the memory is out.
+- Reported elsewhere (Intel community forum and a llama.cpp issue, not read by us): a known
+  Windows (dxgkrnl) behaviour for a headless compute card on Vulkan, 30 to 70 s after the
+  last request. Power-plan settings reportedly do not help.
+- Options, in the order to try:
+  1. **Dummy display plug** in the B70 (the user is trying this). Check by rerunning the
+     6-minute idle sampling and timing the first request.
+  2. **Keep-alive ping:** a 1-token request every 25 to 30 s from a scheduled task. A
+     built-in Inferix option would be a code change and needs a plan first.
+  3. SYCL instead of Vulkan (earlier SYCL results were slower), or Linux for the B70.
