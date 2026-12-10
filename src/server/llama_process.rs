@@ -18,6 +18,26 @@ use crate::config::AppConfig;
 /// Longest wait for a killed subprocess to exit.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Launch attempts before a start is given up (only for processes that exit at once).
+const START_ATTEMPTS: u32 = 3;
+
+/// Pause between launch attempts.
+const START_RETRY_DELAY: Duration = Duration::from_secs(5);
+
+/// A process that exits sooner than this after launch failed to launch; one that loads
+/// for a while and then exits (a bad model file, a bad option) would only fail again.
+const QUICK_EXIT: Duration = Duration::from_secs(5);
+
+/// Longest wait for the exit status of a process that has closed its output.
+const STATUS_WAIT: Duration = Duration::from_secs(2);
+
+/// Why a start attempt failed.
+#[derive(Debug, thiserror::Error)]
+enum StartError {
+    #[error("llama-server exited {after:.1?} after launch ({status})")]
+    ExitedEarly { status: String, after: Duration },
+}
+
 // ── Process state ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +91,40 @@ pub struct LlamaProcess {
 impl LlamaProcess {
     /// Spawn the backend and wait until it is ready.
     pub async fn start(config: Arc<AppConfig>) -> Result<Self> {
+        Self::start_with(config, START_ATTEMPTS, START_RETRY_DELAY).await
+    }
+
+    /// Start with a given number of launch attempts and pause between them.
+    ///
+    /// Only a process that exits within [`QUICK_EXIT`] of launch is launched again;
+    /// any other failure is returned at once.
+    async fn start_with(config: Arc<AppConfig>, attempts: u32, delay: Duration) -> Result<Self> {
+        let mut attempt = 1;
+        loop {
+            let proc = Self::new(Arc::clone(&config))?;
+            match proc.launch().await {
+                Ok(()) => return Ok(proc),
+                Err(error) => {
+                    let quick = matches!(
+                        error.downcast_ref::<StartError>(),
+                        Some(StartError::ExitedEarly { after, .. }) if *after < QUICK_EXIT
+                    );
+                    if !quick || attempt >= attempts {
+                        return Err(
+                            error.context(format!("start failed after {attempt} attempt(s)"))
+                        );
+                    }
+                    tracing::warn!(error = %format!("{error:#}"), attempt, "llama-server exited at once; launching again");
+                    proc.kill().await;
+                    tokio::time::sleep(delay).await;
+                    attempt += 1;
+                }
+            }
+        }
+    }
+
+    /// A process object that has not been launched yet.
+    fn new(config: Arc<AppConfig>) -> Result<Self> {
         let health_client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .build()
@@ -80,20 +134,20 @@ impl LlamaProcess {
             .build()
             .context("failed to build reqwest proxy client")?;
 
-        let state = Arc::new(Mutex::new(ProcessState::Starting));
-        let child = Arc::new(Mutex::new(None::<Child>));
-
-        let proc = LlamaProcess {
+        Ok(LlamaProcess {
             config,
-            state,
-            child,
+            state: Arc::new(Mutex::new(ProcessState::Starting)),
+            child: Arc::new(Mutex::new(None::<Child>)),
             health_client,
             proxy_client,
-        };
-        proc.spawn_child().await?;
-        proc.wait_until_ready().await?;
+        })
+    }
 
-        Ok(proc)
+    /// Spawn the child and wait until it answers `/health`.
+    async fn launch(&self) -> Result<()> {
+        let launched = Instant::now();
+        self.spawn_child().await?;
+        self.wait_until_ready(launched).await
     }
 
     // ── Internal spawn ────────────────────────────────────────────────────────
@@ -137,7 +191,7 @@ impl LlamaProcess {
 
     // ── Health polling ────────────────────────────────────────────────────────
 
-    async fn wait_until_ready(&self) -> Result<()> {
+    async fn wait_until_ready(&self, launched: Instant) -> Result<()> {
         let port = self.config.backend.internal_port;
         let timeout_secs = self.config.backend.startup_timeout_secs;
         let health_url = format!("http://127.0.0.1:{port}/health");
@@ -149,7 +203,10 @@ impl LlamaProcess {
         loop {
             // Check if process died during startup.
             if *self.state.lock().await == ProcessState::Crashed {
-                bail!("llama-server subprocess crashed during startup");
+                let status = self.exit_status().await;
+                let after = launched.elapsed();
+                tracing::error!(%status, ?after, "llama-server exited during startup");
+                return Err(StartError::ExitedEarly { status, after }.into());
             }
 
             match self.health_client.get(&health_url).send().await {
@@ -173,6 +230,19 @@ impl LlamaProcess {
             }
 
             tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+
+    /// The exit status of the child, in words, for the log and the error.
+    async fn exit_status(&self) -> String {
+        let mut guard = self.child.lock().await;
+        let Some(child) = guard.as_mut() else {
+            return "no process".to_string();
+        };
+        match tokio::time::timeout(STATUS_WAIT, child.wait()).await {
+            Ok(Ok(status)) => status.to_string(),
+            Ok(Err(error)) => format!("exit status unreadable: {error}"),
+            Err(_) => "still running after closing its output".to_string(),
         }
     }
 
@@ -221,8 +291,7 @@ impl LlamaProcess {
             let _ = cfg; // suppress unused warning
         }
 
-        self.spawn_child().await?;
-        self.wait_until_ready().await
+        self.launch().await
     }
 
     /// Kill the subprocess and wait until it has exited, so that its port and
@@ -345,5 +414,45 @@ mod tests {
             assert!(check_port_available(port).await.is_ok());
             assert_eq!(process.state().await, ProcessState::Stopped);
         }
+    }
+
+    /// A config whose backend is `binary` on a free port.
+    fn config_with_binary(binary: std::path::PathBuf) -> Arc<AppConfig> {
+        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let mut config = AppConfig::default();
+        config.backend.internal_port = probe.local_addr().unwrap().port();
+        config.backend.binary_path = binary;
+        Arc::new(config)
+    }
+
+    #[tokio::test]
+    async fn a_process_that_exits_at_once_is_launched_again_and_its_status_reported() {
+        // The test program rejects llama-server's options and exits straight away.
+        let config = config_with_binary(std::env::current_exe().unwrap());
+
+        let error = LlamaProcess::start_with(config, 2, Duration::from_millis(10))
+            .await
+            .err()
+            .expect("a program that exits at once cannot become ready");
+
+        let text = format!("{error:#}");
+        assert!(text.contains("after 2 attempt(s)"), "{text}");
+        assert!(text.contains("exited"), "{text}");
+        assert!(text.contains("exit code"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_binary_that_cannot_be_launched_is_not_retried() {
+        let config = config_with_binary("J:/no/such/llama-server.exe".into());
+
+        let error = LlamaProcess::start_with(config, 3, Duration::from_millis(10))
+            .await
+            .err()
+            .expect("a missing binary cannot start");
+
+        assert!(
+            format!("{error:#}").contains("after 1 attempt(s)"),
+            "{error:#}"
+        );
     }
 }

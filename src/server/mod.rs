@@ -33,6 +33,7 @@ mod error;
 mod llama_args;
 mod llama_output;
 pub mod llama_process;
+mod model_swap;
 mod openai_reply;
 #[cfg(test)]
 mod openai_reply_tests;
@@ -76,6 +77,7 @@ use crate::model::registry::ModelRegistry;
 use access::AccessPolicy;
 use access_guard::{guard, serve_with_peers};
 use llama_process::{LlamaProcess, ProcessState};
+use model_swap::SwapOutcome;
 use request_limit::allow_large_requests;
 
 /// Shared state injected into every request handler via axum `State`.
@@ -140,6 +142,35 @@ impl AppState {
             .to_string()
     }
 
+    /// Stop the running model and start the one in `new_config`.
+    ///
+    /// If the new model does not start, the previous model is started again so
+    /// that the server is never left without a model; the error is still returned.
+    pub async fn swap_model(&self, new_config: Arc<AppConfig>) -> anyhow::Result<()> {
+        let old_config = self.config_snapshot().await;
+        self.process_snapshot().await.kill().await;
+        // Update the config first so the status endpoint shows the incoming model.
+        *self.config.write().await = Arc::clone(&new_config);
+
+        match model_swap::start_or_restore(new_config, Arc::clone(&old_config), LlamaProcess::start)
+            .await
+        {
+            SwapOutcome::Switched(process) => {
+                *self.process.write().await = Arc::new(process);
+                Ok(())
+            }
+            SwapOutcome::Restored { process, error } => {
+                *self.config.write().await = old_config;
+                *self.process.write().await = Arc::new(process);
+                Err(error.context("the previous model was started again"))
+            }
+            SwapOutcome::Failed { error } => {
+                *self.config.write().await = old_config;
+                Err(error)
+            }
+        }
+    }
+
     /// Attempt to switch to the named model.
     ///
     /// Returns `true` when a switch was triggered (caller should return 503).
@@ -200,21 +231,10 @@ impl AppState {
             let model_display = new_config_clone.model.model_path.display().to_string();
             tracing::info!(model = %model_display, "model switch started");
 
-            {
-                let old_proc = state.process_snapshot().await;
-                old_proc.kill().await;
-            }
-
-            // Update config now so status endpoint reflects the incoming model.
-            *state.config.write().await = Arc::clone(&new_config_clone);
-
-            match LlamaProcess::start(new_config_clone).await {
-                Ok(new_proc) => {
-                    *state.process.write().await = Arc::new(new_proc);
-                    tracing::info!(model = %model_display, "model switch complete");
-                }
+            match state.swap_model(new_config_clone).await {
+                Ok(()) => tracing::info!(model = %model_display, "model switch complete"),
                 Err(e) => {
-                    tracing::error!(error = %e, model = %model_display, "model switch failed");
+                    tracing::error!(error = %format!("{e:#}"), model = %model_display, "model switch failed");
                 }
             }
 

@@ -105,19 +105,8 @@ pub async fn load(
         req.n_gpu_layers,
     ));
 
-    // Kill the old process before spawning the new one.
-    {
-        let old_proc = state.process_snapshot().await;
-        old_proc.kill().await;
-    }
-
-    // Update stored config first so subsequent requests see the new model.
-    *state.config.write().await = Arc::clone(&new_config);
-
-    // Spawn new process.
-    match LlamaProcess::start(new_config).await {
-        Ok(new_proc) => {
-            *state.process.write().await = Arc::new(new_proc);
+    match state.swap_model(new_config).await {
+        Ok(()) => {
             tracing::info!("admin/load: new model ready");
             (
                 StatusCode::OK,
@@ -129,11 +118,11 @@ pub async fn load(
                 .into_response()
         }
         Err(e) => {
-            tracing::error!(error = %e, "admin/load: failed to start llama-server with new model");
+            tracing::error!(error = %format!("{e:#}"), "admin/load: failed to start llama-server with new model");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({
-                    "error": e.to_string(),
+                    "error": format!("{e:#}"),
                     "model_path": req.model_path,
                 })),
             )
