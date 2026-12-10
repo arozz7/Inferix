@@ -340,5 +340,7 @@ Switch tests (2026-12-09 to 10), Qwen4 and Inkling:
   exiting. Fixing it is a code change and needs a plan first.
 - **The test also cut off a live laptop session** (the 120 s guard allows a switch during a
   few minutes of quiet in an agent run). The setting was put back to **1800**.
+- A failed switch used to leave Inferix with no model at all. Fixed in phase 37 (PR #11): the
+  previous model is started again, and the exit status of a failed llama-server is logged.
 - Pi cannot call the admin route, so switching from Pi is **not reliable yet**. For now use
   `/v1/admin/load` (or restart with the other model as the startup model).
