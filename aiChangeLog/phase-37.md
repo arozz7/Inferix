@@ -44,3 +44,22 @@ reported; a missing binary is not retried).
 - The previous model is restored with its own config; if a switch fails after a long
   agent run, the previous model's loaded prompt cache is gone.
 - Not yet tested on the live setup: forcing a failed switch to watch the restore.
+
+## Part 2: switching while an agent is working (2026-12-10)
+
+An agent sends a request every few seconds, so the 30 minute quiet period could never pass
+and a client that picked another model (Pi, Qwen4 to Inkling) was answered by the loaded
+model without any sign. Decision: switch as long as no reply is being generated.
+
+| File | Change |
+|------|--------|
+| `src/server/model_swap.rs` | new `may_switch(active_replies, since_last_request, idle_timeout_secs)`; a reply in progress always blocks, the quiet period is optional |
+| `src/server/mod.rs` | `trigger_model_switch` uses `may_switch` with `metrics.active_requests`; the log line is now "model switch held back" with the reason |
+| `src/config/model.rs` | doc comment of `model_idle_timeout_secs`: `0` means switch as soon as no reply is being generated |
+| `config.toml` (not in git) | `model_idle_timeout_secs = 0` |
+
+Behaviour change: with `0`, a request for another registered model name reloads that
+model at the next gap between replies, about 45 to 80 s (clients get 503 while it loads).
+Any client that sends another model name now causes that; the default stays 1800.
+Risk: `active_requests` is counted when the reply stream starts, so a request that arrives
+in the same instant as a switch is not counted.

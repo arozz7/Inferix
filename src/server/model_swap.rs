@@ -6,10 +6,38 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{anyhow, Error, Result};
 
 use crate::config::AppConfig;
+
+/// Why a model switch asked for by a client is held back.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum SwitchBlock {
+    /// A reply is being generated; switching now would cut it off.
+    ReplyInProgress,
+    /// The last request finished less than `model_idle_timeout_secs` ago.
+    UsedRecently,
+}
+
+/// May a client-triggered switch start now?
+///
+/// A switch never starts while a reply is being generated. Between replies it starts at
+/// once when `idle_timeout_secs` is 0, and otherwise after that many quiet seconds.
+pub(super) fn may_switch(
+    active_replies: i64,
+    since_last_request: Duration,
+    idle_timeout_secs: u64,
+) -> Result<(), SwitchBlock> {
+    if active_replies > 0 {
+        return Err(SwitchBlock::ReplyInProgress);
+    }
+    if since_last_request.as_secs() < idle_timeout_secs {
+        return Err(SwitchBlock::UsedRecently);
+    }
+    Ok(())
+}
 
 /// What happened when a new model was started.
 #[derive(Debug)]

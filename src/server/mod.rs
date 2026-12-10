@@ -101,8 +101,8 @@ pub struct AppState {
     pub switching: Arc<AtomicBool>,
     /// Timestamp of the most recent completed inference request.
     ///
-    /// Used by the idle guard in [`AppState::trigger_model_switch`]: a switch
-    /// is blocked while the model has been active within `model_idle_timeout_secs`.
+    /// Used by the quiet-period check in [`AppState::trigger_model_switch`]: a switch
+    /// is held back while the model has been used within `model_idle_timeout_secs`.
     pub last_request_at: Arc<Mutex<Instant>>,
     /// Conversation logger — appends full prompt + response as JSON lines.
     /// No-op when `log_conversations = false` in config.
@@ -193,23 +193,25 @@ impl AppState {
             return false;
         }
 
-        // Idle guard: refuse the switch while the model has been recently used.
-        let timeout_secs = config.model.model_idle_timeout_secs;
-        if timeout_secs > 0 {
-            let idle = self
-                .last_request_at
-                .lock()
-                .map(|t| t.elapsed())
-                .unwrap_or_default();
-            if idle.as_secs() < timeout_secs {
-                tracing::info!(
-                    model = %name,
-                    idle_secs = idle.as_secs(),
-                    required_idle_secs = timeout_secs,
-                    "model switch blocked — model active within idle timeout"
-                );
-                return false;
-            }
+        // Hold the switch back while a reply is being generated, or (when a quiet
+        // period is configured) while the model has been used recently.
+        let idle = self
+            .last_request_at
+            .lock()
+            .map(|t| t.elapsed())
+            .unwrap_or_default();
+        let active = self.metrics.active_requests.load(Ordering::Relaxed);
+        if let Err(block) =
+            model_swap::may_switch(active, idle, config.model.model_idle_timeout_secs)
+        {
+            tracing::info!(
+                model = %name,
+                ?block,
+                idle_secs = idle.as_secs(),
+                required_idle_secs = config.model.model_idle_timeout_secs,
+                "model switch held back"
+            );
+            return false;
         }
 
         // CAS: set switching false→true. If already true, a switch is in flight.

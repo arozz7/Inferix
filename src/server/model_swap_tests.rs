@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use anyhow::bail;
 
@@ -76,4 +77,26 @@ async fn when_both_fail_the_error_names_both() {
         }
         other => panic!("expected both to fail, got {other:?}"),
     }
+}
+
+#[test]
+fn a_reply_in_progress_blocks_a_switch_even_with_no_idle_time_required() {
+    assert_eq!(
+        may_switch(1, Duration::from_secs(3600), 0),
+        Err(SwitchBlock::ReplyInProgress)
+    );
+}
+
+#[test]
+fn with_no_idle_time_required_a_switch_may_start_between_replies() {
+    assert_eq!(may_switch(0, Duration::from_secs(0), 0), Ok(()));
+}
+
+#[test]
+fn a_recently_used_model_blocks_a_switch_until_the_idle_time_has_passed() {
+    assert_eq!(
+        may_switch(0, Duration::from_secs(5), 30),
+        Err(SwitchBlock::UsedRecently)
+    );
+    assert_eq!(may_switch(0, Duration::from_secs(30), 30), Ok(()));
 }

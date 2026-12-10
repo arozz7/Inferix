@@ -117,11 +117,12 @@ pub struct ModelConfig {
     /// If `None` the server uses `model_path` directly.
     #[serde(default)]
     pub default_model: Option<String>,
-    /// Seconds of inactivity required before a client-requested model switch is
+    /// Seconds without a request required before a client-requested model switch is
     /// allowed. Prevents mid-session reloads when an agent sends a different
     /// `model` string across requests. Default: `1800` (30 minutes).
     ///
-    /// Set to `0` to disable the guard (always switch immediately).
+    /// Set to `0` to switch as soon as no reply is being generated. A switch is never
+    /// started while a reply is being generated, whatever this is set to.
     /// Admin `POST /v1/admin/load` bypasses this timeout unconditionally.
     #[serde(default = "default_idle_timeout")]
     pub model_idle_timeout_secs: u64,
