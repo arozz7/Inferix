@@ -324,8 +324,21 @@ runaway turns. To re-check: compare thinking per turn in the laptop's Pi session
 **Switching models from Pi.** Inkling 2 Mini was already in `config.toml` (B70 alone,
 128K, ubatch 256, effort high). It is now in Pi's `models.json` (`local-server`) and
 `settings.json` (TQL server list), with image input, and its `mmproj-F32.gguf` (1.2 GiB)
-was added to the config entry (the first setup left vision out by mistake). Inkling stays at
-128K; 192K on one card has not been tested.
+was added to the config entry (the first setup left vision out by mistake). Inkling was set to
+128K at first. A Pi session filled that window (finish=length), so the entry went to **192K (196,608)**
+on 2026-12-10 and was tested with the sweep on the B70 alone, ubatch 256, b12995:
+
+| Step | Result |
+|------|--------|
+| Load | 42 s; 23.9 GiB on the B70 (about 8 GiB free) |
+| Short prompts, decode | 40.1 tok/s |
+| 98K-token prompt | read 475 tok/s (226 s), decode 27.3 tok/s, 3 of 3 planted facts found |
+| 189K-token prompt | read 344 tok/s (**705 s**, nearly 12 minutes), decode 22.7 tok/s, 3 of 3 found; 24.0 GiB |
+| Follow-up with the cache warm | 5.8 s, correct |
+| Tool checks and Pi file tasks | all 4 and both passed |
+
+It fits, and recall holds at 189K, but the first read of a near-full prompt takes about 12
+minutes, and reading slows from 475 to 344 tok/s past 100K. Replies after that use the cache.
 
 Switch tests (2026-12-09 to 10), Qwen4 and Inkling:
 
