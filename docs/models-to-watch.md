@@ -255,5 +255,92 @@ Findings:
   script then failed with a connection error at the 15-minute step, although the server
   log shows that request finishing in 36 s.
 - Conclusion: the flags do not remove the delay, so they stay out of the config. The
-  cause is not found. Next thing to check: whether the llama-server log shows a long wait
-  before the prompt starts (GPU or driver power state rather than memory).
+  cause was found the next day: see the next section.
+
+### Cause found: the Arc Pro B70 loses its video memory when idle (2026-12-06)
+
+Sampling video memory every 30 s with no requests (Inferix idle, Qwen4 loaded):
+
+| Time after the last request | NVIDIA 4070 | Intel B70 | llama-server RAM |
+|-----------------------------|-------------|-----------|------------------|
+| start | 10.8 GiB | 23.2 GiB | 33.8 GiB |
+| about 2 min | 10.8 | 7.1, then under 0.1 | 33.8 |
+| about 5 min | 10.8 | under 0.1 | 31.8 |
+
+- The model is not unloaded by Inferix: `model_idle_timeout_secs` only guards model
+  switching, and the llama-server process stays up. Windows or the Intel driver empties the
+  B70's dedicated memory while the card is idle. The next prompt has to bring about 23 GiB
+  back, which fits the roughly 35 s first-request delay. The earlier test missed it because
+  it tracked only RAM.
+- Samples were 30 s apart, so the exact eviction time is not known (between 1.5 and 2 min
+  here). Not yet confirmed by timing a request while the memory is out.
+- Reported elsewhere (Intel community forum and a llama.cpp issue, not read by us): a known
+  Windows (dxgkrnl) behaviour for a headless compute card on Vulkan, 30 to 70 s after the
+  last request. Power-plan settings reportedly do not help.
+- Options, in the order to try:
+  1. **Dummy display plug** in the B70 (the user is trying this). Check by rerunning the
+     6-minute idle sampling and timing the first request.
+  2. **Keep-alive ping:** a 1-token request every 25 to 30 s from a scheduled task. A
+     built-in Inferix option would be a code change and needs a plan first.
+  3. SYCL instead of Vulkan (earlier SYCL results were slower), or Linux for the B70.
+
+## Capping thinking, and switching to Inkling from Pi (2026-12-09)
+
+**Problem.** In long agent sessions Qwen4 at effort `low` sometimes thought for 10,000 to
+16,000 tokens before a small step. In one laptop session (149 turns before the cap) the
+median turn thought for 309 tokens, but 10% ran past about 5,000 and the longest was about
+16,000.
+
+**What does not work.** Inferix drops any `reasoning_effort` a client sends
+(`src/server/openai_request.rs`), so Pi's thinking level has no effect; the effort is fixed
+by `chat_template_kwargs` in the config. `reasoning_effort = "off"` fails on Qwen4 when the
+global settings also enable thinking ("Conflicting thinking settings").
+
+**What we did.** Added llama-server's own cap to `[backend] extra_flags` in `config.toml`:
+`--reasoning-budget N --reasoning-budget-message "Thinking budget reached. Answer now."`.
+It applies to every model. No Inferix code change. Also added a "Simple Tasks" rule to Pi's
+`append_system.md` (act directly on small changes); it applies only on the machine that
+has the file.
+
+Short test (4 prompts from the project, one run each, cap 2,048 against none): the cap was
+never reached and nothing got worse, so the test shows no harm but no benefit either.
+
+Live check, laptop session (cap 2,048, 41 turns against 149 before):
+
+| | Before | Cap 2,048 |
+|---|---|---|
+| Thinking per turn, mean | 6,851 chars | 4,502 chars |
+| 90th percentile | 21,271 chars | 8,675 chars |
+| Longest | 65,870 chars | 9,055 chars |
+| Turns at the cap (over 8,000 chars) | 37 of 149 | 15 of 41 (37%) |
+
+The long tail is gone, but 37% of turns were cut off. The biggest capped turns (9,000 to
+11,000 output tokens) were large file writes, not thinking. Estimates from the uncapped
+turns, with 4.3 characters per token: cap 2,048 cuts about 24% (observed 37%), 4,096 about
+11%, 8,192 about 5%. The cap was then raised to **8,192** (2026-12-09) so it only stops the
+runaway turns. To re-check: compare thinking per turn in the laptop's Pi session file
+(thinking is stored apart from the answer; the Inferix log counts them together).
+
+**Switching models from Pi.** Inkling 2 Mini was already in `config.toml` (B70 alone,
+128K, ubatch 256, effort high). It is now in Pi's `models.json` (`local-server`) and
+`settings.json` (TQL server list), with image input, and its `mmproj-F32.gguf` (1.2 GiB)
+was added to the config entry (the first setup left vision out by mistake). Inkling stays at
+128K; 192K on one card has not been tested.
+
+Switch tests (2026-12-09 to 10), Qwen4 and Inkling:
+
+- **Admin load works both ways:** `POST /v1/admin/load` took Qwen4 to Inkling in 80 s (with
+  the vision file) and back in 42 s. Each answered a test request with the right model.
+- **A client-triggered switch failed.** With `model_idle_timeout_secs` at 120, a request for
+  `Inkling-2-Mini` started a switch, and llama-server exited about 20 ms after launch with
+  no error text. The reload of Qwen4 failed the same way, and nothing was left running
+  until Inferix was restarted. The launch arguments were normal. Not explained. Guess:
+  `trigger_model_switch` (`src/server/mod.rs`) kills the old process and starts the new one
+  at once, and the crash watchdog or the dying old process may be read as the new one
+  exiting. Fixing it is a code change and needs a plan first.
+- **The test also cut off a live laptop session** (the 120 s guard allows a switch during a
+  few minutes of quiet in an agent run). The setting was put back to **1800**.
+- A failed switch used to leave Inferix with no model at all. Fixed in phase 37 (PR #11): the
+  previous model is started again, and the exit status of a failed llama-server is logged.
+- Pi cannot call the admin route, so switching from Pi is **not reliable yet**. For now use
+  `/v1/admin/load` (or restart with the other model as the startup model).
