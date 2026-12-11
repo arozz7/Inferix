@@ -1,6 +1,7 @@
 //! POST /v1/images/generations and /v1/images/edits — images from `sd-server`, which
 //! takes the GPU for the job.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Bytes;
@@ -31,8 +32,17 @@ pub async fn edits(
         Ok(parts) => parts,
         Err(message) => return error(StatusCode::BAD_REQUEST, "invalid_request_error", &message),
     };
-    let job = prepare_edit(parts, &state.base_config.media, random_seed());
-    answer(state, job).await
+    // Turning a large photograph upright takes a while.
+    let config = Arc::clone(&state.base_config);
+    let seed = random_seed();
+    match tokio::task::spawn_blocking(move || prepare_edit(parts, &config.media, seed)).await {
+        Ok(job) => answer(state, job).await,
+        Err(e) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "api_error",
+            &e.to_string(),
+        ),
+    }
 }
 
 /// Every part of the form: its field name and content.

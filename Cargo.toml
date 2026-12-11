@@ -80,6 +80,7 @@ uuid    = { version = "1", features = ["v4"] }
 
 # Size and type of a picture, read from its header; base64 to reach that of a reply
 base64    = "0.22"
+image     = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 imagesize = { version = "0.15.0", default-features = false, features = ["png", "jpeg", "webp"] }
 
 # HTTP client — used by proxy layer to forward requests to llama-server subprocess

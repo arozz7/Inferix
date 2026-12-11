@@ -1,3 +1,4 @@
+use std::io::Cursor;
 use std::path::PathBuf;
 
 use axum::body::Bytes;
@@ -117,6 +118,37 @@ fn without_a_size_the_result_follows_the_picture() {
     // A phone photograph is brought down to about a megapixel.
     assert_eq!(size_for(4032, 3024), "1184x880");
     assert_eq!(size_for(4000, 40), "2048x64");
+}
+
+/// A JPEG as a phone stores a photograph: sideways, with a tag saying how to turn it.
+/// Stored 128x256 with the top half red; upright it is 256x128 with the right half red.
+fn sideways_photo() -> Bytes {
+    let stored = image::RgbImage::from_fn(128, 256, |_, y| match y < 128 {
+        true => image::Rgb([255, 0, 0]),
+        false => image::Rgb([0, 0, 255]),
+    });
+    let mut jpeg = Vec::new();
+    stored
+        .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+        .unwrap();
+    // An Exif block with one entry: orientation 6, a quarter turn clockwise.
+    let exif =
+        b"\xff\xe1\x00\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+    jpeg.splice(2..2, exif.iter().copied());
+    jpeg.into()
+}
+
+#[test]
+fn a_photograph_is_turned_upright_before_it_is_sent_on() {
+    let parts = vec![text("prompt", "x"), ("image".into(), sideways_photo())];
+
+    let job = prepare_edit(parts, &media(), 7).unwrap();
+
+    assert_eq!(job.body["size"], "256x128");
+    let sent = image::load_from_memory(&job.images[0]).unwrap().to_rgb8();
+    assert_eq!(sent.dimensions(), (256, 128));
+    let red = |x| sent.get_pixel(x, 64)[0] > 200;
+    assert!(red(192) && !red(64), "turned the wrong way");
 }
 
 #[test]
