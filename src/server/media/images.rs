@@ -3,26 +3,28 @@
 //! `sd-server` takes only a few OpenAI fields; the rest travel inside the prompt, in an
 //! `<sd_cpp_extra_args>` block.
 
+use axum::body::Bytes;
+use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::config::{MediaConfig, MediaModel};
 
 const DEFAULT_SIDE: u32 = 1024;
-const SIDES: std::ops::RangeInclusive<u32> = 64..=2048;
+pub(super) const SIDES: std::ops::RangeInclusive<u32> = 64..=2048;
 const TAG: &str = "sd_cpp_extra_args";
 
 #[derive(Debug, Deserialize)]
-struct ImageRequest {
-    prompt: String,
-    model: Option<String>,
-    negative_prompt: Option<String>,
-    size: Option<String>,
-    n: Option<u32>,
-    steps: Option<u32>,
-    guidance_scale: Option<f32>,
-    seed: Option<i64>,
-    response_format: Option<String>,
+pub(super) struct ImageRequest {
+    pub prompt: String,
+    pub model: Option<String>,
+    pub negative_prompt: Option<String>,
+    pub size: Option<String>,
+    pub n: Option<u32>,
+    pub steps: Option<u32>,
+    pub guidance_scale: Option<f32>,
+    pub seed: Option<i64>,
+    pub response_format: Option<String>,
 }
 
 /// A request that has been checked and translated.
@@ -31,6 +33,8 @@ pub(crate) struct ImageJob {
     pub model: MediaModel,
     /// The body to send to `sd-server`.
     pub body: Value,
+    /// Pictures to edit; empty for a generation.
+    pub images: Vec<Bytes>,
     pub seed: i64,
     pub width: u32,
     pub height: u32,
@@ -47,7 +51,7 @@ pub(crate) enum Rejected {
     Invalid(String),
 }
 
-fn invalid(message: impl Into<String>) -> Rejected {
+pub(super) fn invalid(message: impl Into<String>) -> Rejected {
     Rejected::Invalid(message.into())
 }
 
@@ -58,11 +62,20 @@ pub(crate) fn prepare(
     media: &MediaConfig,
     random_seed: i64,
 ) -> Result<ImageJob, Rejected> {
-    if media.sd_server_path.is_none() || media.models.is_empty() {
+    if !media.is_configured() {
         return Err(Rejected::NotConfigured);
     }
     let request: ImageRequest =
         serde_json::from_slice(body).map_err(|e| invalid(format!("invalid request: {e}")))?;
+    build(request, media, random_seed)
+}
+
+/// The checks and translation common to generation and editing.
+pub(super) fn build(
+    request: ImageRequest,
+    media: &MediaConfig,
+    random_seed: i64,
+) -> Result<ImageJob, Rejected> {
     if request.prompt.trim().is_empty() {
         return Err(invalid("`prompt` is required"));
     }
@@ -109,6 +122,7 @@ pub(crate) fn prepare(
             "size": format!("{width}x{height}"),
             "n": count,
         }),
+        images: Vec::new(),
         seed,
         width,
         height,
@@ -176,11 +190,12 @@ pub(crate) fn reply(job: &ImageJob, upstream: &Value) -> Result<Value, String> {
         .iter()
         .zip(0..)
         .map(|(image, index)| {
+            let (width, height) = picture_size(image).unwrap_or((job.width, job.height));
             json!({
                 "b64_json": image,
                 "seed": job.seed.saturating_add(index),
-                "width": job.width,
-                "height": job.height,
+                "width": width,
+                "height": height,
             })
         })
         .collect();
@@ -193,4 +208,16 @@ pub(crate) fn reply(job: &ImageJob, upstream: &Value) -> Result<Value, String> {
         reply["ignored"] = json!(job.ignored);
     }
     Ok(reply)
+}
+
+/// The size of a base64 picture, from its header. `sd-server` rounds the size asked for
+/// up to one the model can make.
+fn picture_size(encoded: &str) -> Option<(u32, u32)> {
+    // 44 characters hold the 33 bytes of a PNG's signature and header.
+    let start = encoded.get(..44)?;
+    let header = base64::engine::general_purpose::STANDARD
+        .decode(start)
+        .ok()?;
+    let size = imagesize::blob_size(&header).ok()?;
+    Some((size.width.try_into().ok()?, size.height.try_into().ok()?))
 }
