@@ -80,7 +80,7 @@ newly started model now gives the GPU back if it fails.
   at most 64 megapixels), because `sd-server` skips a file it cannot decode and a failed
   first job costs a reload of the language model.
 - Without `size`, the result follows the first picture, at most about a megapixel, in
-  steps of 16 pixels. A JPEG's rotation tag is not applied.
+  steps of 16 pixels.
 - New: `src/server/media/edits.rs` and tests. The `imagesize` crate reads type and size
   from a file's header; `axum` and `reqwest` gained their `multipart` features.
 
@@ -96,3 +96,17 @@ newly started model now gives the GPU back if it fails.
 It found that `sd-server` rounds a size up to a multiple of 16 (1000x700 gave 1008x704)
 while the reply repeated the size asked for. The reply now reads the size from the
 picture, for generations too. `base64` is now a direct dependency for that.
+
+## Part 3: photographs stored sideways
+- A picture with an orientation tag is turned upright and sent on as PNG, before the
+  size is worked out. Others are passed on unchanged.
+- The `image` crate (JPEG, PNG, WebP only) does the decoding.
+- Live: a 768x1024 JPEG tagged to be turned came back 768x1024 and edited on its side
+  before the fix, and 1024x768 upright after it.
+
+## `strength`, tried but not built (2026-12-11, one picture, `sd-server` run directly)
+- Starting from the picture alone redraws the scene at high strength: no good for edits.
+- Using the picture as both reference and starting point (`init_image` with `strength`)
+  keeps the layout, and strength sets how much of the edit shows. It is coarse and differs
+  by model: klein changed partly at 0.6 and almost fully at 0.9; Ideogram showed little
+  below 0.9.

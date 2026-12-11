@@ -452,7 +452,8 @@ job on a newly loaded model fails, the language model is started again straight 
 `POST /v1/images/edits` takes a multipart form: `image` (PNG, JPEG or WebP; up to four,
 also as `image[]`) and `prompt`, which says what to change. `model`, `size`, `n`, `steps`
 and `seed` work as above. Without `size` the result keeps the shape of the first picture,
-at no more than about a megapixel. The pictures are used as references, so `strength` has
+at no more than about a megapixel. A photo tagged as sideways (as phones store them) is
+turned upright first. The pictures are used as references, so `strength` has
 no effect and is listed in `ignored`; `mask` is not supported.
 
 ```bash

@@ -4,8 +4,11 @@
 //! file it cannot decode, and a failed first job costs a reload of the language model.
 
 use std::collections::HashMap;
+use std::io::Cursor;
 
 use axum::body::Bytes;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use imagesize::ImageType;
 
 use super::images::{build, invalid, ImageJob, ImageRequest, Rejected, SIDES};
@@ -43,7 +46,12 @@ pub(crate) fn prepare_edit(
             }
         }
     }
-    let size = check_pictures(&images)?;
+    check_pictures(&images)?;
+    let images = images
+        .into_iter()
+        .map(upright)
+        .collect::<Result<Vec<_>, _>>()?;
+    let size = first_size(&images)?;
 
     let strength = number::<f32>(&mut fields, "strength")?;
     let request = ImageRequest {
@@ -69,12 +77,14 @@ pub(crate) fn prepare_edit(
     Ok(job)
 }
 
-/// Every upload must be a picture. Returns the size of the first.
-fn check_pictures(images: &[Bytes]) -> Result<(usize, usize), Rejected> {
+/// There must be a picture, and every upload must be one.
+fn check_pictures(images: &[Bytes]) -> Result<(), Rejected> {
+    if images.is_empty() {
+        return Err(invalid("`image` is required"));
+    }
     if images.len() > MAX_PICTURES {
         return Err(invalid(format!("at most {MAX_PICTURES} pictures")));
     }
-    let mut first = None;
     for data in images {
         let known = matches!(
             imagesize::image_type(data),
@@ -87,9 +97,42 @@ fn check_pictures(images: &[Bytes]) -> Result<(usize, usize), Rejected> {
         if size.width.saturating_mul(size.height) > MAX_PIXELS {
             return Err(invalid("`image` must not be over 64 megapixels"));
         }
-        first.get_or_insert((size.width, size.height));
     }
-    first.ok_or_else(|| invalid("`image` is required"))
+    Ok(())
+}
+
+fn first_size(images: &[Bytes]) -> Result<(usize, usize), Rejected> {
+    images
+        .first()
+        .and_then(|data| imagesize::blob_size(data).ok())
+        .map(|size| (size.width, size.height))
+        .ok_or_else(|| invalid("`image` is required"))
+}
+
+/// Phones store a photograph as the sensor saw it, with a tag saying how to turn it.
+/// `sd-server` does not read the tag, so such a picture is turned here and sent as PNG.
+/// Any other is passed on as it came.
+fn upright(data: Bytes) -> Result<Bytes, Rejected> {
+    let Some((orientation, decoder)) = turned(&data) else {
+        return Ok(data);
+    };
+    let unreadable = |_| invalid("`image` could not be read");
+    let mut picture = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
+    picture.apply_orientation(orientation);
+    let mut png = Cursor::new(Vec::new());
+    picture
+        .write_to(&mut png, ImageFormat::Png)
+        .map_err(unreadable)?;
+    Ok(png.into_inner().into())
+}
+
+/// The turn a picture's tag asks for, with a decoder to read it; `None` if it is stored
+/// the right way up.
+fn turned(data: &[u8]) -> Option<(Orientation, impl ImageDecoder + '_)> {
+    let reader = ImageReader::new(Cursor::new(data));
+    let mut decoder = reader.with_guessed_format().ok()?.into_decoder().ok()?;
+    let orientation = decoder.orientation().ok()?;
+    (orientation != Orientation::NoTransforms).then_some((orientation, decoder))
 }
 
 /// The result size for a picture of this size: the same shape, no larger than about a
