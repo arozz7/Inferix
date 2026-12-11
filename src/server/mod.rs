@@ -270,6 +270,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/images/edits", post(routes::images::edits))
         .route("/v1/audio/speech", post(routes::speech::create))
         .route("/v1/audio/sfx", post(routes::sfx::create))
+        .route("/v1/media/models", get(routes::media_models::list))
         // ── Observability ─────────────────────────────────────────────────────
         .route("/health", get(routes::metrics::health))
         .route("/metrics", get(routes::metrics::prometheus_metrics))

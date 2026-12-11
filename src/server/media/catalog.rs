@@ -1,0 +1,100 @@
+//! What the media endpoints can do now: the models on offer, which one holds the GPU, and
+//! how full the GPU is. Behind `GET /v1/media/models`.
+
+use std::process::Stdio;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tokio::process::Command;
+
+use super::kokoro_voices::offered;
+use super::speech::{KOKORO, POCKET, ZIPVOICE};
+use super::speech_voices as library;
+use crate::config::{MediaConfig, SFX_MODEL};
+
+/// Longest wait for `nvidia-smi`.
+const SMI_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Memory of the first NVIDIA card, in MiB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GpuMemory {
+    pub used_mb: u64,
+    pub total_mb: u64,
+}
+
+/// Read the first line of `nvidia-smi --query-gpu=memory.used,memory.total
+/// --format=csv,noheader,nounits`.
+pub(super) fn parse_smi(text: &str) -> Option<GpuMemory> {
+    let (used, total) = text.lines().next()?.split_once(',')?;
+    Some(GpuMemory {
+        used_mb: used.trim().parse().ok()?,
+        total_mb: total.trim().parse().ok()?,
+    })
+}
+
+/// Ask `nvidia-smi` how full the first NVIDIA card is. `None` if it is not installed or
+/// fails: this build reads no GPU statistics itself unless it was built with CUDA.
+pub(crate) async fn gpu_memory() -> Option<GpuMemory> {
+    let mut command = Command::new("nvidia-smi");
+    command
+        .args([
+            "--query-gpu=memory.used,memory.total",
+            "--format=csv,noheader,nounits",
+        ])
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    let output = tokio::time::timeout(SMI_TIMEOUT, command.output())
+        .await
+        .ok()?
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| parse_smi(&String::from_utf8_lossy(&output.stdout)))
+        .flatten()
+}
+
+/// The answer to `GET /v1/media/models`.
+pub(crate) fn build(
+    media: &MediaConfig,
+    loaded_model: Option<String>,
+    memory: Option<GpuMemory>,
+) -> Value {
+    let mut models: Vec<Value> = Vec::new();
+    if media.sd_server_path.is_some() {
+        for model in &media.models {
+            models.push(json!({"id": model.name, "type": "image", "supports_edit": true}));
+        }
+    }
+    let speech = &media.speech;
+    let clips = speech
+        .voices_dir
+        .as_deref()
+        .map(library::names)
+        .unwrap_or_default();
+    if speech.kokoro_ready() {
+        let voices: Vec<&str> = offered().collect();
+        models.push(tts(KOKORO, json!(voices)));
+    }
+    if speech.zipvoice_ready() {
+        models.push(tts(ZIPVOICE, json!(clips)));
+    }
+    if speech.pocket_ready() {
+        models.push(tts(POCKET, json!(clips)));
+    }
+    if media.sfx.is_configured() {
+        models.push(json!({"id": SFX_MODEL, "type": "sfx", "supports_edit": false}));
+    }
+
+    json!({
+        "device": if memory.is_some() { "cuda" } else { "cpu" },
+        "vram_total_mb": memory.map(|m| m.total_mb),
+        "vram_used_mb": memory.map(|m| m.used_mb),
+        "loaded_model": loaded_model,
+        "available_models": models,
+    })
+}
+
+fn tts(id: &str, voices: Value) -> Value {
+    json!({"id": id, "type": "tts", "supports_edit": false, "voices": voices})
+}

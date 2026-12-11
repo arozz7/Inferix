@@ -216,3 +216,11 @@ picture, for generations too. `base64` is now a direct dependency for that.
   The user judged them "pretty good". The user thinks the times came from a busy machine.
 - Risks: the worker needs its own Python environment; the NVIDIA card is shared with the
   desktop; the model licence has a revenue limit. Live swap test passed: first clip 21 s including the swap, second 9 s, chat back after the quiet period.
+
+## Part 8: `GET /v1/media/models`
+- New: `src/server/media/catalog.rs` (the answer, and `nvidia-smi` memory reading with a
+  5 s limit), `catalog_tests.rs` (10 tests), `src/server/routes/media_models.rs`.
+- GPU memory comes from `nvidia-smi` because the default build has no NVML (it is behind the
+  `cuda` feature); the first card's numbers are reported. Without `nvidia-smi` the device is
+  `cpu` and memory is `null`.
+- Added `voices` to `tts` entries (an extension of the shared spec).
