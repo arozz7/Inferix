@@ -69,7 +69,7 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 | Done |
 | Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 | Done |
 | Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 | Done |
-| Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 | Built, live test pending |
+| Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 | Done |
 | `/v1/media/models` | 38 | Planned |
 | Daily rolling log files with retention cleanup | 8 | Done |
 | Structured per-request log events (tokens, TPS, TTFT) | 8 | Done |

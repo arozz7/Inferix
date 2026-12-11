@@ -215,4 +215,4 @@ picture, for generations too. `base64` is now a direct dependency for that.
 - Hand test before building: footsteps, door, laser, rain, 16 to 30 s each at 100 steps, 5.5 GB.
   The user judged them "pretty good". The user thinks the times came from a busy machine.
 - Risks: the worker needs its own Python environment; the NVIDIA card is shared with the
-  desktop; the model licence has a revenue limit. Live swap test still to do.
+  desktop; the model licence has a revenue limit. Live swap test passed: first clip 21 s including the swap, second 9 s, chat back after the quiet period.
