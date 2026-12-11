@@ -468,6 +468,60 @@ curl http://127.0.0.1:7432/v1/images/edits \
   -F model=ideogram-4.6-dev -F image=@sign.png -F "prompt=paint the sign blue"
 ```
 
+## Speech
+
+`POST /v1/audio/speech` speaks text with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)
+and returns a WAV file. It runs on the CPU, so the loaded models stay where they are and
+speech works while an image is being made.
+
+### Setup
+1. The Windows build of [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases)
+   **1.x** (tested: 1.13.8). Do not use 2.x: it silently leaves out numbers, dates, prices
+   and words that are not in its dictionary.
+2. The `kokoro-multi-lang-v1_0` model from the same project's
+   [`tts-models`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) release,
+   unpacked into a folder whose path is plain ASCII.
+3. Add `[media.speech]` to `config.toml` (see [config.example.toml](config.example.toml)).
+
+### Request
+```bash
+curl http://127.0.0.1:7432/v1/audio/speech \
+  -H "Content-Type: application/json" \
+  -d '{"input": "The build finished at 3:45 pm.", "voice": "af_heart"}' \
+  -o speech.wav
+```
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `input` | required | Up to 4096 characters, in the language of the voice |
+| `voice` | `default_voice` | One of the 49 voices below; an unknown name lists them all |
+| `speed` | 1.0 | 0.25 to 4 |
+| `model` | `kokoro-82m` | The only one |
+| `response_format` | `wav` | The only one |
+
+| Prefix | Language | Voices |
+|--------|----------|--------|
+| `af_` `am_` | American English | 11 female, 9 male |
+| `bf_` `bm_` | British English | 4 female, 4 male |
+| `ef_` `em_` | Spanish | `ef_dora`, `em_alex`, `em_santa` |
+| `ff_` | French | `ff_siwis` |
+| `hf_` `hm_` | Hindi | `hf_alpha`, `hf_beta`, `hm_omega`, `hm_psi` |
+| `if_` `im_` | Italian | `if_sara`, `im_nicola` |
+| `pf_` `pm_` | Brazilian Portuguese | `pf_dora`, `pm_alex`, `pm_santa` |
+| `zf_` `zm_` | Mandarin | 4 female, 4 male |
+
+The model's five Japanese voices are not offered: its lexicon reads kanji as Chinese.
+Kokoro has no other English accents. Voices speak their own language, so write the text
+in it. Requests are spoken one at a time.
+
+English text is made plain first (curly quotes and dashes become plain ones, accents come
+off letters, emoji and other scripts are left out) and is spelled out where it has a sign
+such as a pound or degree. Other languages keep their letters. Windows hands the program
+its text in the system code page; Inferix allows for Windows-1252, the usual one. On
+another code page only ASCII text can be spoken by non-English voices, and others are
+refused with a message.
+
+
 ## Logging
 
 Inferix writes two independent log streams, both configured under `[logging]` in `config.toml`.

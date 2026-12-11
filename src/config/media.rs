@@ -1,10 +1,11 @@
-//! `[media]`: image models served by `sd-server`, which borrows the GPU from llama-server.
+//! `[media]`: image models served by `sd-server`, which borrows the GPU from llama-server,
+//! and `[media.speech]`, which runs on the CPU.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Settings for image generation.
+/// Settings for the media endpoints.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MediaConfig {
@@ -20,6 +21,43 @@ pub struct MediaConfig {
     pub request_timeout_secs: u64,
     /// The image models (`[[media.models]]`). The first is used when a request names none.
     pub models: Vec<MediaModel>,
+    /// Text to speech (`[media.speech]`).
+    pub speech: SpeechConfig,
+}
+
+/// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeechConfig {
+    /// The `sherpa-onnx-offline-tts` program, version 1.x. Unset turns speech off.
+    pub program: Option<PathBuf>,
+    /// Folder of the Kokoro multi-language v1.0 model, as `sherpa-onnx` publishes it.
+    pub model_dir: Option<PathBuf>,
+    /// Processor threads for one request.
+    pub threads: u32,
+    /// The voice used when a request names none.
+    pub default_voice: String,
+    /// Longest wait for one request.
+    pub timeout_secs: u64,
+}
+
+impl Default for SpeechConfig {
+    fn default() -> Self {
+        Self {
+            program: None,
+            model_dir: None,
+            threads: 8,
+            default_voice: "af_heart".into(),
+            timeout_secs: 300,
+        }
+    }
+}
+
+impl SpeechConfig {
+    /// Is there a program to run and a model for it?
+    pub fn is_configured(&self) -> bool {
+        self.program.is_some() && self.model_dir.is_some()
+    }
 }
 
 /// One image model.
@@ -45,6 +83,7 @@ impl Default for MediaConfig {
             startup_timeout_secs: 600,
             request_timeout_secs: 900,
             models: Vec::new(),
+            speech: SpeechConfig::default(),
         }
     }
 }

@@ -268,6 +268,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/messages", post(routes::anthropic::create_message))
         .route("/v1/images/generations", post(routes::images::generations))
         .route("/v1/images/edits", post(routes::images::edits))
+        .route("/v1/audio/speech", post(routes::speech::create))
         // ── Observability ─────────────────────────────────────────────────────
         .route("/health", get(routes::metrics::health))
         .route("/metrics", get(routes::metrics::prometheus_metrics))
