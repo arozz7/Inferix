@@ -1,7 +1,7 @@
 //! A managed `sd-server` child process, serving one image model.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use axum::body::Bytes;
@@ -13,6 +13,7 @@ use tokio::sync::Mutex;
 use crate::config::{MediaConfig, MediaModel};
 use crate::server::llama_output::forward_sd_output;
 use crate::server::llama_process::check_port_available;
+use crate::server::media::images::from_sdapi;
 
 /// Pause between looks at whether the server is up.
 const READY_CHECK: Duration = Duration::from_millis(500);
@@ -131,6 +132,19 @@ impl SdProcess {
             .post(format!("{}/v1/images/edits", self.base_url))
             .multipart(form);
         send(request, timeout).await
+    }
+
+    /// Edit starting from a picture; `body` is for the `img2img` route.
+    pub(crate) async fn edit_from_picture(&self, body: &Value, timeout: Duration) -> Result<Value> {
+        let request = self
+            .client
+            .post(format!("{}/sdapi/v1/img2img", self.base_url))
+            .json(body);
+        let answer = send(request, timeout).await?;
+        let created = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        Ok(from_sdapi(&answer, created))
     }
 
     pub(crate) async fn is_alive(&self) -> bool {

@@ -1,7 +1,7 @@
 use base64::Engine;
 use serde_json::{json, Value};
 
-use super::images::{prepare, reply, ImageJob, Rejected};
+use super::images::{from_sdapi, prepare, reply, ImageJob, Rejected};
 use crate::config::{MediaConfig, MediaModel};
 
 fn media() -> MediaConfig {
@@ -140,6 +140,16 @@ fn the_reply_reports_the_size_of_the_picture_it_holds() {
 
     assert_eq!(reply["data"][0]["width"], 1008);
     assert_eq!(reply["data"][0]["height"], 704);
+}
+
+#[test]
+fn the_other_route_of_sd_server_answers_in_the_same_shape() {
+    let answer = from_sdapi(&json!({"images": ["AA", "BB"], "info": "{}"}), 9);
+
+    assert_eq!(
+        answer,
+        json!({"created": 9, "data": [{"b64_json": "AA"}, {"b64_json": "BB"}]})
+    );
 }
 
 #[test]

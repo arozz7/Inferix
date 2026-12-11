@@ -107,11 +107,14 @@ async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
     let timeout = Duration::from_secs(state.base_config.media.request_timeout_secs);
     let body = job.body.clone();
     let images = job.images.clone();
+    let from_picture = job.from_picture;
     let answer = state
         .gpu
         .run(&state, &job.model, |process| {
             async move {
-                if images.is_empty() {
+                if from_picture {
+                    process.edit_from_picture(&body, timeout).await
+                } else if images.is_empty() {
                     process.generate(&body, timeout).await
                 } else {
                     process.edit(&body, images, timeout).await
