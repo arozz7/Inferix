@@ -122,3 +122,48 @@ picture, for generations too. `base64` is now a direct dependency for that.
   2048x2048 worked, noise included (25 s); two pictures with `n` 2 and a 20,000-character
   generation prompt worked; `rotate` turned clockwise. With `strength`, a `size` of
   another shape crops the first picture.
+
+## Part 5: speech
+- `POST /v1/audio/speech` runs `sherpa-onnx-offline-tts` once per request, on the CPU. It
+  does not touch the GPU, so no model is unloaded. One request is spoken at a time.
+- Config: `[media.speech]`. New: `speech.rs`, `speech_text.rs`, `speech_process.rs`,
+  `routes/speech.rs`; dependency `unicode-normalization`; `speech_args.rs` (the code page) uses `GetACP`, the one `unsafe` call.
+- Each request writes its WAV to `inferix-speech` in the temporary folder; Inferix removes
+  that file once read.
+
+### Choice of program
+- `sherpa-onnx` 2.0.4 dropped eSpeak and silently skipped numbers, times, dates, prices,
+  unknown names and, in one test sentence, "arrived". 1.13.8 spoke them all.
+- On Windows 1.13.8 reads its arguments in the system code page: curly quotes, dashes and
+  accented letters arrived garbled and added about 3 s of noise to a short sentence.
+  Inferix therefore reduces the text to plain ASCII English first.
+- British voices need the language `en`; `en-gb` fails.
+- The text is passed after `--`, so that it cannot be read as an option.
+
+### Live (a second copy on spare ports, CPU only)
+- American and British voices, speed 0.5 and 2, numbers, names, curly quotes, text that
+  looks like an option, three requests at once, and the refusals behaved as described.
+- 4080 characters made 215 s of audio (10.3 MB) in 70 s.
+- A 3.6 s sentence took from 1.7 s to 8 s. Through the test copy: 1.8 s to 8 s. By hand it
+  held at about 7 s while the test copy was up, and at 1.7 to 1.9 s afterwards, with or
+  without a bare CPU-only `llama-server` beside it. The extra time was spent before the
+  model had loaded. The cause is not known: to be measured again on the real server.
+
+### Other languages
+- The 49 voices of Kokoro v1.0 apart from Japanese: American and British English, Spanish,
+  French, Hindi, Italian, Brazilian Portuguese and Mandarin. Each voice's first letter
+  gives its eSpeak language and lexicon; Mandarin uses its lexicon (plus the English one
+  for foreign words) and no language code.
+- Japanese is left out: its kanji came out as "Skip OOV" warnings and 1.6 s of audio.
+- Non-English text keeps its letters. For the program to read them, under Windows-1252 each
+  UTF-8 byte is sent as the character that code page maps to that byte, which the
+  conversion turns back into the byte (checked: the program received the same bytes for
+  Spanish, French, Hindi, Italian, Portuguese, Mandarin and Japanese text). `GetACP` tells
+  which code page is in use; on any other, non-ASCII text is refused for these voices.
+  Elsewhere the text is passed as it is.
+- Sound of the new languages was not judged by ear.
+
+### Assumptions and risks
+- The model is read again for every request, which is most of the time a short one takes.
+- A client that gives up mid-request may leave that request's WAV in the temporary folder:
+  Windows can refuse to remove a file until the stopped program has gone.

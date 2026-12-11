@@ -78,6 +78,9 @@ thiserror = "1"
 futures = "0.3"
 uuid    = { version = "1", features = ["v4"] }
 
+# Takes accents off text for the speech program
+unicode-normalization = "0.1"
+
 # Size and type of a picture, read from its header; base64 to reach that of a reply
 base64    = "0.22"
 image     = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

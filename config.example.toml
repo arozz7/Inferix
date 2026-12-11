@@ -89,6 +89,15 @@ request_timeout_secs = 900
 #         "--llm", "C:/models/Qwen3-4B-Q8_0.gguf",
 #         "--cfg-scale", "1", "--steps", "4", "--offload-to-cpu"]
 
+# Speech on POST /v1/audio/speech: Kokoro on the CPU, through sherpa-onnx 1.x (not 2.x,
+# which skips numbers and unfamiliar words). Remove the comment marks to turn it on.
+# [media.speech]
+# program       = "C:/sherpa-onnx/bin/sherpa-onnx-offline-tts.exe"
+# model_dir     = "C:/models/kokoro-multi-lang-v1_0"   # plain ASCII path
+# threads       = 8
+# default_voice = "af_heart"
+# timeout_secs  = 300
+
 # Named models. Clients select one by sending its `name` as the `model` field.
 #
 # Each switch starts from the settings above, so an entry only names what
