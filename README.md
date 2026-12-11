@@ -69,7 +69,8 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 | Done |
 | Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 | Done |
 | Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 | Done |
-| Sound effects (`/v1/audio/sfx`), `/v1/media/models` | 38 | Planned |
+| Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 | Done |
+| `/v1/media/models` | 38 | Planned |
 | Daily rolling log files with retention cleanup | 8 | Done |
 | Structured per-request log events (tokens, TPS, TTFT) | 8 | Done |
 | Conversation logging — full prompt + response JSONL | 9 | Done |
@@ -298,6 +299,19 @@ arguments that load it) and `accepts_guidance` (default `false`).
 | `threads` | `8` | Processor threads for one request |
 | `default_voice` | `af_heart` | Voice used when a request names none |
 | `timeout_secs` | `300` | Longest wait for one request |
+
+**`[media.sfx]`** (see [Sound effects](#sound-effects))
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `python` | unset | Python with `torch` (CUDA), `diffusers`, `soundfile`. Unset turns sound effects off |
+| `model_dir` | unset | Folder of Stable Audio Open 1.0 in the `diffusers` layout |
+| `worker` | `scripts/sfx/sfx_worker.py` | The worker script |
+| `internal_port` | `7435` | Port the worker listens on, on this machine only |
+| `startup_timeout_secs` | `180` | Longest wait for the worker to load the model |
+| `request_timeout_secs` | `300` | Longest wait for one clip |
+| `default_steps` | `100` | Denoising steps when a request sets none |
+| `max_seconds` | `47` | Longest clip (the model's limit) |
 | `voices_dir` | unset | Folder of reference clips for cloned voices |
 | `zipvoice_dir` / `zipvoice_vocoder` | unset | ZipVoice model folder and `vocos_24khz.onnx` |
 | `pocket_dir` | unset | Pocket TTS model folder |
@@ -351,6 +365,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/images/generations` | Make an image; swaps the GPUs to `sd-server` (see [Image Generation](#image-generation)) |
 | `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
+| `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
 returns 404 until it is configured.
@@ -627,6 +642,49 @@ Voices](https://huggingface.co/datasets/RPGForgeAI/librivox-character-voices) se
 its LibriVox drama clips, CC BY 4.0 for LibriTTS-R and VCTK clips, which also include
 Scottish, Irish and other accents) has 3,713 clips with transcripts. Its card asks that
 clips not be used to impersonate the real readers.
+
+## Sound effects
+
+`POST /v1/audio/sfx` makes a sound effect from a text description with
+[Stable Audio Open 1.0](https://huggingface.co/stabilityai/stable-audio-open-1.0). It works
+like image generation: the first request stops `llama-server` and starts a Python worker
+that loads the model onto the GPU; chat gets 503 until the quiet period has passed after the
+last job, then the language model starts again. If the worker fails on its first job,
+`llama-server` is restarted at once.
+
+### Setup
+
+1. A Python environment with CUDA `torch`, `diffusers`, `transformers`, `accelerate`,
+   `soundfile`, `torchsde`, `sentencepiece` and `einops`.
+2. The model (gated on Hugging Face; accept its terms first) in the `diffusers` layout, about
+   5.3 GB.
+3. Add `[media.sfx]` with `python` and `model_dir` to `config.toml`.
+
+### Request
+```bash
+curl http://127.0.0.1:7432/v1/audio/sfx \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "footsteps on gravel", "duration_seconds": 5, "seed": 42}' \
+  -o steps.wav
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `prompt` | required | What to hear, up to 500 characters |
+| `negative_prompt` | none | What to keep out |
+| `duration_seconds` | `5` | 0.5 to 47 |
+| `steps` | `100` | 5 to 200; fewer is faster and rougher |
+| `seed` | random | Same seed and text give the same clip; returned in the `X-Seed` header |
+| `model` | `stable-audio-open` | The only model |
+| `response_format` | `wav` | The only format |
+
+The answer is a stereo WAV at 44.1 kHz. A first hand test on the RTX 4070 Ti Super (while the
+machine was busy) took 16 to 30 seconds per clip at 100 steps and about 5.5 GB of GPU memory.
+The model is under the Stable Audio community licence, which has a revenue limit; read it
+before using clips in a product.
+
+The worker's tests run without a GPU:
+`python -I scripts/sfx/test_sfx_worker.py` (needs `numpy` and `soundfile`).
 
 ## Logging
 

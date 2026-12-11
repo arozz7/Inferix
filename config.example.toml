@@ -105,6 +105,15 @@ request_timeout_secs = 900
 # pocket_dir       = "C:/models/sherpa-onnx-pocket-tts-int8-2026-01-26"
 # clone_model      = "zipvoice"   # used when a request names a clip but no model
 
+# Sound effects on POST /v1/audio/sfx: Stable Audio Open in a Python worker that borrows the
+# GPU, like the image models. Needs a Python with CUDA torch and diffusers.
+# [media.sfx]
+# python    = "C:/sfx-venv/Scripts/python.exe"
+# model_dir = "C:/models/stable-audio-open-1.0"   # diffusers layout
+# worker    = "scripts/sfx/sfx_worker.py"
+# default_steps = 100
+# max_seconds   = 47
+
 # Named models. Clients select one by sending its `name` as the `model` field.
 #
 # Each switch starts from the settings above, so an entry only names what

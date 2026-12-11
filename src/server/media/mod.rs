@@ -1,6 +1,7 @@
 //! Media endpoints. Images: `sd-server` takes the GPU from llama-server for as long as it
 //! is needed. Speech: a program run for each request, on the CPU.
 
+mod child_server;
 pub(crate) mod edits;
 #[cfg(test)]
 mod edits_tests;
@@ -8,7 +9,12 @@ pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
 mod kokoro_voices;
+pub(crate) mod media_process;
 pub(crate) mod sd_process;
+pub(crate) mod sfx;
+pub(crate) mod sfx_process;
+#[cfg(test)]
+mod sfx_tests;
 pub(crate) mod slot;
 #[cfg(test)]
 mod slot_tests;

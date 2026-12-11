@@ -144,14 +144,14 @@ impl<P: Send + Sync> GpuSlot<P> {
                 }
                 Err(error) => {
                     self.give_back(host).await;
-                    return Err(error.context("the image model did not start"));
+                    return Err(error.context("the media model did not start"));
                 }
             }
         }
         drop(flag);
 
         let Some((_, process)) = loaded.as_ref() else {
-            anyhow::bail!("no image model is loaded");
+            anyhow::bail!("no media model is loaded");
         };
         let result = job(process).await;
         // `sd-server` reads the model on its first job, so a server that has never

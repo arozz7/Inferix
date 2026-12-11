@@ -23,6 +23,8 @@ pub struct MediaConfig {
     pub models: Vec<MediaModel>,
     /// Text to speech (`[media.speech]`).
     pub speech: SpeechConfig,
+    /// Sound effects (`[media.sfx]`).
+    pub sfx: SfxConfig,
 }
 
 /// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
@@ -94,6 +96,73 @@ impl SpeechConfig {
     }
 }
 
+/// What a media model makes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaKind {
+    /// Pictures, from `sd-server`.
+    #[default]
+    Image,
+    /// Sound effects, from the Python worker.
+    Sound,
+}
+
+/// The name clients send to ask for sound effects.
+pub const SFX_MODEL: &str = "stable-audio-open";
+
+/// Sound effects: Stable Audio Open, run by a Python worker that borrows the GPU.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SfxConfig {
+    /// The Python that has `torch` and `diffusers`. Unset turns sound effects off.
+    pub python: Option<PathBuf>,
+    /// Folder of the Stable Audio Open 1.0 model, in the `diffusers` layout.
+    pub model_dir: Option<PathBuf>,
+    /// The worker script.
+    pub worker: PathBuf,
+    /// Port the worker listens on, on this machine only.
+    pub internal_port: u16,
+    /// Longest wait for the worker to load the model and start.
+    pub startup_timeout_secs: u64,
+    /// Longest wait for one clip.
+    pub request_timeout_secs: u64,
+    /// Denoising steps when a request sets none.
+    pub default_steps: u32,
+    /// Longest clip, in seconds. The model cannot make more than 47.
+    pub max_seconds: f64,
+}
+
+impl Default for SfxConfig {
+    fn default() -> Self {
+        Self {
+            python: None,
+            model_dir: None,
+            worker: PathBuf::from("scripts/sfx/sfx_worker.py"),
+            internal_port: 7435,
+            startup_timeout_secs: 180,
+            request_timeout_secs: 300,
+            default_steps: 100,
+            max_seconds: 47.0,
+        }
+    }
+}
+
+impl SfxConfig {
+    /// Is there a Python to run and a model for it?
+    pub fn is_configured(&self) -> bool {
+        self.python.is_some() && self.model_dir.is_some()
+    }
+
+    /// The model as the GPU slot knows it.
+    pub fn model(&self) -> MediaModel {
+        MediaModel {
+            name: SFX_MODEL.to_string(),
+            kind: MediaKind::Sound,
+            ..MediaModel::default()
+        }
+    }
+}
+
 /// One image model.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MediaModel {
@@ -106,6 +175,9 @@ pub struct MediaModel {
     /// which run at a guidance of 1 and are spoiled by any other.
     #[serde(default)]
     pub accepts_guidance: bool,
+    /// What the model makes. Leave unset for the models in `[[media.models]]`.
+    #[serde(default)]
+    pub kind: MediaKind,
 }
 
 impl Default for MediaConfig {
@@ -118,6 +190,7 @@ impl Default for MediaConfig {
             request_timeout_secs: 900,
             models: Vec::new(),
             speech: SpeechConfig::default(),
+            sfx: SfxConfig::default(),
         }
     }
 }

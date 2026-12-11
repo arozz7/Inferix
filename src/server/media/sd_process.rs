@@ -1,28 +1,21 @@
 //! A managed `sd-server` child process, serving one image model.
 
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use axum::body::Bytes;
 use reqwest::multipart::{Form, Part};
 use serde_json::Value;
-use tokio::process::{Child, Command};
-use tokio::sync::Mutex;
+use tokio::process::Command;
 
+use super::child_server::ChildServer;
 use crate::config::{MediaConfig, MediaModel};
-use crate::server::llama_output::forward_sd_output;
-use crate::server::llama_process::check_port_available;
 use crate::server::media::images::from_sdapi;
-
-/// Pause between looks at whether the server is up.
-const READY_CHECK: Duration = Duration::from_millis(500);
 
 /// A running `sd-server`.
 pub(crate) struct SdProcess {
-    child: Mutex<Child>,
-    base_url: String,
-    client: reqwest::Client,
+    server: ChildServer,
 }
 
 impl SdProcess {
@@ -37,71 +30,29 @@ impl SdProcess {
             .as_deref()
             .context("[media] sd_server_path is not set")?;
         let port = media.internal_port;
-        check_port_available(port).await?;
-
         std::fs::create_dir_all(output_dir)
             .with_context(|| format!("failed to create {}", output_dir.display()))?;
 
         tracing::info!(model = %model.name, binary = %binary.display(), "starting sd-server");
-        let mut child = Command::new(binary)
+        let mut command = Command::new(binary);
+        command
             .args(&model.args)
             .args(["--listen-ip", "127.0.0.1", "--listen-port"])
             .arg(port.to_string())
             .arg("--no-media-view")
             .arg("--output-dir")
-            .arg(output_dir)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .with_context(|| format!("failed to start {}", binary.display()))?;
-        if let Some(stdout) = child.stdout.take() {
-            tokio::spawn(forward_sd_output(stdout));
-        }
-        if let Some(stderr) = child.stderr.take() {
-            tokio::spawn(forward_sd_output(stderr));
-        }
-
-        let process = SdProcess {
-            child: Mutex::new(child),
-            base_url: format!("http://127.0.0.1:{port}"),
-            client: reqwest::Client::new(),
-        };
-        let ready = process
-            .wait_until_ready(Duration::from_secs(media.startup_timeout_secs))
-            .await;
-        if let Err(error) = ready {
-            // llama-server is started next and needs the memory this one holds.
-            process.kill().await;
-            return Err(error);
-        }
-        Ok(process)
-    }
-
-    async fn wait_until_ready(&self, timeout: Duration) -> Result<()> {
-        let started = Instant::now();
-        let url = format!("{}/v1/models", self.base_url);
-        loop {
-            if let Some(status) = self.child.lock().await.try_wait()? {
-                bail!("sd-server exited during startup ({status}); see the log for its output");
-            }
-            let answer = self.client.get(&url).timeout(READY_CHECK * 4).send().await;
-            if answer.is_ok_and(|r| r.status().is_success()) {
-                tracing::info!(after = ?started.elapsed(), "sd-server is ready");
-                return Ok(());
-            }
-            if started.elapsed() >= timeout {
-                bail!("sd-server did not become ready within {timeout:?}");
-            }
-            tokio::time::sleep(READY_CHECK).await;
-        }
+            .arg(output_dir);
+        let timeout = Duration::from_secs(media.startup_timeout_secs);
+        let server = ChildServer::start(command, "sd-server", port, "/v1/models", timeout).await?;
+        Ok(SdProcess { server })
     }
 
     /// Send an image generation request and return the answer.
     pub(crate) async fn generate(&self, body: &Value, timeout: Duration) -> Result<Value> {
         let request = self
+            .server
             .client
-            .post(format!("{}/v1/images/generations", self.base_url))
+            .post(self.server.url("/v1/images/generations"))
             .json(body);
         send(request, timeout).await
     }
@@ -128,8 +79,9 @@ impl SdProcess {
             form = form.part("image[]", part);
         }
         let request = self
+            .server
             .client
-            .post(format!("{}/v1/images/edits", self.base_url))
+            .post(self.server.url("/v1/images/edits"))
             .multipart(form);
         send(request, timeout).await
     }
@@ -137,8 +89,9 @@ impl SdProcess {
     /// Edit starting from a picture; `body` is for the `img2img` route.
     pub(crate) async fn edit_from_picture(&self, body: &Value, timeout: Duration) -> Result<Value> {
         let request = self
+            .server
             .client
-            .post(format!("{}/sdapi/v1/img2img", self.base_url))
+            .post(self.server.url("/sdapi/v1/img2img"))
             .json(body);
         let answer = send(request, timeout).await?;
         let created = SystemTime::now()
@@ -148,15 +101,12 @@ impl SdProcess {
     }
 
     pub(crate) async fn is_alive(&self) -> bool {
-        matches!(self.child.lock().await.try_wait(), Ok(None))
+        self.server.is_alive().await
     }
 
     /// Stop the server and wait until it has gone, so that its memory is free.
     pub(crate) async fn kill(&self) {
-        match self.child.lock().await.kill().await {
-            Ok(()) => tracing::info!("sd-server stopped"),
-            Err(error) => tracing::warn!(%error, "failed to stop sd-server"),
-        }
+        self.server.kill().await;
     }
 }
 
