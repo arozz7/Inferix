@@ -2,6 +2,7 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use axum::body::Bytes;
+use base64::Engine;
 use serde_json::Value;
 
 use super::edits::prepare_edit;
@@ -100,10 +101,95 @@ fn too_many_pictures_and_masks_are_refused() {
 }
 
 #[test]
-fn strength_is_reported_as_ignored() {
-    let job = edit(&[text("strength", "0.6"), text("guidance_scale", "4")]).unwrap();
+fn without_a_strength_the_picture_is_only_a_reference() {
+    let job = edit(&[text("guidance_scale", "4")]).unwrap();
 
-    assert_eq!(job.ignored, ["guidance_scale", "strength"]);
+    assert!(!job.from_picture);
+    assert!(job.body.get("init_images").is_none());
+    assert_eq!(job.ignored, ["guidance_scale"]);
+}
+
+#[test]
+fn a_strength_also_starts_the_edit_from_the_first_picture() {
+    let parts = vec![
+        text("prompt", "x"),
+        ("image".into(), sideways_photo()),
+        text("strength", "0.6"),
+        text("size", "128x128"),
+    ];
+
+    let job = prepare_edit(parts, &media(), 7).unwrap();
+
+    assert!(job.ignored.is_empty());
+    assert!(job.from_picture);
+    // The pictures travel as fields: `sd-server` cannot read a large one in the prompt.
+    assert!(job.body["prompt"].as_str().unwrap().len() < 200);
+    assert!((job.body["denoising_strength"].as_f64().unwrap() - 0.6).abs() < 1e-6);
+    assert_eq!(job.body["width"], 128);
+    assert_eq!(job.body["height"], 128);
+    assert_eq!(job.body["batch_size"], 1);
+    assert_eq!(job.body["extra_images"].as_array().unwrap().len(), 1);
+    let start = job.body["init_images"][0].as_str().unwrap();
+    let start = base64::engine::general_purpose::STANDARD
+        .decode(start)
+        .unwrap();
+    let start = image::load_from_memory(&start).unwrap();
+    // Cut to the shape of the result, and upright.
+    assert_eq!((start.width(), start.height()), (128, 128));
+    assert!(start.to_rgb8().get_pixel(96, 64)[0] > 200);
+}
+
+#[test]
+fn a_strength_outside_its_range_is_refused() {
+    for value in ["0", "0.05", "1.5", "-1", "NaN", "much"] {
+        let strength = [text("strength", value)];
+        assert!(
+            matches!(edit(&strength), Err(Rejected::Invalid(m)) if m.contains("strength")),
+            "{value}"
+        );
+    }
+}
+
+/// The picture that is sent on, and which of its sides is red.
+fn sent_picture(extra: &[(String, Bytes)]) -> ((u32, u32), &'static str) {
+    let mut parts = vec![text("prompt", "x"), ("image".into(), sideways_photo())];
+    parts.extend_from_slice(extra);
+    let job = prepare_edit(parts, &media(), 7).unwrap();
+    let sent = image::load_from_memory(&job.images[0]).unwrap().to_rgb8();
+    let (width, height) = sent.dimensions();
+    // Which of three corners are red tells where the red half is.
+    let red = |x, y| sent.get_pixel(width * x / 4, height * y / 4)[0] > 200;
+    let side = match (red(1, 1), red(3, 1), red(1, 3)) {
+        (true, false, true) => "left",
+        (false, true, false) => "right",
+        (true, true, false) => "top",
+        (false, false, true) => "bottom",
+        other => panic!("not half red: {other:?}"),
+    };
+    ((width, height), side)
+}
+
+#[test]
+fn rotate_turns_the_picture_clockwise_after_its_tag() {
+    assert_eq!(sent_picture(&[]), ((256, 128), "right"));
+    assert_eq!(
+        sent_picture(&[text("rotate", "90")]),
+        ((128, 256), "bottom")
+    );
+    assert_eq!(sent_picture(&[text("rotate", "180")]), ((256, 128), "left"));
+    assert_eq!(sent_picture(&[text("rotate", "270")]), ((128, 256), "top"));
+    assert_eq!(sent_picture(&[text("rotate", "0")]), ((256, 128), "right"));
+}
+
+#[test]
+fn other_angles_are_refused() {
+    for value in ["45", "360", "-90", "left"] {
+        let rotate = [text("rotate", value)];
+        assert!(
+            matches!(edit(&rotate), Err(Rejected::Invalid(m)) if m.contains("rotate")),
+            "{value}"
+        );
+    }
 }
 
 #[test]

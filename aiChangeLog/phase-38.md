@@ -110,3 +110,15 @@ picture, for generations too. `base64` is now a direct dependency for that.
   keeps the layout, and strength sets how much of the edit shows. It is coarse and differs
   by model: klein changed partly at 0.6 and almost fully at 0.9; Ideogram showed little
   below 0.9.
+
+## Part 4: `strength` and `rotate` on edits
+- `strength` (0.1 to 1) makes the edit start from the first picture, cut and scaled to the
+  result, with the pictures still used as references. Without it, edits are as before.
+- `rotate` (0, 90, 180, 270, clockwise) turns the first picture, after its tag.
+- Such requests go to `sd-server`'s `/sdapi/v1/img2img`, which takes pictures as fields.
+  The first version put the starting picture in the settings block of the prompt; at
+  2048x2048 `sd-server` failed with `regex_error(error_complexity)`.
+- Live: `strength` 0.1, 0.6 and 1 on klein went from barely changed to the full edit;
+  2048x2048 worked, noise included (25 s); two pictures with `n` 2 and a 20,000-character
+  generation prompt worked; `rotate` turned clockwise. With `strength`, a `size` of
+  another shape crops the first picture.

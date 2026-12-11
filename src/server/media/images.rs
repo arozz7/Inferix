@@ -35,6 +35,8 @@ pub(crate) struct ImageJob {
     pub body: Value,
     /// Pictures to edit; empty for a generation.
     pub images: Vec<Bytes>,
+    /// The edit starts from a picture, so `body` is for `sd-server`'s `img2img` route.
+    pub from_picture: bool,
     pub seed: i64,
     pub width: u32,
     pub height: u32,
@@ -123,6 +125,7 @@ pub(super) fn build(
             "n": count,
         }),
         images: Vec::new(),
+        from_picture: false,
         seed,
         width,
         height,
@@ -163,7 +166,7 @@ fn extra_args(
     Value::Object(extra)
 }
 
-fn parse_size(size: Option<&str>) -> Result<(u32, u32), Rejected> {
+pub(super) fn parse_size(size: Option<&str>) -> Result<(u32, u32), Rejected> {
     let Some(size) = size else {
         return Ok((DEFAULT_SIDE, DEFAULT_SIDE));
     };
@@ -171,6 +174,20 @@ fn parse_size(size: Option<&str>) -> Result<(u32, u32), Rejected> {
         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         .filter(|(w, h)| SIDES.contains(w) && SIDES.contains(h))
         .ok_or_else(|| invalid("`size` must look like 1024x1024, with sides from 64 to 2048"))
+}
+
+/// An answer of `sd-server`'s `img2img` route, in the shape of its other routes.
+pub(super) fn from_sdapi(answer: &Value, created: u64) -> Value {
+    let data: Vec<Value> = answer["images"]
+        .as_array()
+        .map(|images| {
+            images
+                .iter()
+                .map(|image| json!({ "b64_json": image }))
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({ "created": created, "data": data })
 }
 
 /// The reply to the client, from `sd-server`'s.

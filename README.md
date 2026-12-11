@@ -453,8 +453,15 @@ job on a newly loaded model fails, the language model is started again straight 
 also as `image[]`) and `prompt`, which says what to change. `model`, `size`, `n`, `steps`
 and `seed` work as above. Without `size` the result keeps the shape of the first picture,
 at no more than about a megapixel. A photo tagged as sideways (as phones store them) is
-turned upright first. The pictures are used as references, so `strength` has
-no effect and is listed in `ignored`; `mask` is not supported.
+turned upright first, and `rotate` (90, 180 or 270, clockwise) turns the first picture
+further. `mask` is not supported.
+
+The pictures are used as references. `strength` (0.1 to 1) also makes the edit start from
+the first picture, so a lower value stays closer to it. It is coarse and differs by model:
+FLUX.2 klein shows part of an edit at 0.6 and most of it at 0.9, Ideogram little below 0.9.
+Leave it out for the full edit. With
+`strength` the first picture is cropped to the shape of `size`, so leave `size` out, or ask
+for the same shape, to keep the whole picture.
 
 ```bash
 curl http://127.0.0.1:7432/v1/images/edits \
