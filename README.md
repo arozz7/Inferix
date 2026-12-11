@@ -9,12 +9,15 @@ OpenAI-compatible HTTP API so any tool that speaks OpenAI (Claude Code, Cursor,
 Continue.dev, coding agents, etc.) can use your local models.
 
 ```
-Client (7432) → Inferix → llama-server (7433)
+Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
+                        → sd-server (7434)         images, borrowing the GPUs
+                        → sherpa-onnx              speech, on the CPU
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
 it spawns `llama-server`, health-checks it, forwards requests for both APIs,
-and exposes Prometheus metrics + a hot-swap admin API.
+and exposes Prometheus metrics + a hot-swap admin API. It also serves images and
+speech: see [Image Generation](#image-generation) and [Speech](#speech).
 
 ## Status
 
@@ -26,6 +29,19 @@ and exposes Prometheus metrics + a hot-swap admin API.
 | 7 | Client-Driven Model Selection | ✓ Complete |
 | 8 | File Logging & API Instrumentation | ✓ Complete |
 | 9 | Conversation Logging (JSONL) | ✓ Complete |
+| 10–26 | Per-model load control, KV cache types, reasoning split, crash watchdog, tool-call recovery | ✓ Complete |
+| 27–28 | Renamed to Inferix; public repository | ✓ Complete |
+| 29 | Model switching and per-model settings | ✓ Complete |
+| 30 | Native tool calls and message pass-through | ✓ Complete |
+| 31 | Verification through port 7432 | ✓ Complete |
+| 32 | Who may use the API (network access, API key) | ✓ Complete |
+| 33 | Granite 4.2 8B and LFM3 1.7B | ✓ Complete |
+| 34 | Backend output that is not valid UTF-8 | ✓ Complete |
+| 35–36 | Model tests in the repository; models to watch | ✓ Complete |
+| 37 | A failed model switch no longer leaves Inferix empty | ✓ Complete |
+| 38 | Media: image generation, image editing, speech | In progress (sound effects and `/v1/media/models` to come) |
+
+Each phase has a log in [`aiChangeLog/`](aiChangeLog/).
 
 See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 
@@ -46,6 +62,14 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | Dynamic model selection via `model` field | 7 | Done |
 | Named model registry (`[[models]]` in config) | 7 | Done |
 | Idle guard — prevents mid-session model switches | 7 | Done |
+| Network access with an API key, origin checks | 32 | Done |
+| A failed model switch starts the previous model again | 37 | Done |
+| Model evaluation scripts (`scripts/eval`) | 35 | Done |
+| Image generation (`/v1/images/generations`), borrowing the GPUs | 38 | Done |
+| Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 | Done |
+| Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 | Done |
+| Sound effects (`/v1/audio/sfx`), `/v1/media/models` | 38 | Planned |
+| Voice cloning from a reference clip (Pocket TTS tried) | 38 | Planned |
 | Daily rolling log files with retention cleanup | 8 | Done |
 | Structured per-request log events (tokens, TPS, TTFT) | 8 | Done |
 | Conversation logging — full prompt + response JSONL | 9 | Done |
@@ -252,6 +276,29 @@ Full `config.toml` settings:
 | `stdout_log_level` | `info` | Log level for stdout. Overridden by `RUST_LOG` env var. |
 | `log_conversations` | `false` | When `true`, write full prompt + response to `conversations.<date>.jsonl`. |
 
+**`[media]`** (image generation; see [Image Generation](#image-generation))
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `sd_server_path` | unset | The `sd-server` program of stable-diffusion.cpp. Unset turns images off |
+| `internal_port` | `7434` | Port `sd-server` listens on, on this machine only |
+| `quiet_period_secs` | `60` | Seconds without an image job before chat may take the GPUs back |
+| `startup_timeout_secs` | `600` | Longest wait for `sd-server` to start |
+| `request_timeout_secs` | `900` | Longest wait for one image job (the first on a model includes loading it) |
+
+`[[media.models]]` has one entry per image model: `name`, `args` (the `sd-server`
+arguments that load it) and `accepts_guidance` (default `false`).
+
+**`[media.speech]`** (see [Speech](#speech))
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `program` | unset | `sherpa-onnx-offline-tts`, version 1.x. Unset turns speech off |
+| `model_dir` | unset | Folder of the Kokoro multi-language v1.0 model (plain ASCII path) |
+| `threads` | `8` | Processor threads for one request |
+| `default_voice` | `af_heart` | Voice used when a request names none |
+| `timeout_secs` | `300` | Longest wait for one request |
+
 **`[[models]]`** (array — one entry per named model)
 
 | Setting | Required | Description |
@@ -292,6 +339,17 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
 | `GET` | `/v1/models` | List available models |
+
+### Media
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/v1/images/generations` | Make an image; swaps the GPUs to `sd-server` (see [Image Generation](#image-generation)) |
+| `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
+| `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
+
+All use the same API key rules as the rest ([Network Access](#network-access)). Each
+returns 404 until it is configured.
 
 `/v1/chat/completions` forwards the request to llama-server as received,
 including `tools`, `tool_choice`, images and earlier `reasoning_content`, and
@@ -420,6 +478,16 @@ model_idle_timeout_secs = 1800   # 30 minutes; set 0 to disable
 ```
 
 The admin `POST /v1/admin/load` endpoint always bypasses the idle guard.
+
+### When a switch fails
+
+If the new model does not start, Inferix starts the previous one again, so the server
+is never left empty; the switch still reports the error (admin load answers 500 with the
+reason). A `llama-server` that dies within 5 seconds of launch is launched again, up to
+three times; one that loads for a while and then exits is not retried.
+
+While an image model holds the GPUs, chat requests get 503 with `Retry-After` until the
+image jobs have been quiet for `quiet_period_secs`.
 
 ---
 
@@ -787,6 +855,15 @@ min_p                = 0.0
 For both cards, use `devices = ["Vulkan0", "Vulkan1"]` and add
 `tensor_split = [1.0, 2.6]` above `[models.load]`.
 
+## Current default
+
+Since 4 December 2026 the default is **Qwen4-35B-A3B** (Unsloth UD-Q6_K, a mixture of
+experts with 3B active parameters, with vision), split across both cards at 192K
+context (`context_size = 196608`), llama.cpp b12995 (Vulkan), `reasoning_effort` low,
+`type_k`/`type_v` f16. Short replies run at about 65 tok/s (11 December, interleaved
+control runs of the drafting test). The table above was measured with Qwen3.8-27B, the
+earlier default.
+
 ## Speculative Decoding
 
 Off in the tested setup, because it was slower here. A four-request test with
@@ -799,6 +876,26 @@ Qwen3.8-27B and a 64K prompt on the B70 took:
 
 Measure on your own hardware; `config.example.toml` shows the `spec_type`
 settings.
+
+**Qwen4-35B-A3B, 11 December 2026** (both cards, 192K, b12995, six short replies and one
+cold 64K prompt per run; drafting length 2 or 3, `--spec-draft-p-min 0.75`). Unsloth
+published an updated MTP layer on 7 December, as built-in weights and as a separate 2 GB
+file loaded with `-md`. The files here are from 4 December, so they hold the earlier layer.
+
+| Run | Short replies (tok/s) | Drafts accepted | 64K prompt read (tok/s) | Reply after 64K (tok/s) |
+|-----|----------------------|-----------------|-------------------------|-------------------------|
+| No drafting, first and last | 65.8 and 49.0 | | 2070 and 2173 | 53.6 and 54.8 |
+| Built-in layer, length 2 | 60.7 | 87% | 1736 | 44.7 |
+| Separate updated file, length 2 | 45.2 | 83% | 1743 | 45.0 |
+| Built-in layer, length 3 | 40.1 | 85% | 1747 | 42.4 |
+| Separate updated file, length 3 | 43.7 | 79% | 1746 | 47.7 |
+
+Drafting did not help: with only 3B parameters active the model is already fast, and
+checking drafts costs more than it saves. Reading the long prompt was about 18% slower,
+and replies after it about 15% slower. The updated layer was no better than the built-in
+one here (its gains in Unsloth's benchmark came from a B200 GPU). The two no-drafting
+runs differ by a third, so small differences in the short-reply column are noise.
+Drafting stays off. Not tested: the new "DFlash" drafters in the same folder.
 
 ## License
 

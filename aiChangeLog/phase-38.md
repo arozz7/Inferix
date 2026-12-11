@@ -167,3 +167,9 @@ picture, for generations too. `base64` is now a direct dependency for that.
 - The model is read again for every request, which is most of the time a short one takes.
 - A client that gives up mid-request may leave that request's WAV in the temporary folder:
   Windows can refuse to remove a file until the stopped program has gone.
+
+## Not media: Qwen4 drafting test (2026-12-11)
+- Unsloth's updated MTP layer (7 December) tried on Qwen4, both cards, 192K: no gain, so
+  drafting stays off. Figures are in the README, "Speculative Decoding".
+- README brought up to date for phases 10 to 38 (status, features, `[media]` settings,
+  endpoints, failed-switch behaviour, current default).
