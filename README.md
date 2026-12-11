@@ -70,7 +70,7 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 | Done |
 | Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 | Done |
 | Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 | Done |
-| `/v1/media/models` | 38 | Planned |
+| `/v1/media/models`: models on offer, GPU holder and memory | 38 | Done |
 | Daily rolling log files with retention cleanup | 8 | Done |
 | Structured per-request log events (tokens, TPS, TTFT) | 8 | Done |
 | Conversation logging — full prompt + response JSONL | 9 | Done |
@@ -365,6 +365,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/images/generations` | Make an image; swaps the GPUs to `sd-server` (see [Image Generation](#image-generation)) |
 | `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
+| `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
@@ -685,6 +686,32 @@ before using clips in a product.
 
 The worker's tests run without a GPU:
 `python -I scripts/sfx/test_sfx_worker.py` (needs `numpy` and `soundfile`).
+
+## Media models
+
+`GET /v1/media/models` tells a client what this server can make right now:
+
+```json
+{
+  "device": "cuda",
+  "vram_total_mb": 16376,
+  "vram_used_mb": 3963,
+  "loaded_model": null,
+  "available_models": [
+    {"id": "klein", "type": "image", "supports_edit": true},
+    {"id": "kokoro-82m", "type": "tts", "supports_edit": false, "voices": ["af_heart", "..."]},
+    {"id": "stable-audio-open", "type": "sfx", "supports_edit": false}
+  ]
+}
+```
+
+- `type` is `image`, `tts` or `sfx`. Only configured models are listed. The `voices` list
+  (not in the shared spec) holds the Kokoro voices, or the clip names for `zipvoice` and
+  `pocket-tts`.
+- `loaded_model` is the image or sound model that holds the GPU, or `null` while the
+  language model has it.
+- Memory comes from `nvidia-smi` and covers the first NVIDIA card. If `nvidia-smi` is not
+  available, `device` is `cpu` and both memory fields are `null`.
 
 ## Logging
 

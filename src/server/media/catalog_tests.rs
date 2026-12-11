@@ -1,0 +1,171 @@
+use serde_json::{json, Value};
+
+use super::catalog::{build, parse_smi, GpuMemory};
+use crate::config::{MediaConfig, MediaModel, SfxConfig, SpeechConfig};
+
+fn images() -> MediaConfig {
+    MediaConfig {
+        sd_server_path: Some("sd-server".into()),
+        models: vec![MediaModel {
+            name: "klein".into(),
+            ..MediaModel::default()
+        }],
+        ..MediaConfig::default()
+    }
+}
+
+fn kokoro() -> SpeechConfig {
+    SpeechConfig {
+        program: Some("tts".into()),
+        model_dir: Some("kokoro".into()),
+        ..SpeechConfig::default()
+    }
+}
+
+fn ids(catalog: &Value) -> Vec<(String, String)> {
+    catalog["available_models"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|m| {
+            (
+                m["id"].as_str().unwrap().into(),
+                m["type"].as_str().unwrap().into(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn nothing_configured_lists_nothing() {
+    let catalog = build(&MediaConfig::default(), None, None);
+
+    assert_eq!(catalog["available_models"], json!([]));
+    assert_eq!(catalog["loaded_model"], Value::Null);
+}
+
+#[test]
+fn image_models_can_edit() {
+    let catalog = build(&images(), None, None);
+
+    assert_eq!(
+        catalog["available_models"],
+        json!([{"id": "klein", "type": "image", "supports_edit": true}])
+    );
+}
+
+#[test]
+fn an_image_program_without_models_lists_none() {
+    let media = MediaConfig {
+        models: Vec::new(),
+        ..images()
+    };
+
+    assert_eq!(build(&media, None, None)["available_models"], json!([]));
+}
+
+#[test]
+fn kokoro_lists_its_voices_and_cannot_edit() {
+    let media = MediaConfig {
+        speech: kokoro(),
+        ..MediaConfig::default()
+    };
+
+    let catalog = build(&media, None, None);
+
+    let model = &catalog["available_models"][0];
+    assert_eq!(
+        (model["id"].as_str(), model["type"].as_str()),
+        (Some("kokoro-82m"), Some("tts"))
+    );
+    assert_eq!(model["supports_edit"], false);
+    let voices = model["voices"].as_array().unwrap();
+    assert_eq!(voices.len(), 49);
+    assert!(voices.contains(&json!("af_heart")));
+    assert!(!voices.contains(&json!("jf_alpha")));
+}
+
+#[test]
+fn cloned_voice_models_list_the_clips() {
+    let folder = std::env::temp_dir().join(format!("inferix-catalog-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["old-man.wav", "child.wav", "notes.txt"] {
+        std::fs::write(folder.join(name), b"").unwrap();
+    }
+    let media = MediaConfig {
+        speech: SpeechConfig {
+            program: Some("tts".into()),
+            voices_dir: Some(folder.clone()),
+            pocket_dir: Some("pocket".into()),
+            ..SpeechConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    let catalog = build(&media, None, None);
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    assert_eq!(
+        ids(&catalog),
+        [("pocket-tts".to_string(), "tts".to_string())]
+    );
+    assert_eq!(
+        catalog["available_models"][0]["voices"],
+        json!(["child", "old-man"])
+    );
+}
+
+#[test]
+fn sound_effects_are_listed_when_configured() {
+    let media = MediaConfig {
+        sfx: SfxConfig {
+            python: Some("py".into()),
+            model_dir: Some("m".into()),
+            ..SfxConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    assert_eq!(
+        ids(&build(&media, None, None)),
+        [("stable-audio-open".to_string(), "sfx".to_string())]
+    );
+}
+
+#[test]
+fn the_loaded_model_and_gpu_memory_are_reported() {
+    let memory = GpuMemory {
+        used_mb: 3963,
+        total_mb: 16376,
+    };
+
+    let catalog = build(&images(), Some("klein".into()), Some(memory));
+
+    assert_eq!(catalog["loaded_model"], "klein");
+    assert_eq!(catalog["device"], "cuda");
+    assert_eq!(catalog["vram_used_mb"], 3963);
+    assert_eq!(catalog["vram_total_mb"], 16376);
+}
+
+#[test]
+fn without_gpu_readings_the_device_is_cpu_and_memory_is_null() {
+    let catalog = build(&images(), None, None);
+
+    assert_eq!(catalog["device"], "cpu");
+    assert_eq!(catalog["vram_used_mb"], Value::Null);
+    assert_eq!(catalog["vram_total_mb"], Value::Null);
+}
+
+#[test]
+fn nvidia_smi_output_is_read_for_the_first_card() {
+    let memory = parse_smi("3963, 16376\n1200, 6144\n").expect("a reading");
+
+    assert_eq!((memory.used_mb, memory.total_mb), (3963, 16376));
+}
+
+#[test]
+fn unreadable_nvidia_smi_output_gives_nothing() {
+    for text in ["", "\n", "N/A, N/A", "12", "a, b", "No devices were found"] {
+        assert!(parse_smi(text).is_none(), "{text:?}");
+    }
+}
