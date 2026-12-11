@@ -10,14 +10,14 @@ use futures::future::BoxFuture;
 use futures::FutureExt;
 
 use super::llama_process::LlamaProcess;
-use super::media::sd_process::SdProcess;
+use super::media::media_process::MediaProcess;
 use super::media::slot::{ChatGate, GpuHost};
 use super::AppState;
 use crate::config::{apply_definition, MediaModel};
 use crate::model::registry::ModelRegistry;
 
 impl GpuHost for AppState {
-    type Process = SdProcess;
+    type Process = MediaProcess;
 
     fn chat_replies(&self) -> i64 {
         self.metrics.active_requests.load(Ordering::SeqCst)
@@ -36,19 +36,19 @@ impl GpuHost for AppState {
         .boxed()
     }
 
-    fn start_media<'a>(&'a self, model: &'a MediaModel) -> BoxFuture<'a, Result<SdProcess>> {
+    fn start_media<'a>(&'a self, model: &'a MediaModel) -> BoxFuture<'a, Result<MediaProcess>> {
         async move {
             let output = self.base_config.logging.log_dir.join("sd-output");
-            SdProcess::start(&self.base_config.media, model, &output).await
+            MediaProcess::start(&self.base_config.media, model, &output).await
         }
         .boxed()
     }
 
-    fn stop_media<'a>(&'a self, process: SdProcess) -> BoxFuture<'a, ()> {
+    fn stop_media<'a>(&'a self, process: MediaProcess) -> BoxFuture<'a, ()> {
         async move { process.kill().await }.boxed()
     }
 
-    fn media_alive<'a>(&'a self, process: &'a SdProcess) -> BoxFuture<'a, bool> {
+    fn media_alive<'a>(&'a self, process: &'a MediaProcess) -> BoxFuture<'a, bool> {
         process.is_alive().boxed()
     }
 }

@@ -9,6 +9,7 @@ fn media() -> MediaConfig {
         name: name.into(),
         args: Vec::new(),
         accepts_guidance,
+        ..MediaModel::default()
     };
     MediaConfig {
         sd_server_path: Some("sd-server".into()),

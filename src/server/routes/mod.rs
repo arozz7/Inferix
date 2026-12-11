@@ -4,6 +4,7 @@ pub mod images;
 pub mod metrics;
 pub mod models;
 pub mod openai;
+pub mod sfx;
 pub mod speech;
 
 use axum::http::StatusCode;

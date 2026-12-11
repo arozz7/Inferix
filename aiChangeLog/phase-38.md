@@ -201,3 +201,18 @@ picture, for generations too. `base64` is now a direct dependency for that.
   damage remains and differs from run to run.
 - ZipVoice with the 12 s old-woman clip repeated the line exactly; with the 25 s VCTK clip it
   produced "rainbows". Clips of 5 to 15 s with an exact transcript work best.
+
+## Part 7: sound effects (`/v1/audio/sfx`)
+- New: `scripts/sfx/sfx_worker.py` (standard-library HTTP server around the Stable Audio Open
+  `diffusers` pipeline; loads the model before listening) and `test_sfx_worker.py` (10 tests,
+  no GPU needed); `src/server/media/sfx.rs` (request checks), `sfx_process.rs`,
+  `child_server.rs` (start, wait and stop a child HTTP server, moved out of `sd_process.rs`),
+  `media_process.rs` (`MediaProcess::{Image, Sound}`, what the GPU slot now holds),
+  `src/server/routes/sfx.rs`, `src/config/media_tests.rs`, `sfx_tests.rs`.
+- Changed: `GpuSlot` now holds a `MediaProcess`; `MediaModel` has a `kind`; `MediaConfig` has
+  `sfx` (`SfxConfig`); the swap logic itself is unchanged. Messages say "media model".
+- Limits: prompt 500 characters; 0.5 to 47 s; 5 to 200 steps; WAV only.
+- Hand test before building: footsteps, door, laser, rain, 16 to 30 s each at 100 steps, 5.5 GB.
+  The user judged them "pretty good". The user thinks the times came from a busy machine.
+- Risks: the worker needs its own Python environment; the NVIDIA card is shared with the
+  desktop; the model licence has a revenue limit. Live swap test still to do.

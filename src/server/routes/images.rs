@@ -112,6 +112,7 @@ async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
         .gpu
         .run(&state, &job.model, |process| {
             async move {
+                let process = process.image()?;
                 if from_picture {
                     process.edit_from_picture(&body, timeout).await
                 } else if images.is_empty() {

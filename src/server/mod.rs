@@ -80,7 +80,7 @@ use crate::model::registry::ModelRegistry;
 use access::AccessPolicy;
 use access_guard::{guard, serve_with_peers};
 use llama_process::{LlamaProcess, ProcessState};
-use media::sd_process::SdProcess;
+use media::media_process::MediaProcess;
 use media::slot::GpuSlot;
 use model_swap::SwapOutcome;
 use request_limit::allow_large_requests;
@@ -113,7 +113,7 @@ pub struct AppState {
     /// No-op when `log_conversations = false` in config.
     pub conv_logger: Arc<ConversationLogger>,
     /// Whether the language model or an image model has the GPU.
-    pub(crate) gpu: Arc<GpuSlot<SdProcess>>,
+    pub(crate) gpu: Arc<GpuSlot<MediaProcess>>,
 }
 
 impl AppState {
@@ -269,6 +269,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/images/generations", post(routes::images::generations))
         .route("/v1/images/edits", post(routes::images::edits))
         .route("/v1/audio/speech", post(routes::speech::create))
+        .route("/v1/audio/sfx", post(routes::sfx::create))
         // ── Observability ─────────────────────────────────────────────────────
         .route("/health", get(routes::metrics::health))
         .route("/metrics", get(routes::metrics::prometheus_metrics))
