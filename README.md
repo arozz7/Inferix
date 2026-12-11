@@ -447,6 +447,19 @@ starts the language model again. Expect the first image to take a few minutes wh
 model files are not yet in memory, and give the client a long time limit. If the first
 job on a newly loaded model fails, the language model is started again straight away.
 
+### Editing
+
+`POST /v1/images/edits` takes a multipart form: `image` (PNG, JPEG or WebP; up to four,
+also as `image[]`) and `prompt`, which says what to change. `model`, `size`, `n`, `steps`
+and `seed` work as above. Without `size` the result keeps the shape of the first picture,
+at no more than about a megapixel. The pictures are used as references, so `strength` has
+no effect and is listed in `ignored`; `mask` is not supported.
+
+```bash
+curl http://127.0.0.1:7432/v1/images/edits \
+  -F model=ideogram-4.6-dev -F image=@sign.png -F "prompt=paint the sign blue"
+```
+
 ## Logging
 
 Inferix writes two independent log streams, both configured under `[logging]` in `config.toml`.

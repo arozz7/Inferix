@@ -1,3 +1,4 @@
+use base64::Engine;
 use serde_json::{json, Value};
 
 use super::images::{prepare, reply, ImageJob, Rejected};
@@ -123,6 +124,22 @@ fn the_reply_reports_model_seed_and_size_for_each_image() {
         reply["data"][1],
         json!({"b64_json": "BB", "seed": 6, "width": 1024, "height": 1024})
     );
+}
+
+/// `sd-server` rounds a size up to what the model can make.
+#[test]
+fn the_reply_reports_the_size_of_the_picture_it_holds() {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(1008_u32.to_be_bytes());
+    png.extend(704_u32.to_be_bytes());
+    png.extend([8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    let encoded = base64::engine::general_purpose::STANDARD.encode(png);
+    let job = job(json!({"prompt": "a", "size": "1000x700"}));
+
+    let reply = reply(&job, &json!({"data": [{"b64_json": encoded}]})).unwrap();
+
+    assert_eq!(reply["data"][0]["width"], 1008);
+    assert_eq!(reply["data"][0]["height"], 704);
 }
 
 #[test]

@@ -71,3 +71,28 @@ newly started model now gives the GPU back if it fails.
   job starting in the same instant, as with a model switch.
 - Ideogram 4.6 dev weights are under Ideogram's non-commercial licence, which allows
   commercial use only below USD 1M annual revenue.
+
+## Part 2: `POST /v1/images/edits`
+- A multipart form is translated to `sd-server`'s edit route, which uses each picture as a
+  reference. That route reads no `strength`, so it is reported in `ignored`; `mask` is
+  refused.
+- Uploads are checked before the GPU changes hands (1 to 4 PNG, JPEG or WebP pictures of
+  at most 64 megapixels), because `sd-server` skips a file it cannot decode and a failed
+  first job costs a reload of the language model.
+- Without `size`, the result follows the first picture, at most about a megapixel, in
+  steps of 16 pixels. A JPEG's rotation tag is not applied.
+- New: `src/server/media/edits.rs` and tests. The `imagesize` crate reads type and size
+  from a file's header; `axum` and `reqwest` gained their `multipart` features.
+
+### Live test (2026-12-11, through Inferix)
+| Step | Result |
+|---|---|
+| Text file or GIF as the picture | 400; Qwen4 stayed loaded |
+| klein, first edit including the swap | 13.7 s, then 4 to 6 s (PNG, WebP, JPEG) |
+| 4032x3024 JPEG, no `size` | 1184x880 |
+| Switch to Ideogram, edit | 25.5 s |
+| Chat after the quiet period | answered after 106 s, the quiet period included |
+
+It found that `sd-server` rounds a size up to a multiple of 16 (1000x700 gave 1008x704)
+while the reply repeated the size asked for. The reply now reads the size from the
+picture, for generations too. `base64` is now a direct dependency for that.

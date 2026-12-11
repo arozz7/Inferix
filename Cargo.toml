@@ -52,7 +52,7 @@ llama-cpp-2 = { version = "0.1", features = [], optional = true }
 nvml-wrapper = { version = "0.10", optional = true }
 
 # HTTP server (Phase 4)
-axum         = { version = "0.7", features = ["macros"] }
+axum         = { version = "0.7", features = ["macros", "multipart"] }
 tower-http   = { version = "0.5", features = ["cors", "trace"] }
 tokio        = { version = "1",   features = ["full"] }
 tokio-stream = "0.1"
@@ -78,8 +78,12 @@ thiserror = "1"
 futures = "0.3"
 uuid    = { version = "1", features = ["v4"] }
 
+# Size and type of a picture, read from its header; base64 to reach that of a reply
+base64    = "0.22"
+imagesize = { version = "0.15.0", default-features = false, features = ["png", "jpeg", "webp"] }
+
 # HTTP client — used by proxy layer to forward requests to llama-server subprocess
-reqwest = { version = "0.12", features = ["stream", "json"] }
+reqwest = { version = "0.12", features = ["stream", "json", "multipart"] }
 
 # TUI — compiled only with `--features tui` (Phase 5B, desktop only)
 ratatui   = { version = "0.26", optional = true }

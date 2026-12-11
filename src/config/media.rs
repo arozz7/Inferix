@@ -50,6 +50,11 @@ impl Default for MediaConfig {
 }
 
 impl MediaConfig {
+    /// Is there a program to run and a model for it?
+    pub fn is_configured(&self) -> bool {
+        self.sd_server_path.is_some() && !self.models.is_empty()
+    }
+
     /// The model called `name`, or the first one when no name is given.
     pub fn find(&self, name: Option<&str>) -> Option<&MediaModel> {
         match name {
