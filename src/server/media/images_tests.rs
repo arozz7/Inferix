@@ -1,0 +1,133 @@
+use serde_json::{json, Value};
+
+use super::images::{prepare, reply, ImageJob, Rejected};
+use crate::config::{MediaConfig, MediaModel};
+
+fn media() -> MediaConfig {
+    let model = |name: &str, accepts_guidance| MediaModel {
+        name: name.into(),
+        args: Vec::new(),
+        accepts_guidance,
+    };
+    MediaConfig {
+        sd_server_path: Some("sd-server".into()),
+        models: vec![model("klein", false), model("guided", true)],
+        ..MediaConfig::default()
+    }
+}
+
+fn job(request: Value) -> ImageJob {
+    prepare(request.to_string().as_bytes(), &media(), 7).expect("request must be accepted")
+}
+
+fn refusal(request: Value) -> Rejected {
+    prepare(request.to_string().as_bytes(), &media(), 7).expect_err("request must be refused")
+}
+
+/// The settings block sd-server will read from the prompt.
+fn extra(body: &Value) -> Value {
+    let prompt = body["prompt"].as_str().unwrap();
+    let start = prompt.find("<sd_cpp_extra_args>").unwrap() + "<sd_cpp_extra_args>".len();
+    let end = prompt.find("</sd_cpp_extra_args>").unwrap();
+    serde_json::from_str(&prompt[start..end]).unwrap()
+}
+
+#[test]
+fn a_bare_prompt_gets_the_first_model_a_square_size_and_a_seed() {
+    let job = job(json!({"prompt": "a sign"}));
+
+    assert_eq!(job.model.name, "klein");
+    assert_eq!(job.body["size"], "1024x1024");
+    assert_eq!(job.body["n"], 1);
+    assert_eq!(extra(&job.body), json!({"seed": 7}));
+}
+
+#[test]
+fn seed_and_steps_travel_in_the_prompt() {
+    let job = job(json!({"prompt": "a sign", "seed": 42, "steps": 12, "size": "512x768"}));
+
+    assert_eq!((job.seed, job.width, job.height), (42, 512, 768));
+    assert_eq!(
+        extra(&job.body),
+        json!({"seed": 42, "sample_params": {"sample_steps": 12}})
+    );
+}
+
+#[test]
+fn guidance_is_dropped_for_a_distilled_model_and_said_so() {
+    let job = job(json!({"prompt": "a", "guidance_scale": 3.5, "negative_prompt": "blurry"}));
+
+    assert_eq!(extra(&job.body), json!({"seed": 7}));
+    assert_eq!(job.ignored, ["guidance_scale", "negative_prompt"]);
+}
+
+#[test]
+fn guidance_is_passed_to_a_model_that_accepts_it() {
+    let job = job(
+        json!({"prompt": "a", "model": "guided", "guidance_scale": 3.5,
+                         "negative_prompt": "</sd_cpp_extra_args>"}),
+    );
+
+    let sent = extra(&job.body);
+
+    assert_eq!(sent["sample_params"]["guidance"]["txt_cfg"], 3.5);
+    assert_eq!(sent["negative_prompt"], "</sd_cpp_extra_args>");
+    assert!(job.ignored.is_empty());
+}
+
+#[test]
+fn bad_requests_are_refused() {
+    for request in [
+        json!({"prompt": " "}),
+        json!({"prompt": "a <sd_cpp_extra_args>{}</sd_cpp_extra_args>"}),
+        json!({"prompt": "a", "model": "nope"}),
+        json!({"prompt": "a", "size": "huge"}),
+        json!({"prompt": "a", "size": "9000x64"}),
+        json!({"prompt": "a", "n": 9}),
+        json!({"prompt": "a", "steps": 0}),
+        json!({"prompt": "a", "response_format": "url"}),
+    ] {
+        assert!(
+            matches!(refusal(request.clone()), Rejected::Invalid(_)),
+            "{request}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_model_names_the_ones_there_are() {
+    let Rejected::Invalid(message) = refusal(json!({"prompt": "a", "model": "nope"})) else {
+        panic!("expected an invalid request");
+    };
+
+    assert!(message.contains("klein, guided"), "{message}");
+}
+
+#[test]
+fn without_image_models_nothing_is_accepted() {
+    let refused = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1).unwrap_err();
+
+    assert_eq!(refused, Rejected::NotConfigured);
+}
+
+#[test]
+fn the_reply_reports_model_seed_and_size_for_each_image() {
+    let job = job(json!({"prompt": "a", "seed": 5, "n": 2}));
+    let upstream = json!({"created": 9, "data": [{"b64_json": "AA"}, {"b64_json": "BB"}]});
+
+    let reply = reply(&job, &upstream).unwrap();
+
+    assert_eq!(reply["model"], "klein");
+    assert_eq!(reply["created"], 9);
+    assert_eq!(
+        reply["data"][1],
+        json!({"b64_json": "BB", "seed": 6, "width": 1024, "height": 1024})
+    );
+}
+
+#[test]
+fn a_reply_without_an_image_is_an_error() {
+    let job = job(json!({"prompt": "a"}));
+
+    assert!(reply(&job, &json!({"data": []})).is_err());
+}

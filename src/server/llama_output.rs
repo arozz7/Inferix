@@ -41,6 +41,19 @@ pub(super) async fn forward_stdout(stream: impl AsyncRead + Unpin) {
     }
 }
 
+/// Forward `sd-server` output: errors as warnings, the rest at DEBUG level.
+pub(super) async fn forward_sd_output(stream: impl AsyncRead + Unpin) {
+    let mut reader = BufReader::new(stream);
+    let mut bytes = Vec::new();
+    while let Some(line) = next_line(&mut reader, &mut bytes).await {
+        if line.contains("ERROR") || line.contains("[E]") {
+            tracing::warn!(target: "sd_server", "{}", line);
+        } else {
+            tracing::debug!(target: "sd_server", "{}", line);
+        }
+    }
+}
+
 /// Forward stderr lines to tracing at INFO level (llama-server progress goes
 /// there) and mark the process crashed when it can no longer serve requests.
 pub(super) async fn forward_stderr(

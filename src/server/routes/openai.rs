@@ -12,7 +12,6 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::json;
 
-use crate::model::registry::ModelRegistry;
 use crate::server::error::ApiError;
 use crate::server::openai_reply::respond;
 use crate::server::openai_request::ChatRequest;
@@ -39,15 +38,11 @@ pub async fn chat_completions(
         }
     };
 
-    // If the client requested a specific model that differs from the loaded one,
-    // trigger a switch and return 503 so the client retries after load.
-    let current = state.current_model_name().await;
-    if !ModelRegistry::matches_current(request.model(), &current)
-        && state.trigger_model_switch(request.model()).await
-    {
+    // 503 while the GPU is busy with images, or when the client asks for another
+    // model: the change is started and the client retries after it.
+    if state.hold_for_model(request.model()).await {
         return Ok(switching_503());
     }
-    // resolve returned None (unknown model) — fall through and serve with current model
 
     state.touch_last_request();
 

@@ -56,7 +56,7 @@ pub enum ProcessState {
 /// the wrong process — leaving two model instances loaded and traffic
 /// routed unpredictably between them. Bailing here turns that silent,
 /// hard-to-diagnose failure mode into an immediate, clear error instead.
-async fn check_port_available(port: u16) -> Result<()> {
+pub(super) async fn check_port_available(port: u16) -> Result<()> {
     match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
         Ok(listener) => {
             drop(listener);

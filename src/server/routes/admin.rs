@@ -16,7 +16,6 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::config::apply_load_request;
-use crate::server::llama_process::LlamaProcess;
 use crate::server::AppState;
 
 // ── GET /v1/admin/status ──────────────────────────────────────────────────────
@@ -40,6 +39,7 @@ pub async fn status(State(state): State<AppState>) -> impl IntoResponse {
         "state": format!("{backend_state:?}"),
         "pid": pid,
         "model": model_name,
+        "image_model": state.gpu.image_model(),
         "variant": format!("{:?}", cfg.backend.variant),
         "uptime_secs": state.metrics.uptime_secs(),
         "total_requests": state.metrics.total_requests.load(std::sync::atomic::Ordering::Relaxed),
@@ -55,20 +55,16 @@ pub async fn restart(State(state): State<AppState>) -> impl IntoResponse {
 
     let config = state.config_snapshot().await;
 
-    // The old process holds the backend port until it has exited.
-    state.process_snapshot().await.kill().await;
-
-    match LlamaProcess::start(Arc::clone(&config)).await {
-        Ok(new_proc) => {
-            *state.process.write().await = Arc::new(new_proc);
+    match state.swap_model(Arc::clone(&config)).await {
+        Ok(()) => {
             tracing::info!("admin/restart: llama-server restarted successfully");
             (StatusCode::OK, Json(json!({"status": "restarted"}))).into_response()
         }
         Err(e) => {
-            tracing::error!(error = %e, "admin/restart: failed to restart llama-server");
+            tracing::error!(error = %format!("{e:#}"), "admin/restart: failed to restart llama-server");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": e.to_string()})),
+                Json(json!({"error": format!("{e:#}")})),
             )
                 .into_response()
         }

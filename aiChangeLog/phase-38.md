@@ -1,0 +1,73 @@
+# Phase 38 — image generation, borrowing the GPU
+
+Part 1: `POST /v1/images/generations` through stable-diffusion.cpp's `sd-server`, with
+llama-server unloaded while an image model is on the GPU. Editing, speech, sound effects
+and `/v1/media/models` come later.
+
+## Why one model at a time
+The default language model is split across both cards, so the 16 GB card has no room
+for an image model next to it. Inferix swaps instead.
+
+## Behaviour
+- An image job waits for the chat reply in progress, stops llama-server, starts
+  `sd-server` and keeps it for later jobs. Jobs run one at a time, in order of arrival.
+- While jobs are waiting or running, and for `quiet_period_secs` (60) after the last one,
+  chat requests get 503 with `Retry-After`. The first chat request after that starts the
+  language model again (the one it names, if configured) and also gets 503.
+- If `sd-server` does not start, if the first job on a newly started image model fails,
+  or if `sd-server` dies during a later job, llama-server is started again.
+- `POST /v1/admin/load` and `/v1/admin/restart` take the GPU back first, waiting for a
+  running job.
+- `/health` and `/v1/admin/status` report `image_model`; health stays `ok` while
+  llama-server is stopped for it.
+- Image requests: `prompt`, `model`, `size`, `n`, `steps`, `seed`, `negative_prompt`,
+  `guidance_scale`, `response_format` (`b64_json` only). The last two before it are
+  reported in `ignored` unless the model sets `accepts_guidance`.
+- `/v1/admin/restart` now uses the same swap path as a model switch, so a failed restart
+  is retried once with the same settings.
+
+## Files
+- New: `src/config/media.rs`, `src/server/media/` (`images.rs`, `slot.rs`,
+  `sd_process.rs` and tests), `src/server/gpu_host.rs`, `src/server/routes/images.rs`.
+- Changed: `config.example.toml` (`[media]`), `src/config/mod.rs`, `src/server/mod.rs`,
+  the chat and admin routes, health output, `llama_output.rs` (output of `sd-server`).
+
+## Hand test before the code (2026-12-10, RTX 4070 Ti Super, 1024x1024, `sd-cli`)
+Peak memory includes about 2.2 GB used by the desktop.
+
+| Run | Seconds | Peak GB |
+|---|---|---|
+| FLUX.2 klein 4B Q8, first run (files read from disk) | 146 | 10.7 |
+| FLUX.2 klein, files cached | 5.6 (edit 10.8) | 10.7–11.8 |
+| Ideogram 4.6 dev Q8 | 16 (edit 19) | 15.4 |
+| Ideogram with `--offload-to-cpu` | 17 | 13.0 |
+
+klein misspelt the test sign; Ideogram spelt it correctly. In the turnaround edit klein
+drew front, side and back; Ideogram drew front and back only.
+
+## Live test through Inferix (2026-12-11, `sd-server` master-1221-9e2415c, 1024x1024)
+Qwen4 on both cards before and after; model files already in the system's file cache.
+
+| Step | Result |
+|---|---|
+| klein, first image including the swap | 9.6 s, then 2.6 s each |
+| Switch to Ideogram, first image | 17.7 s, then 11 s each; peak 13.5 GB |
+| Chat during the quiet period | 503, `Retry-After: 10` |
+| Chat after the quiet period | answered after 46 s, context 196,608 |
+| Ctrl+C with an image model loaded | `sd-server` and Inferix both exit |
+| Model path that does not exist | 500, llama-server started again |
+
+The bad path found a fault: `sd-server` listens before it reads the model, so it started
+and failed only on the first job, and the broken model kept the GPU. The first job on a
+newly started model now gives the GPU back if it fails.
+
+## Assumptions and risks
+- Ready from `sd-server` does not mean the model is loaded, so `request_timeout_secs`
+  has to cover reading it. `startup_timeout_secs` only covers the program starting.
+- A first request that `sd-server` itself refuses costs a reload of the language model.
+- A hard kill of Inferix leaves `sd-server` running, as it already does `llama-server`.
+- Inferix cannot see other programs using the image card.
+- A chat request that has passed the gate but not yet been counted could be cut off by a
+  job starting in the same instant, as with a model switch.
+- Ideogram 4.6 dev weights are under Ideogram's non-commercial licence, which allows
+  commercial use only below USD 1M annual revenue.

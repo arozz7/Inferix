@@ -70,6 +70,25 @@ stdout_log_level   = "info"
 # Writes full prompts and responses to logs/. Leave off unless debugging.
 log_conversations  = false
 
+# Image generation through stable-diffusion.cpp's sd-server, on
+# POST /v1/images/generations. While an image model is loaded llama-server is stopped;
+# the first chat request after a quiet period starts it again.
+[media]
+internal_port        = 7434
+quiet_period_secs    = 60
+startup_timeout_secs = 600
+request_timeout_secs = 900
+# sd_server_path = "C:/sd-cpp/sd-server.exe"
+#
+# The first model is used when a request names none. `args` are sd-server's.
+# Set `accepts_guidance = true` only for a model that is not distilled.
+# [[media.models]]
+# name = "flux2-klein-4b"
+# args = ["--diffusion-model", "C:/models/flux-2-klein-4b-Q8_0.gguf",
+#         "--vae", "C:/models/flux2-vae.safetensors",
+#         "--llm", "C:/models/Qwen3-4B-Q8_0.gguf",
+#         "--cfg-scale", "1", "--steps", "4", "--offload-to-cpu"]
+
 # Named models. Clients select one by sending its `name` as the `model` field.
 #
 # Each switch starts from the settings above, so an entry only names what
