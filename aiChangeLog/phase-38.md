@@ -173,3 +173,31 @@ picture, for generations too. `base64` is now a direct dependency for that.
   drafting stays off. Figures are in the README, "Speculative Decoding".
 - README brought up to date for phases 10 to 38 (status, features, `[media]` settings,
   endpoints, failed-switch behaviour, current default).
+
+## Part 6: cloned voices (ZipVoice, Pocket TTS)
+- `model` on `/v1/audio/speech` now takes `kokoro-82m`, `zipvoice` or `pocket-tts`. The two
+  new ones speak in the voice of a clip in `voices_dir` (`name.wav`, and `name.txt` with the
+  words for ZipVoice). Both run through the same `sherpa-onnx` program on the CPU.
+- Without `model`: a Kokoro voice name goes to Kokoro, a clip name to `clone_model`.
+- New: `speech_numbers.rs` (digits, times, money, ordinals and dates written as words, used
+  for ZipVoice, which dropped the "3" of "3:45"), `speech_voices.rs` (the clip folder; names
+  limited to letters, digits, `-` and `_`), `speech_command.rs` (arguments per model),
+  `kokoro_voices.rs` (the voice table moved out of `speech.rs`).
+- `speed` is refused for both clone models: Pocket TTS ignored it, and ZipVoice crashed
+  (exit code 0xC0000374) at 1.5 and gave 8.8 s for a line of 4.4 s at 0.7.
+- Reference text goes through the same ASCII reduction as the input.
+- Models: ZipVoice `distill-int8-zh-en-emilia` (109 MB) and Pocket TTS `int8-2026-01-26`
+  (98 MB), checked against the published digests; vocoder `vocos_24khz.onnx`.
+- Live (CPU-only copy, five clips from the LibriVox Character Voices set): ZipVoice took 8 to
+  42 s for lines of 8 to 10 s of speech, Pocket TTS 2.6 to 16 s for 6.5 to 7.5 s.
+  Refusals (unknown clip, `../` in a name, `speed`, unknown model) answered as designed.
+  Likeness was not judged by the author; the user listens.
+
+### Follow-up: what the clones really say (checked with Whisper base.en)
+- After the user heard odd audio, results were transcribed with Whisper base.en through
+  `sherpa-onnx-offline` (208 MB, from the `asr-models` release; no published digest to check).
+- Pocket TTS garbled "$5.50" ("it costs 5 din") and changed the first words of short lines
+  ("Meet me" to "We need to"). Numbers are now spelled out for Pocket TTS as well. First-word
+  damage remains and differs from run to run.
+- ZipVoice with the 12 s old-woman clip repeated the line exactly; with the 25 s VCTK clip it
+  produced "rainbows". Clips of 5 to 15 s with an exact transcript work best.

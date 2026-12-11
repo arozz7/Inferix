@@ -30,7 +30,8 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
         }
     };
     tracing::info!(
-        voice = job.voice,
+        model = job.model(),
+        voice = %job.voice,
         speed = job.speed,
         characters = job.text.len(),
         "speech request"

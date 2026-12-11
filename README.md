@@ -68,8 +68,8 @@ See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
 | Image generation (`/v1/images/generations`), borrowing the GPUs | 38 | Done |
 | Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 | Done |
 | Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 | Done |
+| Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 | Done |
 | Sound effects (`/v1/audio/sfx`), `/v1/media/models` | 38 | Planned |
-| Voice cloning from a reference clip (Pocket TTS tried) | 38 | Planned |
 | Daily rolling log files with retention cleanup | 8 | Done |
 | Structured per-request log events (tokens, TPS, TTFT) | 8 | Done |
 | Conversation logging — full prompt + response JSONL | 9 | Done |
@@ -298,6 +298,10 @@ arguments that load it) and `accepts_guidance` (default `false`).
 | `threads` | `8` | Processor threads for one request |
 | `default_voice` | `af_heart` | Voice used when a request names none |
 | `timeout_secs` | `300` | Longest wait for one request |
+| `voices_dir` | unset | Folder of reference clips for cloned voices |
+| `zipvoice_dir` / `zipvoice_vocoder` | unset | ZipVoice model folder and `vocos_24khz.onnx` |
+| `pocket_dir` | unset | Pocket TTS model folder |
+| `clone_model` | `zipvoice` | Used when a request names a clip but no model |
 
 **`[[models]]`** (array — one entry per named model)
 
@@ -564,7 +568,7 @@ curl http://127.0.0.1:7432/v1/audio/speech \
 | `input` | required | Up to 4096 characters, in the language of the voice |
 | `voice` | `default_voice` | One of the 49 voices below; an unknown name lists them all |
 | `speed` | 1.0 | 0.25 to 4 |
-| `model` | `kokoro-82m` | The only one |
+| `model` | by voice | `kokoro-82m`, `zipvoice` or `pocket-tts`; see [Cloned voices](#cloned-voices) |
 | `response_format` | `wav` | The only one |
 
 | Prefix | Language | Voices |
@@ -589,6 +593,40 @@ its text in the system code page; Inferix allows for Windows-1252, the usual one
 another code page only ASCII text can be spoken by non-English voices, and others are
 refused with a message.
 
+
+### Cloned voices
+
+`zipvoice` and `pocket-tts` speak in the voice of a reference clip, which gives a game as
+many characters as it has clips. Both run through the same `sherpa-onnx` program on the
+CPU, in English.
+
+1. Models, from the same project's releases: `sherpa-onnx-zipvoice-distill-int8-zh-en-emilia`
+   and `sherpa-onnx-pocket-tts-int8-2026-01-26` (`tts-models`), and `vocos_24khz.onnx`
+   (`vocoder-models`). Set `zipvoice_dir`, `zipvoice_vocoder` and `pocket_dir`.
+2. A voices folder (`voices_dir`, plain ASCII path). Each clip is `name.wav` (5 to 30
+   seconds of one voice, mono) with `name.txt` beside it holding exactly the words spoken,
+   saved as UTF-8. ZipVoice needs the transcript; Pocket TTS does not. Names use letters,
+   digits, `-` and `_`.
+3. Ask by clip name: `{"model": "zipvoice", "voice": "old-woman", "input": "..."}`. Without
+   `model`, a name that is not a Kokoro voice picks `clone_model`.
+
+Neither model changes `speed`; a request that sets it is refused. Numbers are spelled out
+first for both: ZipVoice leaves digits out ("3:45" lost its "3") and Pocket TTS garbled
+"$5.50". A line of 7 to 10 seconds took 3 to 42 seconds to speak on this machine, against
+2 for Kokoro, and ZipVoice crashed once when asked for another speed, so use them for
+lines that are made once and kept.
+
+Check what was said, not only how it sounds. Transcribing results with a speech
+recogniser (Whisper base.en through `sherpa-onnx-offline`) showed: ZipVoice repeated the
+text faithfully with a 12-second clip but invented words ("rainbows") with a 25-second
+clip, so use clips of about 5 to 15 seconds and an exact transcript; Pocket TTS often
+mangles the first word or two of a line ("Meet me" became "We need to") and varies from run
+to run, so listen to each line before keeping it. Likeness varies and the labels of the public clip sets are machine-made:
+listen before using a clip. The [LibriVox Character
+Voices](https://huggingface.co/datasets/RPGForgeAI/librivox-character-voices) set (CC0 for
+its LibriVox drama clips, CC BY 4.0 for LibriTTS-R and VCTK clips, which also include
+Scottish, Irish and other accents) has 3,713 clips with transcripts. Its card asks that
+clips not be used to impersonate the real readers.
 
 ## Logging
 

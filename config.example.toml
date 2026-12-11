@@ -97,6 +97,13 @@ request_timeout_secs = 900
 # threads       = 8
 # default_voice = "af_heart"
 # timeout_secs  = 300
+#
+# Cloned voices (ZipVoice, Pocket TTS): a folder of name.wav clips with name.txt transcripts.
+# voices_dir       = "C:/voices"
+# zipvoice_dir     = "C:/models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia"
+# zipvoice_vocoder = "C:/models/vocos_24khz.onnx"
+# pocket_dir       = "C:/models/sherpa-onnx-pocket-tts-int8-2026-01-26"
+# clone_model      = "zipvoice"   # used when a request names a clip but no model
 
 # Named models. Clients select one by sending its `name` as the `model` field.
 #
