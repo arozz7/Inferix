@@ -11,7 +11,8 @@ Continue.dev, coding agents, etc.) can use your local models.
 ```
 Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
                         → sd-server (7434)         images, borrowing the GPUs
-                        → sherpa-onnx              speech, on the CPU
+                        → sound worker (7435)      sound effects, borrowing the NVIDIA GPU
+                        → sherpa-onnx              speech, on the CPU (one run per request)
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
