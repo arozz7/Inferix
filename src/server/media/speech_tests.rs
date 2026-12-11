@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use super::images::Rejected;
-use super::speech::{prepare_with, SpeechJob};
+use super::speech::{prepare_with, Engine, SpeechJob};
 use super::speech_args::Encoding;
 use crate::config::SpeechConfig;
 
@@ -55,7 +55,7 @@ fn a_bare_request_gets_the_default_voice_at_normal_speed() {
     let job = job(json!({"input": "Hello there."}));
 
     assert_eq!(job.voice, "af_heart");
-    assert_eq!(job.speaker, 3);
+    assert!(matches!(job.engine, Engine::Kokoro { speaker: 3 }));
     assert_eq!(job.speed, 1.0);
     assert_eq!(job.text, "Hello there.");
 }
@@ -203,4 +203,168 @@ fn only_wav_and_the_one_model_are_offered() {
 
     assert!(refusal(json!({"input": "Hi", "response_format": "mp3"})).contains("wav"));
     assert!(refusal(json!({"input": "Hi", "model": "tts-1"})).contains("kokoro-82m"));
+}
+
+/// A voices folder with a clip that has a transcript and one that has none.
+fn cloning() -> SpeechConfig {
+    let folder = std::env::temp_dir().join(format!("inferix-voices-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("old-woman.wav"), b"RIFF").unwrap();
+    std::fs::write(
+        folder.join("old-woman.txt"),
+        "That\u{2019}s all right, I\u{2019}ll see.",
+    )
+    .unwrap();
+    std::fs::write(folder.join("mute.wav"), b"RIFF").unwrap();
+    SpeechConfig {
+        voices_dir: Some(folder),
+        zipvoice_dir: Some("C:/voice/zip".into()),
+        zipvoice_vocoder: Some("C:/voice/vocos.onnx".into()),
+        pocket_dir: Some("C:/voice/pocket".into()),
+        ..speech()
+    }
+}
+
+fn clone_job(request: Value) -> SpeechJob {
+    prepare_with(
+        request.to_string().as_bytes(),
+        &cloning(),
+        Encoding::Windows1252,
+    )
+    .expect("request must be accepted")
+}
+
+fn clone_refusal(request: Value) -> String {
+    match prepare_with(
+        request.to_string().as_bytes(),
+        &cloning(),
+        Encoding::Windows1252,
+    ) {
+        Err(Rejected::Invalid(message)) => message,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+fn clone_args(request: Value) -> Vec<String> {
+    clone_job(request).args(&cloning(), "out.wav")
+}
+
+#[test]
+fn zipvoice_gets_the_clip_its_transcript_and_the_text_with_numbers_spelled_out() {
+    let args = clone_args(
+        json!({"model": "zipvoice", "voice": "old-woman", "input": "Meet me at 3:45 pm."}),
+    );
+
+    assert!(args
+        .iter()
+        .any(|a| a.starts_with("--zipvoice-encoder=") && a.ends_with("encoder.int8.onnx")));
+    assert!(args.contains(&"--zipvoice-vocoder=C:/voice/vocos.onnx".to_string()));
+    assert!(args
+        .iter()
+        .any(|a| a.starts_with("--reference-audio=") && a.ends_with("old-woman.wav")));
+    assert!(args.contains(&"--reference-text=That's all right, I'll see.".to_string()));
+    assert_eq!(
+        &args[args.len() - 2..],
+        ["--", "Meet me at three forty five pm."]
+    );
+}
+
+#[test]
+fn pocket_tts_needs_only_the_clip_and_keeps_digits() {
+    let args =
+        clone_args(json!({"model": "pocket-tts", "voice": "mute", "input": "Meet me at 3:45 pm."}));
+
+    assert!(args.iter().any(|a| a.starts_with("--pocket-lm-main=")));
+    assert!(args
+        .iter()
+        .any(|a| a.starts_with("--reference-audio=") && a.ends_with("mute.wav")));
+    assert!(!args.iter().any(|a| a.starts_with("--reference-text")));
+    assert_eq!(&args[args.len() - 2..], ["--", "Meet me at 3:45 pm."]);
+}
+
+#[test]
+fn a_clip_without_model_uses_the_clone_model_and_a_kokoro_voice_stays_with_kokoro() {
+    let clone = clone_job(json!({"voice": "old-woman", "input": "Hi"}));
+    let kokoro = clone_job(json!({"voice": "af_heart", "input": "Hi"}));
+
+    assert!(matches!(clone.engine, Engine::ZipVoice(_)));
+    assert!(matches!(kokoro.engine, Engine::Kokoro { .. }));
+}
+
+#[test]
+fn zipvoice_cannot_use_a_clip_with_no_transcript() {
+    let message = clone_refusal(json!({"model": "zipvoice", "voice": "mute", "input": "Hi"}));
+
+    assert!(
+        message.contains("transcript") && message.contains("mute.txt"),
+        "{message}"
+    );
+}
+
+#[test]
+fn clones_do_not_change_speed() {
+    let message = clone_refusal(
+        json!({"model": "zipvoice", "voice": "old-woman", "input": "Hi", "speed": 1.5}),
+    );
+
+    assert!(message.contains("speed"), "{message}");
+    clone_job(json!({"model": "zipvoice", "voice": "old-woman", "input": "Hi", "speed": 1.0}));
+}
+
+#[test]
+fn a_clone_model_needs_a_clip_that_exists() {
+    let missing = clone_refusal(json!({"model": "zipvoice", "voice": "nobody", "input": "Hi"}));
+    let none = clone_refusal(json!({"model": "zipvoice", "input": "Hi"}));
+
+    assert!(
+        missing.contains("old-woman") && missing.contains("mute"),
+        "{missing}"
+    );
+    assert!(none.contains("voice"), "{none}");
+}
+
+#[test]
+fn a_clip_name_cannot_reach_outside_the_voices_folder() {
+    for voice in ["../old-woman", "a/b", "..\\x", "old woman", ""] {
+        let message = clone_refusal(json!({"model": "zipvoice", "voice": voice, "input": "Hi"}));
+
+        assert!(message.contains("voice"), "{voice:?}: {message}");
+    }
+}
+
+#[test]
+fn a_clone_model_that_is_not_set_up_is_refused_by_name() {
+    let bare = SpeechConfig {
+        zipvoice_dir: None,
+        ..cloning()
+    };
+
+    let result = prepare_with(
+        json!({"model": "zipvoice", "voice": "old-woman", "input": "Hi"})
+            .to_string()
+            .as_bytes(),
+        &bare,
+        Encoding::Windows1252,
+    );
+
+    assert!(matches!(result, Err(Rejected::Invalid(m)) if m.contains("zipvoice is not set up")));
+}
+
+#[test]
+fn an_unknown_model_lists_the_ones_that_are_set_up() {
+    let message = clone_refusal(json!({"model": "tts-1", "input": "Hi"}));
+
+    assert!(
+        message.contains("kokoro-82m, zipvoice, pocket-tts"),
+        "{message}"
+    );
+}
+
+#[test]
+fn clone_text_is_made_plain_english_too() {
+    let job = clone_job(
+        json!({"model": "pocket-tts", "voice": "old-woman", "input": "It\u{2019}s \u{201C}fine\u{201D}"}),
+    );
+
+    assert_eq!(job.text, "It's \"fine\"");
 }

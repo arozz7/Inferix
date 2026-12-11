@@ -39,6 +39,17 @@ pub struct SpeechConfig {
     pub default_voice: String,
     /// Longest wait for one request.
     pub timeout_secs: u64,
+    /// Folder of reference clips for cloned voices: `name.wav`, and `name.txt` with the
+    /// words spoken in it (ZipVoice needs them). A request names a voice by `name`.
+    pub voices_dir: Option<PathBuf>,
+    /// Folder of the ZipVoice model (`sherpa-onnx-zipvoice-distill-int8-zh-en-emilia`).
+    pub zipvoice_dir: Option<PathBuf>,
+    /// The ZipVoice vocoder, `vocos_24khz.onnx`.
+    pub zipvoice_vocoder: Option<PathBuf>,
+    /// Folder of the Pocket TTS model (`sherpa-onnx-pocket-tts-int8-2026-01-26`).
+    pub pocket_dir: Option<PathBuf>,
+    /// The clone model used when a request names a clip but no model.
+    pub clone_model: String,
 }
 
 impl Default for SpeechConfig {
@@ -49,14 +60,37 @@ impl Default for SpeechConfig {
             threads: 8,
             default_voice: "af_heart".into(),
             timeout_secs: 300,
+            voices_dir: None,
+            zipvoice_dir: None,
+            zipvoice_vocoder: None,
+            pocket_dir: None,
+            clone_model: "zipvoice".into(),
         }
     }
 }
 
 impl SpeechConfig {
-    /// Is there a program to run and a model for it?
-    pub fn is_configured(&self) -> bool {
+    /// Can Kokoro's own voices be spoken?
+    pub fn kokoro_ready(&self) -> bool {
         self.program.is_some() && self.model_dir.is_some()
+    }
+
+    /// Can ZipVoice speak in the voices folder's clips?
+    pub fn zipvoice_ready(&self) -> bool {
+        self.program.is_some()
+            && self.voices_dir.is_some()
+            && self.zipvoice_dir.is_some()
+            && self.zipvoice_vocoder.is_some()
+    }
+
+    /// Can Pocket TTS speak in the voices folder's clips?
+    pub fn pocket_ready(&self) -> bool {
+        self.program.is_some() && self.voices_dir.is_some() && self.pocket_dir.is_some()
+    }
+
+    /// Is any speech model set up?
+    pub fn is_configured(&self) -> bool {
+        self.kokoro_ready() || self.zipvoice_ready() || self.pocket_ready()
     }
 }
 

@@ -7,6 +7,7 @@ mod edits_tests;
 pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
+mod kokoro_voices;
 pub(crate) mod sd_process;
 pub(crate) mod slot;
 #[cfg(test)]
@@ -15,9 +16,14 @@ pub(crate) mod speech;
 mod speech_args;
 #[cfg(test)]
 mod speech_args_tests;
+mod speech_command;
+mod speech_numbers;
+#[cfg(test)]
+mod speech_numbers_tests;
 pub(crate) mod speech_process;
 #[cfg(test)]
 mod speech_tests;
 mod speech_text;
 #[cfg(test)]
 mod speech_text_tests;
+mod speech_voices;
