@@ -237,8 +237,8 @@ fn clean_text(input: &str, voice: &str, model: &str) -> Result<String, Rejected>
     } else {
         tidy(input)
     };
-    // ZipVoice leaves digits out.
-    if model == ZIPVOICE {
+    // ZipVoice leaves digits out, and Pocket TTS garbles prices.
+    if model != KOKORO {
         text = spell_numbers(&text);
     }
     if !text.chars().any(char::is_alphanumeric) {

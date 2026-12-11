@@ -192,3 +192,12 @@ picture, for generations too. `base64` is now a direct dependency for that.
   42 s for lines of 8 to 10 s of speech, Pocket TTS 2.6 to 16 s for 6.5 to 7.5 s.
   Refusals (unknown clip, `../` in a name, `speed`, unknown model) answered as designed.
   Likeness was not judged by the author; the user listens.
+
+### Follow-up: what the clones really say (checked with Whisper base.en)
+- After the user heard odd audio, results were transcribed with Whisper base.en through
+  `sherpa-onnx-offline` (208 MB, from the `asr-models` release; no published digest to check).
+- Pocket TTS garbled "$5.50" ("it costs 5 din") and changed the first words of short lines
+  ("Meet me" to "We need to"). Numbers are now spelled out for Pocket TTS as well. First-word
+  damage remains and differs from run to run.
+- ZipVoice with the 12 s old-woman clip repeated the line exactly; with the 25 s VCTK clip it
+  produced "rainbows". Clips of 5 to 15 s with an exact transcript work best.

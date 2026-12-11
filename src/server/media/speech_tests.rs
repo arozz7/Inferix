@@ -270,7 +270,7 @@ fn zipvoice_gets_the_clip_its_transcript_and_the_text_with_numbers_spelled_out()
 }
 
 #[test]
-fn pocket_tts_needs_only_the_clip_and_keeps_digits() {
+fn pocket_tts_needs_only_the_clip_and_gets_numbers_spelled_out_too() {
     let args =
         clone_args(json!({"model": "pocket-tts", "voice": "mute", "input": "Meet me at 3:45 pm."}));
 
@@ -279,7 +279,10 @@ fn pocket_tts_needs_only_the_clip_and_keeps_digits() {
         .iter()
         .any(|a| a.starts_with("--reference-audio=") && a.ends_with("mute.wav")));
     assert!(!args.iter().any(|a| a.starts_with("--reference-text")));
-    assert_eq!(&args[args.len() - 2..], ["--", "Meet me at 3:45 pm."]);
+    assert_eq!(
+        &args[args.len() - 2..],
+        ["--", "Meet me at three forty five pm."]
+    );
 }
 
 #[test]

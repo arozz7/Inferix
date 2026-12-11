@@ -610,11 +610,18 @@ CPU, in English.
 3. Ask by clip name: `{"model": "zipvoice", "voice": "old-woman", "input": "..."}`. Without
    `model`, a name that is not a Kokoro voice picks `clone_model`.
 
-Neither model changes `speed`; a request that sets it is refused. For ZipVoice, numbers
-are spelled out first, because it leaves digits out ("3:45" lost its "3"). A line of 7 to
-10 seconds took 3 to 42 seconds to speak on this machine, against 2 for Kokoro, and
-ZipVoice crashed once when asked for another speed, so use them for lines that are made
-once and kept. Likeness varies and the labels of the public clip sets are machine-made:
+Neither model changes `speed`; a request that sets it is refused. Numbers are spelled out
+first for both: ZipVoice leaves digits out ("3:45" lost its "3") and Pocket TTS garbled
+"$5.50". A line of 7 to 10 seconds took 3 to 42 seconds to speak on this machine, against
+2 for Kokoro, and ZipVoice crashed once when asked for another speed, so use them for
+lines that are made once and kept.
+
+Check what was said, not only how it sounds. Transcribing results with a speech
+recogniser (Whisper base.en through `sherpa-onnx-offline`) showed: ZipVoice repeated the
+text faithfully with a 12-second clip but invented words ("rainbows") with a 25-second
+clip, so use clips of about 5 to 15 seconds and an exact transcript; Pocket TTS often
+mangles the first word or two of a line ("Meet me" became "We need to") and varies from run
+to run, so listen to each line before keeping it. Likeness varies and the labels of the public clip sets are machine-made:
 listen before using a clip. The [LibriVox Character
 Voices](https://huggingface.co/datasets/RPGForgeAI/librivox-character-voices) set (CC0 for
 its LibriVox drama clips, CC BY 4.0 for LibriTTS-R and VCTK clips, which also include
