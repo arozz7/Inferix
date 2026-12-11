@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod anthropic;
+pub mod images;
 pub mod metrics;
 pub mod models;
 pub mod openai;

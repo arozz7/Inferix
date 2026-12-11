@@ -423,6 +423,30 @@ The admin `POST /v1/admin/load` endpoint always bypasses the idle guard.
 
 ---
 
+## Image Generation
+
+`POST /v1/images/generations` serves images through
+[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)'s `sd-server`.
+It is off until `[media]` names the program and at least one model; see
+`config.example.toml`.
+
+```json
+{ "model": "flux2-klein-4b", "prompt": "a hand-painted bar sign", "size": "1024x1024", "seed": 42 }
+```
+
+The reply holds `data[].b64_json` (PNG) with each image's `seed`, `width` and `height`.
+`model` may be left out to use the first one configured. `steps` and `n` (1 to 8) are
+also read. `guidance_scale` and `negative_prompt` are passed on only to a model with
+`accepts_guidance = true`; otherwise the reply lists them in `ignored`, because distilled
+models are spoiled by them.
+
+**The language model is unloaded while an image model is on the GPU.** An image job
+waits for the chat reply in progress, then swaps. Chat requests get 503 with
+`Retry-After` until no image job has run for `quiet_period_secs` (60); the next one then
+starts the language model again. Expect the first image to take a few minutes when the
+model files are not yet in memory, and give the client a long time limit. If the first
+job on a newly loaded model fails, the language model is started again straight away.
+
 ## Logging
 
 Inferix writes two independent log streams, both configured under `[logging]` in `config.toml`.

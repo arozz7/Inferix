@@ -7,6 +7,7 @@
 //! | GET    | `/v1/models`             | both      |
 //! | POST   | `/v1/chat/completions`   | OpenAI    |
 //! | POST   | `/v1/messages`           | Anthropic |
+//! | POST   | `/v1/images/generations` | OpenAI    |
 //! | GET    | `/health`                | both      |
 //! | GET    | `/metrics`               | Prometheus|
 //! | GET    | `/v1/admin/stats`        | both      |
@@ -30,9 +31,11 @@ mod anthropic_request;
 mod anthropic_request_tests;
 mod client_request;
 mod error;
+mod gpu_host;
 mod llama_args;
 mod llama_output;
 pub mod llama_process;
+mod media;
 mod model_swap;
 mod openai_reply;
 #[cfg(test)]
@@ -77,6 +80,8 @@ use crate::model::registry::ModelRegistry;
 use access::AccessPolicy;
 use access_guard::{guard, serve_with_peers};
 use llama_process::{LlamaProcess, ProcessState};
+use media::sd_process::SdProcess;
+use media::slot::GpuSlot;
 use model_swap::SwapOutcome;
 use request_limit::allow_large_requests;
 
@@ -107,6 +112,8 @@ pub struct AppState {
     /// Conversation logger — appends full prompt + response as JSON lines.
     /// No-op when `log_conversations = false` in config.
     pub conv_logger: Arc<ConversationLogger>,
+    /// Whether the language model or an image model has the GPU.
+    pub(crate) gpu: Arc<GpuSlot<SdProcess>>,
 }
 
 impl AppState {
@@ -147,6 +154,8 @@ impl AppState {
     /// If the new model does not start, the previous model is started again so
     /// that the server is never left without a model; the error is still returned.
     pub async fn swap_model(&self, new_config: Arc<AppConfig>) -> anyhow::Result<()> {
+        // Take the GPU from an image model, and keep image jobs out until done.
+        let _gpu = self.gpu.release(self).await;
         let old_config = self.config_snapshot().await;
         self.process_snapshot().await.kill().await;
         // Update the config first so the status endpoint shows the incoming model.
@@ -224,16 +233,18 @@ impl AppState {
             return true;
         }
 
-        let new_config = Arc::new(new_config);
+        self.spawn_switch(Arc::new(new_config));
+        true
+    }
 
+    /// Load `new_config` on a background task. The caller has set `switching`.
+    pub(super) fn spawn_switch(&self, new_config: Arc<AppConfig>) {
         let state = self.clone();
-        let new_config_clone = Arc::clone(&new_config);
-
         tokio::spawn(async move {
-            let model_display = new_config_clone.model.model_path.display().to_string();
+            let model_display = new_config.model.model_path.display().to_string();
             tracing::info!(model = %model_display, "model switch started");
 
-            match state.swap_model(new_config_clone).await {
+            match state.swap_model(new_config).await {
                 Ok(()) => tracing::info!(model = %model_display, "model switch complete"),
                 Err(e) => {
                     tracing::error!(error = %format!("{e:#}"), model = %model_display, "model switch failed");
@@ -242,8 +253,6 @@ impl AppState {
 
             state.switching.store(false, Ordering::SeqCst);
         });
-
-        true
     }
 }
 
@@ -257,6 +266,7 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::openai::chat_completions),
         )
         .route("/v1/messages", post(routes::anthropic::create_message))
+        .route("/v1/images/generations", post(routes::images::generations))
         // ── Observability ─────────────────────────────────────────────────────
         .route("/health", get(routes::metrics::health))
         .route("/metrics", get(routes::metrics::prometheus_metrics))
@@ -358,12 +368,14 @@ pub async fn serve(config: AppConfig) -> Result<()> {
         );
     }
 
+    let switching = Arc::new(AtomicBool::new(false));
     let state = AppState {
+        gpu: Arc::new(GpuSlot::new(Arc::clone(&switching))),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),
         metrics,
-        switching: Arc::new(AtomicBool::new(false)),
+        switching,
         last_request_at: Arc::new(Mutex::new(Instant::now())),
         conv_logger: Arc::new(conv_logger),
     };

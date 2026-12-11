@@ -11,7 +11,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::model::registry::ModelRegistry;
 use crate::server::anthropic_reply::{error_json, respond};
 use crate::server::anthropic_request::MessagesRequest;
 use crate::server::routes::{model_name, retry_later, SWITCHING_MESSAGE};
@@ -34,11 +33,9 @@ pub async fn create_message(State(state): State<AppState>, body: axum::body::Byt
         }
     };
 
-    // Trigger a model switch when the client requests a different model.
-    let current = state.current_model_name().await;
-    if !ModelRegistry::matches_current(request.model(), &current)
-        && state.trigger_model_switch(request.model()).await
-    {
+    // 503 while the GPU is busy with images, or when the client asks for another
+    // model: the change is started and the client retries after it.
+    if state.hold_for_model(request.model()).await {
         return switching_503();
     }
 

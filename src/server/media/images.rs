@@ -1,0 +1,196 @@
+//! Translation between Inferix's image API and `sd-server`'s.
+//!
+//! `sd-server` takes only a few OpenAI fields; the rest travel inside the prompt, in an
+//! `<sd_cpp_extra_args>` block.
+
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use crate::config::{MediaConfig, MediaModel};
+
+const DEFAULT_SIDE: u32 = 1024;
+const SIDES: std::ops::RangeInclusive<u32> = 64..=2048;
+const TAG: &str = "sd_cpp_extra_args";
+
+#[derive(Debug, Deserialize)]
+struct ImageRequest {
+    prompt: String,
+    model: Option<String>,
+    negative_prompt: Option<String>,
+    size: Option<String>,
+    n: Option<u32>,
+    steps: Option<u32>,
+    guidance_scale: Option<f32>,
+    seed: Option<i64>,
+    response_format: Option<String>,
+}
+
+/// A request that has been checked and translated.
+#[derive(Debug)]
+pub(crate) struct ImageJob {
+    pub model: MediaModel,
+    /// The body to send to `sd-server`.
+    pub body: Value,
+    pub seed: i64,
+    pub width: u32,
+    pub height: u32,
+    /// Fields of the request that this model cannot use.
+    pub ignored: Vec<&'static str>,
+}
+
+/// Why a request was turned down.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Rejected {
+    /// No image model is configured.
+    NotConfigured,
+    /// The request is wrong; the text says how.
+    Invalid(String),
+}
+
+fn invalid(message: impl Into<String>) -> Rejected {
+    Rejected::Invalid(message.into())
+}
+
+/// Check a request and translate it. `random_seed` is used when the client sends none,
+/// so that the seed of every image can be reported.
+pub(crate) fn prepare(
+    body: &[u8],
+    media: &MediaConfig,
+    random_seed: i64,
+) -> Result<ImageJob, Rejected> {
+    if media.sd_server_path.is_none() || media.models.is_empty() {
+        return Err(Rejected::NotConfigured);
+    }
+    let request: ImageRequest =
+        serde_json::from_slice(body).map_err(|e| invalid(format!("invalid request: {e}")))?;
+    if request.prompt.trim().is_empty() {
+        return Err(invalid("`prompt` is required"));
+    }
+    // sd-server reads settings from this tag, so a client must not be able to add one.
+    if request.prompt.contains(TAG) {
+        return Err(invalid(format!("`prompt` must not contain `{TAG}`")));
+    }
+    if request
+        .response_format
+        .as_deref()
+        .is_some_and(|format| format != "b64_json")
+    {
+        return Err(invalid("only `response_format: b64_json` is supported"));
+    }
+    let model = media.find(request.model.as_deref()).ok_or_else(|| {
+        let names: Vec<&str> = media.models.iter().map(|m| m.name.as_str()).collect();
+        invalid(format!(
+            "unknown image model; available: {}",
+            names.join(", ")
+        ))
+    })?;
+    let (width, height) = parse_size(request.size.as_deref())?;
+    let count = request.n.unwrap_or(1);
+    if !(1..=8).contains(&count) {
+        return Err(invalid("`n` must be from 1 to 8"));
+    }
+    if request
+        .steps
+        .is_some_and(|steps| !(1..=100).contains(&steps))
+    {
+        return Err(invalid("`steps` must be from 1 to 100"));
+    }
+
+    let seed = request.seed.filter(|s| *s >= 0).unwrap_or(random_seed);
+    let mut ignored = Vec::new();
+    let extra = extra_args(&request, model, seed, &mut ignored);
+    // `<` is escaped so that no value can end the block early.
+    let extra = extra.to_string().replace('<', "\\u003c");
+
+    Ok(ImageJob {
+        model: model.clone(),
+        body: json!({
+            "prompt": format!("{}<{TAG}>{extra}</{TAG}>", request.prompt),
+            "size": format!("{width}x{height}"),
+            "n": count,
+        }),
+        seed,
+        width,
+        height,
+        ignored,
+    })
+}
+
+/// The settings that have no OpenAI field.
+fn extra_args(
+    request: &ImageRequest,
+    model: &MediaModel,
+    seed: i64,
+    ignored: &mut Vec<&'static str>,
+) -> Value {
+    let mut extra = Map::new();
+    let mut sample = Map::new();
+    extra.insert("seed".into(), json!(seed));
+    if let Some(steps) = request.steps {
+        sample.insert("sample_steps".into(), json!(steps));
+    }
+    if let Some(scale) = request.guidance_scale {
+        if model.accepts_guidance {
+            sample.insert("guidance".into(), json!({ "txt_cfg": scale }));
+        } else {
+            ignored.push("guidance_scale");
+        }
+    }
+    if let Some(negative) = request.negative_prompt.as_deref().filter(|n| !n.is_empty()) {
+        if model.accepts_guidance {
+            extra.insert("negative_prompt".into(), json!(negative));
+        } else {
+            ignored.push("negative_prompt");
+        }
+    }
+    if !sample.is_empty() {
+        extra.insert("sample_params".into(), Value::Object(sample));
+    }
+    Value::Object(extra)
+}
+
+fn parse_size(size: Option<&str>) -> Result<(u32, u32), Rejected> {
+    let Some(size) = size else {
+        return Ok((DEFAULT_SIDE, DEFAULT_SIDE));
+    };
+    size.split_once('x')
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+        .filter(|(w, h)| SIDES.contains(w) && SIDES.contains(h))
+        .ok_or_else(|| invalid("`size` must look like 1024x1024, with sides from 64 to 2048"))
+}
+
+/// The reply to the client, from `sd-server`'s.
+pub(crate) fn reply(job: &ImageJob, upstream: &Value) -> Result<Value, String> {
+    let images: Vec<&str> = upstream["data"]
+        .as_array()
+        .map(|data| {
+            data.iter()
+                .filter_map(|item| item["b64_json"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    if images.is_empty() {
+        return Err("sd-server returned no image".to_string());
+    }
+    let data: Vec<Value> = images
+        .iter()
+        .zip(0..)
+        .map(|(image, index)| {
+            json!({
+                "b64_json": image,
+                "seed": job.seed.saturating_add(index),
+                "width": job.width,
+                "height": job.height,
+            })
+        })
+        .collect();
+    let mut reply = json!({
+        "created": upstream["created"],
+        "model": job.model.name,
+        "data": data,
+    });
+    if !job.ignored.is_empty() {
+        reply["ignored"] = json!(job.ignored);
+    }
+    Ok(reply)
+}

@@ -1,6 +1,7 @@
 mod backend;
 mod kv_cache;
 mod logging;
+mod media;
 mod model;
 mod server;
 #[cfg(test)]
@@ -12,6 +13,7 @@ mod switch_tests;
 pub use backend::BackendConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
+pub use media::{MediaConfig, MediaModel};
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::{ApiKey, ServerConfig};
 pub use switch::{apply_definition, apply_load_request};
@@ -48,6 +50,9 @@ pub struct AppConfig {
     /// Log file output and retention settings.
     #[serde(default)]
     pub logging: LoggingConfig,
+    /// Image generation. Absent → image requests are refused.
+    #[serde(default)]
+    pub media: MediaConfig,
 }
 
 impl AppConfig {

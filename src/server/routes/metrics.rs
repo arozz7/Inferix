@@ -44,7 +44,9 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
         .load(std::sync::atomic::Ordering::Relaxed);
     let cache_hit_rate = state.metrics.cache_hit_rate();
 
-    let status = if backend_state == ProcessState::Ready {
+    // While an image model has the GPU, llama-server is stopped on purpose.
+    let image_model = state.gpu.image_model();
+    let status = if backend_state == ProcessState::Ready || image_model.is_some() {
         "ok"
     } else {
         "degraded"
@@ -73,6 +75,7 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
 
     Json(json!({
         "status": status,
+        "image_model": image_model,
         "backend": {
             "state": format!("{backend_state:?}"),
             "pid": pid,
