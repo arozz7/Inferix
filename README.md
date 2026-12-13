@@ -20,31 +20,7 @@ it spawns `llama-server`, health-checks it, forwards requests for both APIs,
 and exposes Prometheus metrics + a hot-swap admin API. It also serves images and
 speech: see [Image Generation](#image-generation) and [Speech](#speech).
 
-## Status
-
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 1 | Foundation & Config | ✓ Complete |
-| 2 | Inference Engine | ✓ Complete |
-| 6 | llama-server Subprocess Backend | ✓ Complete |
-| 7 | Client-Driven Model Selection | ✓ Complete |
-| 8 | File Logging & API Instrumentation | ✓ Complete |
-| 9 | Conversation Logging (JSONL) | ✓ Complete |
-| 10–26 | Per-model load control, KV cache types, reasoning split, crash watchdog, tool-call recovery | ✓ Complete |
-| 27–28 | Renamed to Inferix; public repository | ✓ Complete |
-| 29 | Model switching and per-model settings | ✓ Complete |
-| 30 | Native tool calls and message pass-through | ✓ Complete |
-| 31 | Verification through port 7432 | ✓ Complete |
-| 32 | Who may use the API (network access, API key) | ✓ Complete |
-| 33 | Granite 4.2 8B and LFM3 1.7B | ✓ Complete |
-| 34 | Backend output that is not valid UTF-8 | ✓ Complete |
-| 35–36 | Model tests in the repository; models to watch | ✓ Complete |
-| 37 | A failed model switch no longer leaves Inferix empty | ✓ Complete |
-| 38 | Media: image generation, image editing, speech | In progress (sound effects and `/v1/media/models` to come) |
-
-Each phase has a log in [`aiChangeLog/`](aiChangeLog/).
-
-See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
+Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/plan.md`](docs/plan.md).
 
 ## Features
 
