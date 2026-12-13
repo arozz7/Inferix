@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::images::{invalid, Rejected};
-use crate::config::{SfxConfig, SFX_MODEL};
+use crate::config::SfxConfig;
 
 /// Longest prompt, in characters.
 const MAX_PROMPT: usize = 500;
@@ -31,6 +31,8 @@ pub(crate) struct SfxJob {
     /// The body to send to the worker.
     pub body: Value,
     pub seed: i64,
+    /// The sound model that makes the clip.
+    pub model: &'static str,
 }
 
 /// Check a request. `random_seed` is used when the client sends none, so that the seed of
@@ -42,15 +44,21 @@ pub(crate) fn prepare(body: &[u8], sfx: &SfxConfig, random_seed: i64) -> Result<
     let request: SfxRequest =
         serde_json::from_slice(body).map_err(|e| invalid(format!("invalid request: {e}")))?;
 
-    if request
-        .model
-        .as_deref()
-        .is_some_and(|model| model != SFX_MODEL)
-    {
-        return Err(invalid(format!(
-            "unknown sound model; available: {SFX_MODEL}"
-        )));
-    }
+    let available = sfx.models();
+    let model = match request.model.as_deref() {
+        None => available[0],
+        Some(name) => available
+            .iter()
+            .copied()
+            .find(|model| *model == name)
+            .ok_or_else(|| {
+                invalid(format!(
+                    "unknown sound model; available: {}",
+                    available.join(", ")
+                ))
+            })?,
+    };
+    let (default_steps, max_seconds) = sfx.limits(model);
     if request
         .response_format
         .as_deref()
@@ -69,13 +77,13 @@ pub(crate) fn prepare(body: &[u8], sfx: &SfxConfig, random_seed: i64) -> Result<
         )));
     }
     let seconds = request.duration_seconds.unwrap_or(DEFAULT_SECONDS);
-    if !(MIN_SECONDS..=sfx.max_seconds).contains(&seconds) {
+    if !(MIN_SECONDS..=max_seconds).contains(&seconds) {
         return Err(invalid(format!(
             "`duration_seconds` must be from {MIN_SECONDS} to {}",
-            sfx.max_seconds
+            max_seconds
         )));
     }
-    let steps = request.steps.unwrap_or(sfx.default_steps);
+    let steps = request.steps.unwrap_or(default_steps);
     if !STEPS.contains(&steps) {
         return Err(invalid(format!(
             "`steps` must be from {} to {}",
@@ -97,5 +105,6 @@ pub(crate) fn prepare(body: &[u8], sfx: &SfxConfig, random_seed: i64) -> Result<
             "seed": seed,
         }),
         seed,
+        model,
     })
 }

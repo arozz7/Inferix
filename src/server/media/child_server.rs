@@ -12,6 +12,22 @@ use crate::server::llama_process::check_port_available;
 /// Pause between looks at whether the server is up.
 const READY_CHECK: Duration = Duration::from_millis(500);
 
+/// How long to wait for the port of a server that has just been stopped to be given back.
+const PORT_RELEASE_WAIT: Duration = Duration::from_secs(10);
+
+/// Wait until `port` can be bound, up to `wait`. Windows gives a port back a moment after
+/// the process that held it has gone, and a model switch starts the next server at once.
+pub(super) async fn wait_for_free_port(port: u16, wait: Duration) -> Result<()> {
+    let started = Instant::now();
+    loop {
+        match check_port_available(port).await {
+            Err(error) if started.elapsed() >= wait => return Err(error),
+            Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+            Ok(()) => return Ok(()),
+        }
+    }
+}
+
 /// A running server and the means to talk to it.
 pub(super) struct ChildServer {
     child: Mutex<Child>,
@@ -30,7 +46,7 @@ impl ChildServer {
         ready_path: &str,
         startup_timeout: Duration,
     ) -> Result<Self> {
-        check_port_available(port).await?;
+        wait_for_free_port(port, PORT_RELEASE_WAIT).await?;
         let mut child = command
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())

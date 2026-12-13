@@ -224,3 +224,22 @@ picture, for generations too. `base64` is now a direct dependency for that.
   `cuda` feature); the first card's numbers are reported. Without `nvidia-smi` the device is
   `cpu` and memory is `null`.
 - Added `voices` to `tts` entries (an extension of the shared spec).
+
+## Part 9: MOSS-SoundEffect v2.0 as a second sound model
+- New: `scripts/sfx/sfx_stable.py`, `scripts/sfx/sfx_moss.py` (the engines), `MossConfig` and
+  `MOSS_MODEL` in `src/config/media.rs`, `[media.sfx.moss]`.
+- Changed: `scripts/sfx/sfx_worker.py` now has no model code: `--engine stable|moss`, a
+  `SoundMaker` that makes a silent clip again (next seed, wider latent, 3 tries) and returns the
+  seed in `X-Seed`. Rust: `SfxConfig::models/limits/model(name)`, `sfx.rs` picks the model and
+  uses its limits, `SfxProcess::start(sfx, model)` runs the engine's Python, `generate` returns
+  a `Clip` with the worker's seed, `/v1/media/models` lists both.
+- Findings behind it: v1 8B (autoregressive) took 92 to 233 s a clip with part of the model in
+  system memory; v2.0 (1.3B flow-matching) took 165 to 212 s with the default 30 s latent and
+  2.5 to 9 s with a latent of clip plus margin. Some prompt, length, seed and latent
+  combinations (a 4 s door in a 6 s latent, seeds 2 and 42) give exact silence every time;
+  an 8 s latent with seed 42 did not, but seed 2 was silent in an 8 s latent too. The clips are not
+  exact zeros: their peak is 5 or 6 steps of 16-bit audio (about 0.00015), which a first guard
+  threshold of 0.0001 missed; it is now 0.001. Cause unknown; the worker retries.
+- Risks: the MOSS worker holds 13 to 14.5 GB of the card; its Python environment pins older
+  `transformers` and `diffusers`; the pipeline code comes from a local clone, which was read
+  (no network, process or `eval` calls in the inference path).

@@ -16,6 +16,7 @@ import sys
 import numpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sfx_moss  # noqa: E402
 import sfx_worker  # noqa: E402
 
 
@@ -88,12 +89,12 @@ class ServerTests(unittest.TestCase):
     def setUpClass(cls):
         cls.seen = []
 
-        def render(request):
+        def render(request, attempt):
             cls.seen.append(request)
             if request["prompt"] == "explode":
                 raise RuntimeError("out of memory")
             frames = int(request["duration_seconds"] * 8000)
-            return numpy.zeros((frames, 2), dtype=numpy.float32)
+            return numpy.full((frames, 2), 0.1, dtype=numpy.float32)
 
         maker = sfx_worker.SoundMaker(render, 8000)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), sfx_worker.make_handler(maker))
@@ -108,6 +109,7 @@ class ServerTests(unittest.TestCase):
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}/generate", payload)
         try:
             with urllib.request.urlopen(request, timeout=10) as reply:
+                self.last_headers = reply.headers
                 return reply.status, reply.headers["Content-Type"], reply.read()
         except urllib.error.HTTPError as error:
             return error.code, error.headers["Content-Type"], error.read()
@@ -117,13 +119,18 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(json.load(reply), {"status": "ok"})
 
     def test_a_good_request_gets_a_wav_of_the_length_asked_for(self):
-        status, kind, data = self.post(body(prompt="a door", duration_seconds=2))
+        status, kind, data = self.post(body(prompt="a door", duration_seconds=2, seed=5))
 
         self.assertEqual((status, kind), (200, "audio/wav"))
         import soundfile
 
         samples, rate = soundfile.read(io.BytesIO(data))
         self.assertEqual((len(samples), rate), (16000, 8000))
+
+    def test_the_seed_used_is_reported_in_a_header(self):
+        self.post(body(prompt="a door", seed=5))
+
+        self.assertEqual(self.last_headers["X-Seed"], "5")
 
     def test_a_bad_request_gets_400_with_the_reason(self):
         status, kind, data = self.post(body(prompt=""))
@@ -142,6 +149,81 @@ class ServerTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(request, timeout=10)
         self.assertEqual(caught.exception.code, 404)
+
+
+def tone(frames=100, level=0.1):
+    return numpy.full((frames, 1), level, dtype=numpy.float32)
+
+
+class SilenceGuardTests(unittest.TestCase):
+    """Some MOSS clips come out as pure silence; the maker tries again."""
+
+    def maker(self, silent_attempts, max_seconds=47.0):
+        self.calls = []
+
+        def render(request, attempt):
+            self.calls.append((request["seed"], attempt))
+            return tone(level=0.0 if attempt in silent_attempts else 0.1)
+
+        return sfx_worker.SoundMaker(render, 8000, max_seconds)
+
+    def test_an_audible_clip_is_returned_at_once_with_its_seed(self):
+        maker = self.maker(silent_attempts=())
+
+        _, seed = maker.make(body(prompt="a", seed=10))
+
+        self.assertEqual((seed, self.calls), (10, [(10, 0)]))
+
+    def test_a_silent_clip_is_made_again_with_the_next_seed_and_the_attempt_number(self):
+        maker = self.maker(silent_attempts=(0,))
+
+        _, seed = maker.make(body(prompt="a", seed=10))
+
+        self.assertEqual((seed, self.calls), (11, [(10, 0), (11, 1)]))
+
+    def test_a_clip_at_the_noise_floor_counts_as_silent_but_a_quiet_one_does_not(self):
+        # The "silent" MOSS clips were not zero: their peak was 5 or 6 steps of 16-bit audio.
+        levels = {"noise": 1.6e-4, "quiet": 5e-3}
+        for name, level in levels.items():
+            calls = []
+
+            def render(request, attempt, level=level, calls=calls):
+                calls.append(attempt)
+                return tone(level=level if attempt == 0 else 0.1)
+
+            sfx_worker.SoundMaker(render, 8000).make(body(prompt="a", seed=1))
+
+            self.assertEqual(len(calls), 2 if name == "noise" else 1, name)
+
+    def test_three_silent_clips_are_an_error_that_says_so(self):
+        maker = self.maker(silent_attempts=(0, 1, 2))
+
+        with self.assertRaises(sfx_worker.SilentClip) as caught:
+            maker.make(body(prompt="a", seed=10))
+
+        self.assertIn("silent", str(caught.exception))
+        self.assertEqual(len(self.calls), 3)
+
+    def test_a_clip_longer_than_the_model_allows_is_refused(self):
+        maker = self.maker(silent_attempts=(), max_seconds=30.0)
+
+        with self.assertRaises(sfx_worker.BadRequest):
+            maker.make(body(prompt="a", duration_seconds=31))
+        maker.make(body(prompt="a", duration_seconds=30))
+
+
+class MossLatentTests(unittest.TestCase):
+    def test_the_latent_is_the_clip_plus_the_margin_capped_at_thirty(self):
+        self.assertEqual(sfx_moss.latent_seconds(4.0, 4.0, 0), 8)
+        self.assertEqual(sfx_moss.latent_seconds(4.2, 4.0, 0), 9)
+
+    def test_each_new_attempt_adds_two_seconds(self):
+        self.assertEqual(sfx_moss.latent_seconds(4.0, 4.0, 1), 10)
+        self.assertEqual(sfx_moss.latent_seconds(4.0, 4.0, 2), 12)
+
+    def test_the_latent_never_exceeds_the_models_thirty_seconds(self):
+        self.assertEqual(sfx_moss.latent_seconds(29.0, 4.0, 2), 30)
+        self.assertEqual(sfx_moss.latent_seconds(30.0, 4.0, 0), 30)
 
 
 if __name__ == "__main__":

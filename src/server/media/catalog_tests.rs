@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use super::catalog::{build, parse_smi, GpuMemory};
-use crate::config::{MediaConfig, MediaModel, SfxConfig, SpeechConfig};
+use crate::config::{MediaConfig, MediaModel, MossConfig, SfxConfig, SpeechConfig};
 
 fn images() -> MediaConfig {
     MediaConfig {
@@ -168,4 +168,30 @@ fn unreadable_nvidia_smi_output_gives_nothing() {
     for text in ["", "\n", "N/A, N/A", "12", "a, b", "No devices were found"] {
         assert!(parse_smi(text).is_none(), "{text:?}");
     }
+}
+
+#[test]
+fn moss_is_listed_beside_stable_audio_when_both_are_set_up() {
+    let media = MediaConfig {
+        sfx: SfxConfig {
+            python: Some("py".into()),
+            model_dir: Some("m".into()),
+            moss: MossConfig {
+                python: Some("py2".into()),
+                model_dir: Some("m2".into()),
+                code_dir: Some("c2".into()),
+                ..MossConfig::default()
+            },
+            ..SfxConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    assert_eq!(
+        ids(&build(&media, None, None)),
+        [
+            ("stable-audio-open".to_string(), "sfx".to_string()),
+            ("moss-soundeffect-v2".to_string(), "sfx".to_string()),
+        ]
+    );
 }

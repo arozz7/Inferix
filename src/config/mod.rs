@@ -15,7 +15,9 @@ mod switch_tests;
 pub use backend::BackendConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
-pub use media::{MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, SFX_MODEL};
+pub use media::{MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, MOSS_MODEL};
+#[cfg(test)]
+pub use media::{MossConfig, SFX_MODEL};
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::{ApiKey, ServerConfig};
 pub use switch::{apply_definition, apply_load_request};

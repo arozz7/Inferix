@@ -29,3 +29,14 @@ fn an_image_model_is_an_image_model_unless_it_says_otherwise() {
 
     assert_eq!(media.models[0].kind, MediaKind::Image);
 }
+
+#[test]
+fn moss_settings_have_defaults_and_it_is_off_until_all_three_paths_are_set() {
+    let sfx = parse("[sfx.moss]\npython = \"py\"\n").sfx;
+
+    assert!(!sfx.moss.is_ready());
+    assert_eq!(sfx.moss.default_steps, 50);
+    assert_eq!(sfx.moss.max_seconds, 30.0);
+    assert_eq!(sfx.moss.latent_margin_seconds, 4.0);
+    assert_eq!(sfx.moss.startup_timeout_secs, 600);
+}

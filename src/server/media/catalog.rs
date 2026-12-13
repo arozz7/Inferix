@@ -10,7 +10,7 @@ use tokio::process::Command;
 use super::kokoro_voices::offered;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
-use crate::config::{MediaConfig, SFX_MODEL};
+use crate::config::MediaConfig;
 
 /// Longest wait for `nvidia-smi`.
 const SMI_TIMEOUT: Duration = Duration::from_secs(5);
@@ -82,8 +82,8 @@ pub(crate) fn build(
     if speech.pocket_ready() {
         models.push(tts(POCKET, json!(clips)));
     }
-    if media.sfx.is_configured() {
-        models.push(json!({"id": SFX_MODEL, "type": "sfx", "supports_edit": false}));
+    for id in media.sfx.models() {
+        models.push(json!({"id": id, "type": "sfx", "supports_edit": false}));
     }
 
     json!({
