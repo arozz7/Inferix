@@ -20,66 +20,45 @@ it spawns `llama-server`, health-checks it, forwards requests for both APIs,
 and exposes Prometheus metrics + a hot-swap admin API. It also serves images and
 speech: see [Image Generation](#image-generation) and [Speech](#speech).
 
-## Status
-
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 1 | Foundation & Config | ✓ Complete |
-| 2 | Inference Engine | ✓ Complete |
-| 6 | llama-server Subprocess Backend | ✓ Complete |
-| 7 | Client-Driven Model Selection | ✓ Complete |
-| 8 | File Logging & API Instrumentation | ✓ Complete |
-| 9 | Conversation Logging (JSONL) | ✓ Complete |
-| 10–26 | Per-model load control, KV cache types, reasoning split, crash watchdog, tool-call recovery | ✓ Complete |
-| 27–28 | Renamed to Inferix; public repository | ✓ Complete |
-| 29 | Model switching and per-model settings | ✓ Complete |
-| 30 | Native tool calls and message pass-through | ✓ Complete |
-| 31 | Verification through port 7432 | ✓ Complete |
-| 32 | Who may use the API (network access, API key) | ✓ Complete |
-| 33 | Granite 4.2 8B and LFM3 1.7B | ✓ Complete |
-| 34 | Backend output that is not valid UTF-8 | ✓ Complete |
-| 35–36 | Model tests in the repository; models to watch | ✓ Complete |
-| 37 | A failed model switch no longer leaves Inferix empty | ✓ Complete |
-| 38 | Media: image generation, image editing, speech | In progress (sound effects and `/v1/media/models` to come) |
-
-Each phase has a log in [`aiChangeLog/`](aiChangeLog/).
-
-See [`docs/plan.md`](docs/plan.md) for the full phased implementation plan.
+Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/plan.md`](docs/plan.md).
 
 ## Features
 
-| Feature | Phase | Status |
-|---------|-------|--------|
-| llama-server subprocess manager | 6 | Done |
-| OpenAI-compatible HTTP API (`/v1/chat/completions`) | 6 | Done |
-| Streaming SSE responses (proxy) | 6 | Done |
-| Anthropic-compatible HTTP API (`/v1/messages`) | 6 | Done |
-| Native tool calls, images and reasoning on both APIs | 30 | Done |
-| MTP speculative decoding (`--spec-type draft-mtp`) | 6 | Done |
-| Prometheus metrics (`/metrics`) | 6 | Done |
-| Admin API — hot-swap model, restart | 6 | Done |
-| Multi-GPU tensor split (Vulkan) | 6 | Done |
-| KV cache compression (4-bit, llama-native) | 6 | Done |
-| Dynamic model selection via `model` field | 7 | Done |
-| Named model registry (`[[models]]` in config) | 7 | Done |
-| Idle guard — prevents mid-session model switches | 7 | Done |
-| Network access with an API key, origin checks | 32 | Done |
-| A failed model switch starts the previous model again | 37 | Done |
-| Model evaluation scripts (`scripts/eval`) | 35 | Done |
-| Image generation (`/v1/images/generations`), borrowing the GPUs | 38 | Done |
-| Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 | Done |
-| Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 | Done |
-| Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 | Done |
-| Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 | Done |
-| `/v1/media/models`: models on offer, GPU holder and memory | 38 | Done |
-| Daily rolling log files with retention cleanup | 8 | Done |
-| Structured per-request log events (tokens, TPS, TTFT) | 8 | Done |
-| Conversation logging — full prompt + response JSONL | 9 | Done |
-| Interactive terminal chat (`run` command) | 2 | Done |
-| GGUF model loading via llama-cpp-2 | 2 | Done (behind `llama-backend` feature) |
-| KV cache benchmarks | 3 | Planned |
-| ratatui TUI with live stats | 5B | Planned |
-| Android / iOS | 7 | Planned |
+| Feature | Phase |
+|---------|-------|
+| llama-server subprocess manager | 6 |
+| OpenAI-compatible HTTP API (`/v1/chat/completions`) | 6 |
+| Streaming SSE responses (proxy) | 6 |
+| Anthropic-compatible HTTP API (`/v1/messages`) | 6 |
+| Native tool calls, images and reasoning on both APIs | 30 |
+| MTP speculative decoding (`--spec-type draft-mtp`) | 6 |
+| Prometheus metrics (`/metrics`) | 6 |
+| Admin API — hot-swap model, restart | 6 |
+| Multi-GPU tensor split (Vulkan) | 6 |
+| KV cache compression (4-bit, llama-native) | 6 |
+| Dynamic model selection via `model` field | 7 |
+| Named model registry (`[[models]]` in config) | 7 |
+| Idle guard — prevents mid-session model switches | 7 |
+| Network access with an API key, origin checks | 32 |
+| A failed model switch starts the previous model again | 37 |
+| Model evaluation scripts (`scripts/eval`) | 35 |
+| Image generation (`/v1/images/generations`), borrowing the GPUs | 38 |
+| Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 |
+| Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 |
+| Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 |
+| Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 |
+| `/v1/media/models`: models on offer, GPU holder and memory | 38 |
+| Daily rolling log files with retention cleanup | 8 |
+| Structured per-request log events (tokens, TPS, TTFT) | 8 |
+| Conversation logging — full prompt + response JSONL | 9 |
+| Interactive terminal chat (`run` command) | 2 |
+| GGUF model loading via llama-cpp-2 (behind `llama-backend` feature) | 2 |
+
+Planned, not built yet:
+
+- KV cache benchmarks (phase 3)
+- ratatui TUI with live stats (phase 5B)
+- Android / iOS (phase 7)
 
 ## Platform Support
 
