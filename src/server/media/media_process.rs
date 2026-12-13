@@ -25,7 +25,9 @@ impl MediaProcess {
             MediaKind::Image => Ok(Self::Image(
                 SdProcess::start(media, model, output_dir).await?,
             )),
-            MediaKind::Sound => Ok(Self::Sound(SfxProcess::start(&media.sfx).await?)),
+            MediaKind::Sound => Ok(Self::Sound(
+                SfxProcess::start(&media.sfx, &model.name).await?,
+            )),
         }
     }
 

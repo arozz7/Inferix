@@ -113,6 +113,15 @@ request_timeout_secs = 900
 # worker    = "scripts/sfx/sfx_worker.py"
 # default_steps = 100
 # max_seconds   = 47
+#
+# MOSS-SoundEffect v2.0 as a second sound model: a Python environment of its own, the model,
+# and a clone of github.com/OpenMOSS/MOSS-TTS.
+# [media.sfx.moss]
+# python    = "C:/moss2-venv/Scripts/python.exe"
+# model_dir = "C:/models/MOSS-SoundEffect-v2.0"
+# code_dir  = "C:/code/MOSS-TTS"
+# default_steps         = 50
+# latent_margin_seconds = 4
 
 # Named models. Clients select one by sending its `name` as the `model` field.
 #

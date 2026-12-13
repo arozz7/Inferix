@@ -13,6 +13,7 @@ use serde_json::json;
 
 use crate::server::media::images::Rejected;
 use crate::server::media::sfx::{self, SfxJob};
+use crate::server::media::sfx_process::Clip;
 use crate::server::AppState;
 
 /// `POST /v1/audio/sfx`
@@ -39,13 +40,17 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
     );
 
     // On its own task: a client that gives up must not leave the GPU half switched.
+    let job_seed = job.seed;
     match tokio::spawn(run(state, job)).await {
-        Ok(Ok((sound, seed))) => (
+        Ok(Ok(clip)) => (
             [
                 (header::CONTENT_TYPE, "audio/wav".to_string()),
-                (header::HeaderName::from_static("x-seed"), seed.to_string()),
+                (
+                    header::HeaderName::from_static("x-seed"),
+                    clip.seed.unwrap_or(job_seed).to_string(),
+                ),
             ],
-            sound,
+            clip.wav,
         )
             .into_response(),
         Ok(Err(e)) => {
@@ -61,18 +66,17 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
     }
 }
 
-async fn run(state: AppState, job: SfxJob) -> anyhow::Result<(Bytes, i64)> {
+async fn run(state: AppState, job: SfxJob) -> anyhow::Result<Clip> {
     let sfx = &state.base_config.media.sfx;
     let timeout = Duration::from_secs(sfx.request_timeout_secs);
-    let model = sfx.model();
+    let model = sfx.model(job.model);
     let body = job.body.clone();
-    let sound = state
+    state
         .gpu
         .run(&state, &model, |process| {
             async move { process.sound()?.generate(&body, timeout).await }.boxed()
         })
-        .await?;
-    Ok((sound, job.seed))
+        .await
 }
 
 fn error(status: StatusCode, kind: &str, message: &str) -> Response {

@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::images::Rejected;
 use super::sfx::{prepare, SfxJob};
-use crate::config::SfxConfig;
+use crate::config::{MossConfig, SfxConfig, MOSS_MODEL, SFX_MODEL};
 
 fn sfx() -> SfxConfig {
     SfxConfig {
@@ -117,8 +117,94 @@ fn only_wav_and_the_one_model_are_offered() {
 
 #[test]
 fn the_sound_model_is_one_the_gpu_slot_can_load() {
-    let model = SfxConfig::default().model();
+    let model = SfxConfig::default().model(SFX_MODEL);
 
     assert_eq!(model.name, "stable-audio-open");
     assert_eq!(model.kind, crate::config::MediaKind::Sound);
+}
+
+fn both() -> SfxConfig {
+    SfxConfig {
+        moss: MossConfig {
+            python: Some("py-moss".into()),
+            model_dir: Some("models/moss".into()),
+            code_dir: Some("code/moss".into()),
+            ..MossConfig::default()
+        },
+        ..sfx()
+    }
+}
+
+fn moss_only() -> SfxConfig {
+    SfxConfig {
+        python: None,
+        ..both()
+    }
+}
+
+#[test]
+fn without_a_model_name_stable_audio_is_used_and_moss_when_it_is_all_there_is() {
+    let request = json!({"prompt": "rain"}).to_string();
+
+    assert_eq!(
+        prepare(request.as_bytes(), &both(), 7).unwrap().model,
+        SFX_MODEL
+    );
+    assert_eq!(
+        prepare(request.as_bytes(), &moss_only(), 7).unwrap().model,
+        MOSS_MODEL
+    );
+}
+
+#[test]
+fn moss_is_chosen_by_name_and_has_its_own_defaults() {
+    let request = json!({"prompt": "rain", "model": "moss-soundeffect-v2"}).to_string();
+
+    let job = prepare(request.as_bytes(), &both(), 7).expect("accepted");
+
+    assert_eq!(job.model, MOSS_MODEL);
+    assert_eq!(job.body["steps"], 50);
+}
+
+#[test]
+fn moss_clips_are_held_to_thirty_seconds() {
+    let request = |seconds: f64| {
+        json!({"prompt": "rain", "model": MOSS_MODEL, "duration_seconds": seconds}).to_string()
+    };
+
+    assert!(prepare(request(30.0).as_bytes(), &both(), 7).is_ok());
+    assert!(matches!(
+        prepare(request(31.0).as_bytes(), &both(), 7),
+        Err(Rejected::Invalid(m)) if m.contains("30")
+    ));
+    // Stable Audio Open still allows 47.
+    let stable = json!({"prompt": "rain", "duration_seconds": 40}).to_string();
+    assert!(prepare(stable.as_bytes(), &both(), 7).is_ok());
+}
+
+#[test]
+fn a_model_that_is_not_set_up_is_refused_and_the_others_named() {
+    let request = json!({"prompt": "rain", "model": MOSS_MODEL}).to_string();
+
+    let result = prepare(request.as_bytes(), &sfx(), 7);
+
+    assert!(matches!(
+        result,
+        Err(Rejected::Invalid(m)) if m.contains("stable-audio-open") && !m.contains("moss")
+    ));
+}
+
+#[test]
+fn moss_needs_a_python_a_model_and_its_code() {
+    let mut moss = both().moss;
+    assert!(moss.is_ready());
+    moss.code_dir = None;
+    assert!(!moss.is_ready());
+}
+
+#[test]
+fn every_model_that_is_set_up_is_listed() {
+    assert_eq!(both().models(), [SFX_MODEL, MOSS_MODEL]);
+    assert_eq!(moss_only().models(), [MOSS_MODEL]);
+    assert!(SfxConfig::default().models().is_empty());
 }

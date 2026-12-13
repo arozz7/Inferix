@@ -107,14 +107,17 @@ pub enum MediaKind {
     Sound,
 }
 
-/// The name clients send to ask for sound effects.
+/// The name clients send to ask for Stable Audio Open.
 pub const SFX_MODEL: &str = "stable-audio-open";
+/// The name clients send to ask for MOSS-SoundEffect v2.0.
+pub const MOSS_MODEL: &str = "moss-soundeffect-v2";
 
-/// Sound effects: Stable Audio Open, run by a Python worker that borrows the GPU.
+/// Sound effects. Stable Audio Open is set up here; MOSS-SoundEffect v2.0 under `moss`.
+/// Each is run by a Python worker that borrows the GPU, from its own Python environment.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SfxConfig {
-    /// The Python that has `torch` and `diffusers`. Unset turns sound effects off.
+    /// The Python that has `torch` and `diffusers`. Unset turns Stable Audio Open off.
     pub python: Option<PathBuf>,
     /// Folder of the Stable Audio Open 1.0 model, in the `diffusers` layout.
     pub model_dir: Option<PathBuf>,
@@ -122,14 +125,37 @@ pub struct SfxConfig {
     pub worker: PathBuf,
     /// Port the worker listens on, on this machine only.
     pub internal_port: u16,
-    /// Longest wait for the worker to load the model and start.
+    /// Longest wait for the worker to load Stable Audio Open and start.
     pub startup_timeout_secs: u64,
     /// Longest wait for one clip.
     pub request_timeout_secs: u64,
     /// Denoising steps when a request sets none.
     pub default_steps: u32,
-    /// Longest clip, in seconds. The model cannot make more than 47.
+    /// Longest clip, in seconds. Stable Audio Open cannot make more than 47.
     pub max_seconds: f64,
+    /// MOSS-SoundEffect v2.0.
+    pub moss: MossConfig,
+}
+
+/// MOSS-SoundEffect v2.0, in a Python environment of its own (it needs older libraries).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MossConfig {
+    /// The Python of that environment. Unset turns MOSS off.
+    pub python: Option<PathBuf>,
+    /// Folder of the `OpenMOSS-Team/MOSS-SoundEffect-v2.0` model.
+    pub model_dir: Option<PathBuf>,
+    /// A clone of the `OpenMOSS/MOSS-TTS` repository, which holds the pipeline code.
+    pub code_dir: Option<PathBuf>,
+    /// Longest wait for the worker to load the model; the first load reads 11 GB.
+    pub startup_timeout_secs: u64,
+    /// Denoising steps when a request sets none.
+    pub default_steps: u32,
+    /// Longest clip, in seconds. The model cannot make more than 30.
+    pub max_seconds: f64,
+    /// Seconds added to a clip's length to size the latent the model works on. Latents
+    /// barely longer than the clip sometimes give silence.
+    pub latent_margin_seconds: f64,
 }
 
 impl Default for SfxConfig {
@@ -139,26 +165,73 @@ impl Default for SfxConfig {
             model_dir: None,
             worker: PathBuf::from("scripts/sfx/sfx_worker.py"),
             internal_port: 7435,
-            startup_timeout_secs: 180,
+            startup_timeout_secs: 600,
             request_timeout_secs: 300,
             default_steps: 100,
             max_seconds: 47.0,
+            moss: MossConfig::default(),
         }
+    }
+}
+
+impl Default for MossConfig {
+    fn default() -> Self {
+        Self {
+            python: None,
+            model_dir: None,
+            code_dir: None,
+            startup_timeout_secs: 600,
+            default_steps: 50,
+            max_seconds: 30.0,
+            latent_margin_seconds: 4.0,
+        }
+    }
+}
+
+impl MossConfig {
+    /// Are the Python, the model and its code all set?
+    pub fn is_ready(&self) -> bool {
+        self.python.is_some() && self.model_dir.is_some() && self.code_dir.is_some()
     }
 }
 
 impl SfxConfig {
     /// Is there a Python to run and a model for it?
-    pub fn is_configured(&self) -> bool {
+    pub fn stable_ready(&self) -> bool {
         self.python.is_some() && self.model_dir.is_some()
     }
 
-    /// The model as the GPU slot knows it.
-    pub fn model(&self) -> MediaModel {
+    /// Is any sound model set up?
+    pub fn is_configured(&self) -> bool {
+        self.stable_ready() || self.moss.is_ready()
+    }
+
+    /// The names of the sound models that are set up, Stable Audio Open first.
+    pub fn models(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.stable_ready() {
+            names.push(SFX_MODEL);
+        }
+        if self.moss.is_ready() {
+            names.push(MOSS_MODEL);
+        }
+        names
+    }
+
+    /// The model called `name`, as the GPU slot knows it.
+    pub fn model(&self, name: &str) -> MediaModel {
         MediaModel {
-            name: SFX_MODEL.to_string(),
+            name: name.to_string(),
             kind: MediaKind::Sound,
             ..MediaModel::default()
+        }
+    }
+
+    /// Steps used when a request for `model` sets none, and the longest clip it may ask for.
+    pub fn limits(&self, model: &str) -> (u32, f64) {
+        match model {
+            MOSS_MODEL => (self.moss.default_steps, self.moss.max_seconds),
+            _ => (self.default_steps, self.max_seconds),
         }
     }
 }

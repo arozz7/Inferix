@@ -300,23 +300,35 @@ arguments that load it) and `accepts_guidance` (default `false`).
 | `threads` | `8` | Processor threads for one request |
 | `default_voice` | `af_heart` | Voice used when a request names none |
 | `timeout_secs` | `300` | Longest wait for one request |
+| `voices_dir` | unset | Folder of reference clips for cloned voices |
+| `zipvoice_dir` / `zipvoice_vocoder` | unset | ZipVoice model folder and `vocos_24khz.onnx` |
+| `pocket_dir` | unset | Pocket TTS model folder |
+| `clone_model` | `zipvoice` | Used when a request names a clip but no model |
 
 **`[media.sfx]`** (see [Sound effects](#sound-effects))
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `python` | unset | Python with `torch` (CUDA), `diffusers`, `soundfile`. Unset turns sound effects off |
+| `python` | unset | Python with `torch` (CUDA), `diffusers`, `soundfile`. Unset turns Stable Audio Open off |
 | `model_dir` | unset | Folder of Stable Audio Open 1.0 in the `diffusers` layout |
 | `worker` | `scripts/sfx/sfx_worker.py` | The worker script |
 | `internal_port` | `7435` | Port the worker listens on, on this machine only |
-| `startup_timeout_secs` | `180` | Longest wait for the worker to load the model |
+| `startup_timeout_secs` | `600` | Longest wait for the worker to load the model (a cold first load took over 3 minutes) |
 | `request_timeout_secs` | `300` | Longest wait for one clip |
 | `default_steps` | `100` | Denoising steps when a request sets none |
 | `max_seconds` | `47` | Longest clip (the model's limit) |
-| `voices_dir` | unset | Folder of reference clips for cloned voices |
-| `zipvoice_dir` / `zipvoice_vocoder` | unset | ZipVoice model folder and `vocos_24khz.onnx` |
-| `pocket_dir` | unset | Pocket TTS model folder |
-| `clone_model` | `zipvoice` | Used when a request names a clip but no model |
+
+**`[media.sfx.moss]`** turns on MOSS-SoundEffect v2.0 (it needs a Python environment of its own)
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `python` | unset | Python with CUDA `torch`, `transformers` 4.57.1, `diffusers` 0.37.1 and `descript-audiotools` |
+| `model_dir` | unset | Folder of `OpenMOSS-Team/MOSS-SoundEffect-v2.0` |
+| `code_dir` | unset | A clone of `OpenMOSS/MOSS-TTS` (tested at commit `6d24d68`) |
+| `startup_timeout_secs` | `600` | Longest wait for loading; a cold first load took about 4 minutes |
+| `default_steps` | `50` | Denoising steps when a request sets none |
+| `max_seconds` | `30` | Longest clip (the model's limit) |
+| `latent_margin_seconds` | `4` | Seconds added to a clip's length to size the model's working latent |
 
 **`[[models]]`** (array — one entry per named model)
 
@@ -648,8 +660,9 @@ clips not be used to impersonate the real readers.
 ## Sound effects
 
 `POST /v1/audio/sfx` makes a sound effect from a text description with
-[Stable Audio Open 1.0](https://huggingface.co/stabilityai/stable-audio-open-1.0). It works
-like image generation: the first request stops `llama-server` and starts a Python worker
+[Stable Audio Open 1.0](https://huggingface.co/stabilityai/stable-audio-open-1.0) or, when it
+is set up, [MOSS-SoundEffect v2.0](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0)
+(pick one with `model`). It works like image generation: the first request stops `llama-server` and starts a Python worker
 that loads the model onto the GPU; chat gets 503 until the quiet period has passed after the
 last job, then the language model starts again. If the worker fails on its first job,
 `llama-server` is restarted at once.
@@ -661,6 +674,11 @@ last job, then the language model starts again. If the worker fails on its first
 2. The model (gated on Hugging Face; accept its terms first) in the `diffusers` layout, about
    5.3 GB.
 3. Add `[media.sfx]` with `python` and `model_dir` to `config.toml`.
+
+For MOSS-SoundEffect v2.0, use a second Python environment (it needs older libraries than
+Stable Audio Open), download the model, clone `OpenMOSS/MOSS-TTS` and add `[media.sfx.moss]`
+with `python`, `model_dir` and `code_dir`. Both models together use a model switch of a few
+seconds to a few minutes (see below), because only one holds the GPU at a time.
 
 ### Request
 ```bash
@@ -674,16 +692,33 @@ curl http://127.0.0.1:7432/v1/audio/sfx \
 |-------|---------|-------------|
 | `prompt` | required | What to hear, up to 500 characters |
 | `negative_prompt` | none | What to keep out |
-| `duration_seconds` | `5` | 0.5 to 47 |
-| `steps` | `100` | 5 to 200; fewer is faster and rougher |
+| `duration_seconds` | `5` | 0.5 to 47 (MOSS: 30) |
+| `steps` | `100` (MOSS: `50`) | 5 to 200; fewer is faster and rougher |
 | `seed` | random | Same seed and text give the same clip; returned in the `X-Seed` header |
-| `model` | `stable-audio-open` | The only model |
+| `model` | `stable-audio-open` | `stable-audio-open` or `moss-soundeffect-v2`; the default is the first one set up |
 | `response_format` | `wav` | The only format |
 
 The answer is a stereo WAV at 44.1 kHz. A first hand test on the RTX 4070 Ti Super (while the
 machine was busy) took 16 to 30 seconds per clip at 100 steps and about 5.5 GB of GPU memory.
 The model is under the Stable Audio community licence, which has a revenue limit; read it
 before using clips in a product.
+
+### MOSS-SoundEffect v2.0
+
+Apache-2.0 licence, mono at 48 kHz, up to 30 seconds. Its quality is different from Stable
+Audio Open's, so having both gives a choice. Notes from testing on the RTX 4070 Ti Super:
+
+- It uses about 13 to 14.5 GB of the 16 GB card while it runs.
+- The model always works on a fixed-length latent and cuts the clip from it. Its default of 30
+  seconds took 165 to 212 s per clip at 100 steps. Inferix sizes the latent to the clip plus
+  `latent_margin_seconds`: a 5 s clip then takes about 4 s at 50 steps (9 s at 100). The first
+  load after boot took 4 minutes, later ones 13 s.
+- **Silent clips.** Some combinations of prompt, length and seed come out as silence (only
+  noise, a peak of about 0.00015), in the same way every time. It was seen with a 4 s door clip
+  in 6 s and in 8 s latents, so a longer latent helps but does not cure it, and the cause is
+  not known. The worker checks each clip and, if its peak is below 0.001, makes it again with
+  the next seed and a latent 2 s longer, up to 3 tries, then answers with an error. The seed
+  that made the clip is in the `X-Seed` header.
 
 The worker's tests run without a GPU:
 `python -I scripts/sfx/test_sfx_worker.py` (needs `numpy` and `soundfile`).

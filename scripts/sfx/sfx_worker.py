@@ -1,13 +1,17 @@
-"""Sound effects for Inferix: Stable Audio Open behind a small HTTP server.
+"""Sound effects for Inferix: a text-to-audio model behind a small HTTP server.
 
 Inferix starts this when a sound effect is asked for and stops it to give the GPU back.
 The model is loaded before the server listens, so "ready" means it can make a clip.
 
-    python sfx_worker.py --model-dir <folder> --port 7435
+    python sfx_worker.py --engine stable --model-dir <folder> --port 7435
+    python sfx_worker.py --engine moss --model-dir <folder> --code-dir <MOSS-TTS clone> --port 7435
 
 GET /health            -> 200 {"status": "ok"}
-POST /generate (JSON)  -> 200 audio/wav, or an error as {"error": {"message": ...}}
+POST /generate (JSON)  -> 200 audio/wav with the seed used in X-Seed, or an error as
+                          {"error": {"message": ...}}
     prompt, negative_prompt, duration_seconds, steps, seed
+
+Engines live in sfx_stable.py and sfx_moss.py; this file knows nothing about either.
 """
 
 import argparse
@@ -21,13 +25,22 @@ MAX_PROMPT = 500
 MIN_SECONDS = 0.5
 MAX_SECONDS = 47.0
 MAX_STEPS = 500
+# A clip whose loudest sample is below this is silence (-60 dBFS). MOSS's silent clips have
+# a peak of about 1.5e-4: a few steps of 16-bit noise, not exact zeros.
+SILENT_PEAK = 1e-3
+# How often a silent clip is made again before giving up.
+ATTEMPTS = 3
 
 
 class BadRequest(ValueError):
     """The request cannot be served as sent."""
 
 
-def parse_request(body: bytes) -> dict:
+class SilentClip(RuntimeError):
+    """Every try produced silence."""
+
+
+def parse_request(body: bytes, max_seconds: float = MAX_SECONDS) -> dict:
     """The request's settings, checked, with defaults filled in."""
     try:
         data = json.loads(body)
@@ -48,8 +61,8 @@ def parse_request(body: bytes) -> dict:
     seconds = data.get("duration_seconds", 5.0)
     if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
         raise BadRequest("duration_seconds must be a number")
-    if not MIN_SECONDS <= seconds <= MAX_SECONDS:
-        raise BadRequest(f"duration_seconds must be from {MIN_SECONDS} to {MAX_SECONDS}")
+    if not MIN_SECONDS <= seconds <= max_seconds:
+        raise BadRequest(f"duration_seconds must be from {MIN_SECONDS} to {max_seconds}")
 
     steps = data.get("steps", 100)
     if isinstance(steps, bool) or not isinstance(steps, int) or not 1 <= steps <= MAX_STEPS:
@@ -78,39 +91,27 @@ def encode_wav(samples, rate: int) -> bytes:
 
 
 class SoundMaker:
-    """Makes clips one at a time with `render`, which turns a request into samples."""
+    """Makes clips one at a time with `render(request, attempt)`, which returns samples
+    (frames by channels, floats from -1 to 1). A silent clip is made again with the next
+    seed; `attempt` tells the engine it is a retry, so that it can change more than the seed."""
 
-    def __init__(self, render, rate: int):
+    def __init__(self, render, rate: int, max_seconds: float = MAX_SECONDS):
         self.render = render
         self.rate = rate
+        self.max_seconds = max_seconds
         self.turn = threading.Lock()
 
-    def make(self, body: bytes) -> bytes:
-        request = parse_request(body)
+    def make(self, body: bytes) -> tuple[bytes, int]:
+        """The clip as WAV bytes, and the seed that made it."""
+        request = parse_request(body, self.max_seconds)
         with self.turn:
-            return encode_wav(self.render(request), self.rate)
-
-
-def load_model(model_dir: str) -> SoundMaker:
-    """Load Stable Audio Open onto the GPU."""
-    import torch
-    from diffusers import StableAudioPipeline
-
-    pipe = StableAudioPipeline.from_pretrained(model_dir, torch_dtype=torch.float16).to("cuda")
-
-    def render(request: dict):
-        generator = torch.Generator("cuda").manual_seed(request["seed"])
-        audio = pipe(
-            request["prompt"],
-            negative_prompt=request["negative_prompt"] or None,
-            num_inference_steps=request["steps"],
-            audio_end_in_s=request["duration_seconds"],
-            num_waveforms_per_prompt=1,
-            generator=generator,
-        ).audios
-        return audio[0].T.float().cpu().numpy()
-
-    return SoundMaker(render, int(pipe.vae.sampling_rate))
+            for attempt in range(ATTEMPTS):
+                tried = {**request, "seed": request["seed"] + attempt}
+                samples = self.render(tried, attempt)
+                if abs(samples).max() >= SILENT_PEAK:
+                    return encode_wav(samples, self.rate), tried["seed"]
+                print(f"WARN silent clip with seed {tried['seed']}", file=sys.stderr, flush=True)
+        raise SilentClip(f"the model made silent audio {ATTEMPTS} times; try another prompt or seed")
 
 
 def make_handler(maker: SoundMaker):
@@ -118,9 +119,11 @@ def make_handler(maker: SoundMaker):
         def log_message(self, format, *args):  # noqa: A002 - the name is the base class's
             pass
 
-        def reply(self, status: int, content_type: str, payload: bytes):
+        def reply(self, status: int, content_type: str, payload: bytes, seed: int | None = None):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
+            if seed is not None:
+                self.send_header("X-Seed", str(seed))
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -140,25 +143,35 @@ def make_handler(maker: SoundMaker):
                 return self.fail(404, "not found")
             length = int(self.headers.get("Content-Length", 0))
             try:
-                sound = maker.make(self.rfile.read(length))
+                sound, seed = maker.make(self.rfile.read(length))
             except BadRequest as error:
                 return self.fail(400, str(error))
             except Exception as error:  # the model can fail in many ways; say how
                 print(f"ERROR {type(error).__name__}: {error}", file=sys.stderr, flush=True)
                 return self.fail(500, f"{type(error).__name__}: {error}")
-            self.reply(200, "audio/wav", sound)
+            self.reply(200, "audio/wav", sound, seed)
 
     return Handler
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=["stable", "moss"], default="stable")
     parser.add_argument("--model-dir", required=True)
+    parser.add_argument("--code-dir", help="the MOSS-TTS clone (moss engine)")
+    parser.add_argument("--latent-margin", type=float, default=4.0, help="seconds (moss engine)")
     parser.add_argument("--port", type=int, default=7435)
     args = parser.parse_args()
 
-    print("loading Stable Audio Open", flush=True)
-    maker = load_model(args.model_dir)
+    print(f"loading {args.engine}", flush=True)
+    if args.engine == "moss":
+        import sfx_moss
+
+        maker = sfx_moss.load(args.model_dir, args.code_dir, args.latent_margin)
+    else:
+        import sfx_stable
+
+        maker = sfx_stable.load(args.model_dir)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(maker))
     print(f"listening on 127.0.0.1:{args.port}", flush=True)
     server.serve_forever()

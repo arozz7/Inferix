@@ -5,6 +5,8 @@ pub(crate) mod catalog;
 #[cfg(test)]
 mod catalog_tests;
 mod child_server;
+#[cfg(test)]
+mod child_server_tests;
 pub(crate) mod edits;
 #[cfg(test)]
 mod edits_tests;

@@ -1,5 +1,7 @@
-//! The Python worker that makes sound effects with Stable Audio Open.
+//! The Python worker that makes sound effects, with Stable Audio Open or MOSS-SoundEffect.
 
+use std::ffi::OsString;
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
@@ -8,7 +10,14 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use super::child_server::ChildServer;
-use crate::config::SfxConfig;
+use crate::config::{SfxConfig, MOSS_MODEL};
+
+/// A clip and the seed that made it, which differs from the one asked for when the first
+/// try came out silent.
+pub(crate) struct Clip {
+    pub wav: Bytes,
+    pub seed: Option<i64>,
+}
 
 /// A running worker, with the model loaded.
 pub(crate) struct SfxProcess {
@@ -16,27 +25,18 @@ pub(crate) struct SfxProcess {
 }
 
 impl SfxProcess {
-    /// Start the worker and wait until the model is loaded and it answers.
-    pub(crate) async fn start(sfx: &SfxConfig) -> Result<Self> {
-        let python = sfx
-            .python
-            .as_deref()
-            .context("[media.sfx] python is not set")?;
-        let model_dir = sfx
-            .model_dir
-            .as_deref()
-            .context("[media.sfx] model_dir is not set")?;
-        tracing::info!(python = %python.display(), "starting the sound effects worker");
+    /// Start the worker for the sound model `model` and wait until it is loaded and answers.
+    pub(crate) async fn start(sfx: &SfxConfig, model: &str) -> Result<Self> {
+        let (python, timeout, engine_args) = engine(sfx, model)?;
+        tracing::info!(model, python = %python.display(), "starting the sound effects worker");
         let mut command = Command::new(python);
         command
             // Unbuffered, so that the log shows what the worker says as it says it.
             .arg("-u")
             .arg(&sfx.worker)
-            .arg("--model-dir")
-            .arg(model_dir)
+            .args(engine_args)
             .arg("--port")
             .arg(sfx.internal_port.to_string());
-        let timeout = Duration::from_secs(sfx.startup_timeout_secs);
         let server = ChildServer::start(
             command,
             "sound effects worker",
@@ -48,8 +48,8 @@ impl SfxProcess {
         Ok(SfxProcess { server })
     }
 
-    /// Make one clip from `body` and return it as a WAV file.
-    pub(crate) async fn generate(&self, body: &Value, timeout: Duration) -> Result<Bytes> {
+    /// Make one clip from `body`.
+    pub(crate) async fn generate(&self, body: &Value, timeout: Duration) -> Result<Clip> {
         let response = self
             .server
             .client
@@ -60,6 +60,11 @@ impl SfxProcess {
             .await
             .context("request to the sound effects worker failed")?;
         let status = response.status();
+        let seed = response
+            .headers()
+            .get("x-seed")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse().ok());
         let bytes = response
             .bytes()
             .await
@@ -70,7 +75,7 @@ impl SfxProcess {
                 String::from_utf8_lossy(&bytes)
             );
         }
-        Ok(bytes)
+        Ok(Clip { wav: bytes, seed })
     }
 
     pub(crate) async fn is_alive(&self) -> bool {
@@ -81,4 +86,49 @@ impl SfxProcess {
     pub(crate) async fn kill(&self) {
         self.server.kill().await;
     }
+}
+
+/// The Python, the startup limit and the worker arguments for `model`.
+fn engine<'a>(sfx: &'a SfxConfig, model: &str) -> Result<(&'a Path, Duration, Vec<OsString>)> {
+    if model == MOSS_MODEL {
+        let moss = &sfx.moss;
+        let python = moss
+            .python
+            .as_deref()
+            .context("[media.sfx.moss] python is not set")?;
+        let model_dir = moss
+            .model_dir
+            .as_deref()
+            .context("[media.sfx.moss] model_dir is not set")?;
+        let code_dir = moss
+            .code_dir
+            .as_deref()
+            .context("[media.sfx.moss] code_dir is not set")?;
+        let args = vec![
+            "--engine".into(),
+            "moss".into(),
+            "--model-dir".into(),
+            model_dir.into(),
+            "--code-dir".into(),
+            code_dir.into(),
+            "--latent-margin".into(),
+            moss.latent_margin_seconds.to_string().into(),
+        ];
+        return Ok((python, Duration::from_secs(moss.startup_timeout_secs), args));
+    }
+    let python = sfx
+        .python
+        .as_deref()
+        .context("[media.sfx] python is not set")?;
+    let model_dir = sfx
+        .model_dir
+        .as_deref()
+        .context("[media.sfx] model_dir is not set")?;
+    let args = vec![
+        "--engine".into(),
+        "stable".into(),
+        "--model-dir".into(),
+        model_dir.into(),
+    ];
+    Ok((python, Duration::from_secs(sfx.startup_timeout_secs), args))
 }
