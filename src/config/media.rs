@@ -332,8 +332,6 @@ impl MediaConfig {
     }
 
     /// The video model called `name`, or the first one when no name is given.
-    // Not called outside tests until the video endpoint exists.
-    #[allow(dead_code)]
     pub fn find_video(&self, name: Option<&str>) -> Option<&MediaModel> {
         match name {
             Some(name) => self.video_models().find(|model| model.name == name),

@@ -314,3 +314,40 @@ report, progress fields, state names, a bad clip.
 - A failed job reports only that it failed; the reason stays in the log, because `sd-server`'s
   error text can hold paths.
 - Allowances for dead code stay until the endpoint uses these.
+
+## Part 13 — Video, step 3: the endpoint, job store and runner
+
+Video can now be asked for. The GPU part of step 4 of the plan came with it, because a video
+job runs inside the same GPU slot as an image job.
+
+### API
+| Method | Path | Does |
+|---|---|---|
+| POST | `/v1/video/generations` | Checks the request, starts a job, answers 202 with the job. 404 if no video model is set up, 400 for a bad request, 429 when four jobs are waiting or running. |
+| GET | `/v1/video/jobs/{id}` | Status (`queued`, `running`, `completed`, `failed`, `cancelled`), progress (stage and counts), `content_url` when done. |
+| GET | `/v1/video/jobs/{id}/content` | The WebM. 409 until completed; 410 if it was removed to make room. |
+| POST | `/v1/video/jobs/{id}/cancel` | Stops a waiting or running job. |
+
+### Added
+- `server/media/video_jobs.rs`: the in-memory job store. Finished jobs are forgotten after
+  1 hour; only the newest 3 clips are kept (each is tens of MB); 4 jobs may wait or run.
+- `server/media/video_run.rs`: `drive()` submits to `sd-server`, polls every 2 s, passes a
+  cancel on, gives up after `request_timeout_secs`, and decodes the clip. It talks to
+  `sd-server` through the `VideoApi` trait, so the tests use a fake one.
+- `server/routes/video.rs`: the four routes. The job runs on its own task inside
+  `gpu.run`, so llama-server stops for it and chat gets 503 until the quiet period after it,
+  as with images.
+- `AppState.video_jobs`; `routes/images.rs` shares `error()` and `random_seed()`.
+- The `allow(dead_code)` markers of steps 1 and 2 are gone.
+
+### Tests
+`video_jobs_tests.rs` (6), `video_run_tests.rs` (7, with a fake `sd-server`), 3 on the
+job description in `routes/video.rs`.
+
+### Assumptions and risks
+- A job that is cancelled while it waits for the GPU still makes the slot load the model
+  before it is dropped; it never reaches `sd-server`.
+- A failed job tells the client only "see the server log"; the reason is logged.
+- Jobs are lost on a restart. Chat is held for the whole job, up to `request_timeout_secs`
+  (900 by default; a clip took about 2 minutes plus model loading).
+- Not yet run against a real `sd-server`; that is the live test of the last step.
