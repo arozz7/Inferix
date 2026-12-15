@@ -351,3 +351,13 @@ job description in `routes/video.rs`.
 - Jobs are lost on a restart. Chat is held for the whole job, up to `request_timeout_secs`
   (900 by default; a clip took about 2 minutes plus model loading).
 - Not yet run against a real `sd-server`; that is the live test of the last step.
+
+## Part 14 — Video, step 5: documentation
+
+- `README.md`: a Video section (the three calls, request fields, job behaviour, the GPU swap and
+  chat 503, memory figures from the spike, `--backend cuda0`, the LTX-2.x licence terms and
+  the four model files), a Features row, the endpoint table, the `[[media.models]]`
+  description (`kind`) and the `type` list of `/v1/media/models`.
+- `config.example.toml`: a commented LTX-2.5 model with its limits.
+- No code changed. Figures are from one machine (16 GB NVIDIA card, 4-second clip); the Q4
+  model is measured in the live test, and the limits may change with it.

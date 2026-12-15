@@ -89,6 +89,19 @@ request_timeout_secs = 900
 #         "--llm", "C:/models/Qwen3-4B-Q8_0.gguf",
 #         "--cfg-scale", "1", "--steps", "4", "--offload-to-cpu"]
 
+# Video on POST /v1/video/generations: LTX-2.5 through the same sd-server. Name the NVIDIA
+# card with --backend cuda0; sd-server may otherwise pick a slower one.
+# [[media.models]]
+# name = "ltx-2.5"
+# kind = "video"
+# args = ["--diffusion-model", "C:/models/ltx-2.5-22b-distilled-Q3_K_XL.gguf",
+#         "--vae", "C:/models/ltx-2.5-video-vae-conv-bf16.safetensors",
+#         "--llm", "C:/models/gemma4-12b-with-proj-ltx-2.5-Q8_0.gguf",
+#         "--backend", "cuda0", "--offload-to-cpu", "--cfg-scale", "1"]
+# [media.models.video]
+# max_frames = 97
+# max_pixels = 522240
+
 # Speech on POST /v1/audio/speech: Kokoro on the CPU, through sherpa-onnx 1.x (not 2.x,
 # which skips numbers and unfamiliar words). Remove the comment marks to turn it on.
 # [media.speech]

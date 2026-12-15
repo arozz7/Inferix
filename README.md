@@ -44,6 +44,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 | Model evaluation scripts (`scripts/eval`) | 35 |
 | Image generation (`/v1/images/generations`), borrowing the GPUs | 38 |
 | Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 |
+| Video (`/v1/video/generations`): LTX-2.5 clips from a prompt or a picture, as jobs | 38 |
 | Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 |
 | Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 |
 | Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 |
@@ -267,8 +268,10 @@ Full `config.toml` settings:
 | `startup_timeout_secs` | `600` | Longest wait for `sd-server` to start |
 | `request_timeout_secs` | `900` | Longest wait for one image job (the first on a model includes loading it) |
 
-`[[media.models]]` has one entry per image model: `name`, `args` (the `sd-server`
-arguments that load it) and `accepts_guidance` (default `false`).
+`[[media.models]]` has one entry per image or video model: `name`, `kind` (`image` by
+default, or `video`), `args` (the `sd-server` arguments that load it) and `accepts_guidance`
+(default `false`). A video model may add a `[media.models.video]` table of limits; see
+[Video](#video).
 
 **`[media.speech]`** (see [Speech](#speech))
 
@@ -356,6 +359,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 |--------|------|-------------|
 | `POST` | `/v1/images/generations` | Make an image; swaps the GPUs to `sd-server` (see [Image Generation](#image-generation)) |
 | `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
+| `POST` | `/v1/video/generations` | Start a video job (202); follow it at `/v1/video/jobs/{id}`, fetch the WebM at `.../content`, stop it at `.../cancel` (see [Video](#video)) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
 | `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
@@ -552,6 +556,71 @@ curl http://127.0.0.1:7432/v1/images/edits \
   -F model=ideogram-4.6-dev -F image=@sign.png -F "prompt=paint the sign blue"
 ```
 
+## Video
+
+`POST /v1/video/generations` makes a short silent clip with LTX-2.5 (image-to-video, or
+from a prompt alone) through the same `sd-server` as images. It is off until `[[media.models]]`
+holds a model with `kind = "video"`. A clip takes minutes, so the request starts a **job**
+and the client comes back for the result:
+
+```bash
+# 1. start a job (202)
+curl http://127.0.0.1:7432/v1/video/generations -H "Content-Type: application/json" \
+  -d '{"prompt": "slow camera push in, lantern light flickers", "image": "<base64 picture>"}'
+# 2. follow it: status is queued, running, completed, failed or cancelled
+curl http://127.0.0.1:7432/v1/video/jobs/vid_...
+# 3. when it is completed, fetch the WebM
+curl -o clip.webm http://127.0.0.1:7432/v1/video/jobs/vid_.../content
+# stop a job that is waiting or running
+curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
+```
+
+- Request fields: `prompt`, `model`, `image` (a base64 starting picture; leave it out for a
+  clip from the prompt alone), `size` (`960x544`; sides in multiples of 32), `frames` (8k+1,
+  such as 25, 49, 97) and `seed`. Frames per second and steps come from the model's limits.
+- A job's reply has its `status`, a `progress` of stage and counts, and, once completed,
+  a `content_url`. A failed job says only to look at the server log. At most four jobs may
+  wait or run (429 beyond that). Jobs are kept in memory: a restart forgets them, a finished
+  one is forgotten after an hour, and only the newest three clips are kept (410 once removed).
+- **The language model is unloaded while a video job runs**, as for images: chat gets 503
+  with `Retry-After` until the quiet period after the last job. Allow for about two minutes
+  for a 4-second clip, plus model loading the first time.
+- The clips carry no prompt, settings or file paths (`--disable-image-metadata`), and
+  nothing but the state, progress and the clip is taken from `sd-server`'s answer.
+- Audio is not supported: the clips are silent.
+
+### Setup
+
+LTX-2.5 needs four files for `sd-server`: the distilled model (GGUF), the video VAE
+(`ltx-2.5-video-vae-conv-bf16.safetensors`), and LTX's own Gemma 4 text encoder (stock Gemma 4
+does not work). Ungated copies are in the `unsloth/LTX-2.5-GGUF` repository. The text encoder
+file is large; converting it to `q8_0` with `sd-cli -M convert --type q8_0` halves it.
+
+```toml
+[[media.models]]
+name = "ltx-2.5"
+kind = "video"
+args = ["--diffusion-model", "C:/models/ltx-2.5-22b-distilled-Q3_K_XL.gguf",
+        "--vae", "C:/models/ltx-2.5-video-vae-conv-bf16.safetensors",
+        "--llm", "C:/models/gemma4-12b-with-proj-ltx-2.5-Q8_0.gguf",
+        "--backend", "cuda0", "--offload-to-cpu", "--cfg-scale", "1"]
+
+[media.models.video]        # optional; these are the defaults
+max_frames = 97
+max_pixels = 522240         # 960 x 544
+```
+
+- **Name the GPU with `--backend cuda0`.** With both the CUDA and Vulkan backends in the
+  `sd-server` folder it picks the card with the most free memory, which can be a slower one:
+  on this setup an Intel card was about 13 times slower. Splitting a model across two cards
+  was far slower still, so run video on one NVIDIA card.
+- **Memory:** a 4-second 960x544 clip with the Q3 model peaked at about 15.2 GB of a 16 GB
+  card and about 29 GB of system RAM (`--offload-to-cpu`). A larger quantisation or a bigger
+  clip needs lower limits; raise `max_frames` and `max_pixels` only after measuring.
+- **Licence:** LTX-2.x is under the LTX-2.x Community License: free below USD 10 million of
+  annual revenue, a paid licence above it, and a list of use restrictions. Read it before
+  commercial use.
+
 ## Speech
 
 `POST /v1/audio/speech` speaks text with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)
@@ -724,7 +793,9 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `tts` or `sfx`. Only configured models are listed. The `voices` list
+- `type` is `image`, `video`, `tts` or `sfx`. A video model also lists its limits
+  (`max_frames`, `max_pixels`, `default_size`, `default_frames`, `fps`).
+- Only configured models are listed. The `voices` list
   (not in the shared spec) holds the Kokoro voices, or the clip names for `zipvoice` and
   `pocket-tts`.
 - `loaded_model` is the image or sound model that holds the GPU, or `null` while the
