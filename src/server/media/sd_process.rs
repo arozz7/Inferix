@@ -13,6 +13,28 @@ use super::child_server::ChildServer;
 use crate::config::{MediaConfig, MediaModel};
 use crate::server::media::images::from_sdapi;
 
+/// The command that runs `sd-server` for one model, on loopback only.
+///
+/// `--disable-image-metadata` keeps the prompt and the model file paths out of the pictures
+/// (and videos) it writes.
+pub(super) fn sd_server_command(
+    binary: &Path,
+    model_args: &[String],
+    port: u16,
+    output_dir: &Path,
+) -> Command {
+    let mut command = Command::new(binary);
+    command
+        .args(model_args)
+        .args(["--listen-ip", "127.0.0.1", "--listen-port"])
+        .arg(port.to_string())
+        .arg("--no-media-view")
+        .arg("--disable-image-metadata")
+        .arg("--output-dir")
+        .arg(output_dir);
+    command
+}
+
 /// A running `sd-server`.
 pub(crate) struct SdProcess {
     server: ChildServer,
@@ -34,14 +56,7 @@ impl SdProcess {
             .with_context(|| format!("failed to create {}", output_dir.display()))?;
 
         tracing::info!(model = %model.name, binary = %binary.display(), "starting sd-server");
-        let mut command = Command::new(binary);
-        command
-            .args(&model.args)
-            .args(["--listen-ip", "127.0.0.1", "--listen-port"])
-            .arg(port.to_string())
-            .arg("--no-media-view")
-            .arg("--output-dir")
-            .arg(output_dir);
+        let command = sd_server_command(binary, &model.args, port, output_dir);
         let timeout = Duration::from_secs(media.startup_timeout_secs);
         let server = ChildServer::start(command, "sd-server", port, "/v1/models", timeout).await?;
         Ok(SdProcess { server })

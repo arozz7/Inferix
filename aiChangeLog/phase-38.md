@@ -243,3 +243,19 @@ picture, for generations too. `base64` is now a direct dependency for that.
 - Risks: the MOSS worker holds 13 to 14.5 GB of the card; its Python environment pins older
   `transformers` and `diffusers`; the pipeline code comes from a local clone, which was read
   (no network, process or `eval` calls in the inference path).
+
+## Part 10: no metadata in generated pictures
+- Found: `sd-server` writes the prompt and a settings script (with the path of every model file)
+  into the PNG text chunks; a video clip made with `sd-cli` held the prompt, seed and model
+  paths too. Inferix returned the PNG as it came.
+- Changed: `sd_process.rs` builds the command in `sd_server_command` and always passes
+  `--disable-image-metadata` (the flag covers images and videos). New
+  `src/server/media/png_clean.rs`: `strip_png_metadata` drops `tEXt`, `zTXt`, `iTXt` and `eXIf`
+  chunks and copies the rest unchanged; `images::reply` runs every picture through
+  `clean_base64`, for generations and edits alike. A picture that is not a whole PNG is
+  returned as it was.
+- Tests: `png_clean_tests.rs` (7), `sd_process_tests.rs` (3), one in `images_tests.rs`.
+- Video: Inferix has no video endpoint yet; a future one must keep the flag and clean the clip.
+- Risks: an older `sd-server` without the flag will not start (the flag is in the b1221 build in
+  use); a picture already saved in `sd-server`'s output folder before this change keeps its
+  metadata.
