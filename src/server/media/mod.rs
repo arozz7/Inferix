@@ -43,3 +43,8 @@ mod speech_text;
 #[cfg(test)]
 mod speech_text_tests;
 mod speech_voices;
+// Not routed yet: the video endpoint comes in a later step, which removes this allowance.
+#[allow(dead_code)]
+pub(crate) mod video;
+#[cfg(test)]
+mod video_tests;

@@ -94,7 +94,7 @@ pub(super) fn build(
         return Err(invalid("only `response_format: b64_json` is supported"));
     }
     let model = media.find(request.model.as_deref()).ok_or_else(|| {
-        let names: Vec<&str> = media.models.iter().map(|m| m.name.as_str()).collect();
+        let names: Vec<&str> = media.image_models().map(|m| m.name.as_str()).collect();
         invalid(format!(
             "unknown image model; available: {}",
             names.join(", ")

@@ -22,7 +22,7 @@ impl MediaProcess {
         output_dir: &Path,
     ) -> Result<Self> {
         match model.kind {
-            MediaKind::Image => Ok(Self::Image(
+            MediaKind::Image | MediaKind::Video => Ok(Self::Image(
                 SdProcess::start(media, model, output_dir).await?,
             )),
             MediaKind::Sound => Ok(Self::Sound(

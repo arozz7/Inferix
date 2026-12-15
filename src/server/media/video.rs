@@ -1,0 +1,133 @@
+//! Checks on a video request, before any GPU time is spent on it.
+//!
+//! LTX-2.5 needs sides that are multiples of 32 and a frame count of the form 8k+1.
+//! The GPU runs out of memory on clips larger than the model's limits, so those are
+//! refused here, in words the client can act on.
+
+use base64::Engine;
+use serde::Deserialize;
+
+use super::images::{invalid, Rejected};
+use crate::config::{MediaConfig, MediaModel};
+
+/// Sides are multiples of this.
+const SIDE_STEP: u32 = 32;
+/// The shortest clip.
+const MIN_FRAMES: u32 = 9;
+/// The longest prompt, in bytes.
+const MAX_PROMPT_BYTES: usize = 8 * 1024;
+
+#[derive(Debug, Deserialize)]
+pub(super) struct VideoRequest {
+    pub prompt: String,
+    pub model: Option<String>,
+    /// A starting picture, as base64. Without one the clip comes from the prompt alone.
+    pub image: Option<String>,
+    pub size: Option<String>,
+    pub frames: Option<u32>,
+    pub seed: Option<i64>,
+}
+
+/// A request that has been checked.
+#[derive(Debug)]
+pub(crate) struct VideoJob {
+    pub model: MediaModel,
+    pub prompt: String,
+    /// The starting picture, as base64; it decodes, but is not otherwise looked at.
+    pub image: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub frames: u32,
+    pub fps: u32,
+    pub steps: u32,
+    pub seed: i64,
+}
+
+/// Check a request. `random_seed` is used when the client sends none, so that the seed of
+/// every clip can be reported.
+pub(crate) fn prepare(
+    body: &[u8],
+    media: &MediaConfig,
+    random_seed: i64,
+) -> Result<VideoJob, Rejected> {
+    if media.sd_server_path.is_none() || media.video_models().next().is_none() {
+        return Err(Rejected::NotConfigured);
+    }
+    let request: VideoRequest = serde_json::from_slice(body)
+        .map_err(|error| invalid(format!("invalid request body: {error}")))?;
+    if request.prompt.trim().is_empty() {
+        return Err(invalid("`prompt` must not be empty"));
+    }
+    if request.prompt.len() > MAX_PROMPT_BYTES {
+        return Err(invalid(format!(
+            "`prompt` must be at most {MAX_PROMPT_BYTES} bytes"
+        )));
+    }
+    let model = media.find_video(request.model.as_deref()).ok_or_else(|| {
+        let names: Vec<&str> = media.video_models().map(|m| m.name.as_str()).collect();
+        invalid(format!(
+            "unknown video model; available: {}",
+            names.join(", ")
+        ))
+    })?;
+    let limits = &model.video;
+    let (width, height) = parse_size(request.size.as_deref(), model)?;
+    let frames = request.frames.unwrap_or(limits.default_frames);
+    check_frames(frames, limits.max_frames)?;
+    if let Some(image) = request.image.as_deref() {
+        check_image(image)?;
+    }
+    Ok(VideoJob {
+        model: model.clone(),
+        prompt: request.prompt,
+        image: request.image,
+        width,
+        height,
+        frames,
+        fps: limits.fps,
+        steps: limits.steps,
+        seed: request.seed.filter(|s| *s >= 0).unwrap_or(random_seed),
+    })
+}
+
+fn parse_size(size: Option<&str>, model: &MediaModel) -> Result<(u32, u32), Rejected> {
+    let limits = &model.video;
+    let Some(size) = size else {
+        return Ok((limits.default_width, limits.default_height));
+    };
+    let (width, height): (u32, u32) = size
+        .split_once('x')
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+        .filter(|(w, h)| *w > 0 && *h > 0 && w % SIDE_STEP == 0 && h % SIDE_STEP == 0)
+        .ok_or_else(|| {
+            invalid(format!(
+                "`size` must look like 960x544, with sides that are multiples of {SIDE_STEP}"
+            ))
+        })?;
+    if u64::from(width) * u64::from(height) > u64::from(limits.max_pixels) {
+        return Err(invalid(format!(
+            "`size` is too large: a frame may have at most {} pixels",
+            limits.max_pixels
+        )));
+    }
+    Ok((width, height))
+}
+
+fn check_frames(frames: u32, max_frames: u32) -> Result<(), Rejected> {
+    if frames < MIN_FRAMES || frames % 8 != 1 {
+        return Err(invalid(format!(
+            "`frames` must be 8k+1 (9, 17, 25, ...), at least {MIN_FRAMES}"
+        )));
+    }
+    if frames > max_frames {
+        return Err(invalid(format!("`frames` must be at most {max_frames}")));
+    }
+    Ok(())
+}
+
+fn check_image(image: &str) -> Result<(), Rejected> {
+    match base64::engine::general_purpose::STANDARD.decode(image) {
+        Ok(bytes) if !bytes.is_empty() => Ok(()),
+        _ => Err(invalid("`image` must be a base64 picture")),
+    }
+}

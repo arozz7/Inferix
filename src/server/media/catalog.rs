@@ -10,7 +10,7 @@ use tokio::process::Command;
 use super::kokoro_voices::offered;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
-use crate::config::MediaConfig;
+use crate::config::{MediaConfig, MediaModel};
 
 /// Longest wait for `nvidia-smi`.
 const SMI_TIMEOUT: Duration = Duration::from_secs(5);
@@ -62,8 +62,11 @@ pub(crate) fn build(
 ) -> Value {
     let mut models: Vec<Value> = Vec::new();
     if media.sd_server_path.is_some() {
-        for model in &media.models {
+        for model in media.image_models() {
             models.push(json!({"id": model.name, "type": "image", "supports_edit": true}));
+        }
+        for model in media.video_models() {
+            models.push(video_entry(model));
         }
     }
     let speech = &media.speech;
@@ -97,4 +100,19 @@ pub(crate) fn build(
 
 fn tts(id: &str, voices: Value) -> Value {
     json!({"id": id, "type": "tts", "supports_edit": false, "voices": voices})
+}
+
+/// A video model and what it can make. Nothing here names a file.
+fn video_entry(model: &MediaModel) -> Value {
+    let limits = &model.video;
+    json!({
+        "id": model.name,
+        "type": "video",
+        "supports_edit": false,
+        "max_frames": limits.max_frames,
+        "max_pixels": limits.max_pixels,
+        "default_size": format!("{}x{}", limits.default_width, limits.default_height),
+        "default_frames": limits.default_frames,
+        "fps": limits.fps,
+    })
 }

@@ -1,4 +1,4 @@
-//! `[media]`: image models served by `sd-server`, which borrows the GPU from llama-server,
+//! `[media]`: image and video models served by `sd-server`, which borrows the GPU from llama-server,
 //! and `[media.speech]`, which runs on the CPU.
 
 use std::path::PathBuf;
@@ -105,6 +105,8 @@ pub enum MediaKind {
     Image,
     /// Sound effects, from the Python worker.
     Sound,
+    /// Short clips, from `sd-server`.
+    Video,
 }
 
 /// The name clients send to ask for Stable Audio Open.
@@ -236,7 +238,41 @@ impl SfxConfig {
     }
 }
 
-/// One image model.
+/// What one video model can make. The defaults are what LTX-2.5 (Q3) did on a 16 GB card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VideoLimits {
+    /// Most frames in a clip. A clip has 8k+1 frames.
+    pub max_frames: u32,
+    /// Most pixels in a frame, width times height.
+    pub max_pixels: u32,
+    /// Width when a request sets no size.
+    pub default_width: u32,
+    /// Height when a request sets no size.
+    pub default_height: u32,
+    /// Frames when a request sets none.
+    pub default_frames: u32,
+    /// Frames a second in the clip.
+    pub fps: u32,
+    /// Denoising steps.
+    pub steps: u32,
+}
+
+impl Default for VideoLimits {
+    fn default() -> Self {
+        Self {
+            max_frames: 97,
+            max_pixels: 960 * 544,
+            default_width: 960,
+            default_height: 544,
+            default_frames: 97,
+            fps: 24,
+            steps: 8,
+        }
+    }
+}
+
+/// One image or video model.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MediaModel {
     /// The name clients send as `model`.
@@ -251,6 +287,9 @@ pub struct MediaModel {
     /// What the model makes. Leave unset for the models in `[[media.models]]`.
     #[serde(default)]
     pub kind: MediaKind,
+    /// What a `video` model can make (`[media.models.video]`). Ignored for the others.
+    #[serde(default)]
+    pub video: VideoLimits,
 }
 
 impl Default for MediaConfig {
@@ -269,16 +308,36 @@ impl Default for MediaConfig {
 }
 
 impl MediaConfig {
-    /// Is there a program to run and a model for it?
-    pub fn is_configured(&self) -> bool {
-        self.sd_server_path.is_some() && !self.models.is_empty()
+    /// The image models, in the order they are set up.
+    pub fn image_models(&self) -> impl Iterator<Item = &MediaModel> {
+        self.models.iter().filter(|m| m.kind == MediaKind::Image)
     }
 
-    /// The model called `name`, or the first one when no name is given.
+    /// The video models, in the order they are set up.
+    pub fn video_models(&self) -> impl Iterator<Item = &MediaModel> {
+        self.models.iter().filter(|m| m.kind == MediaKind::Video)
+    }
+
+    /// Is there a program to run and an image model for it?
+    pub fn is_configured(&self) -> bool {
+        self.sd_server_path.is_some() && self.image_models().next().is_some()
+    }
+
+    /// The image model called `name`, or the first one when no name is given.
     pub fn find(&self, name: Option<&str>) -> Option<&MediaModel> {
         match name {
-            Some(name) => self.models.iter().find(|model| model.name == name),
-            None => self.models.first(),
+            Some(name) => self.image_models().find(|model| model.name == name),
+            None => self.image_models().next(),
+        }
+    }
+
+    /// The video model called `name`, or the first one when no name is given.
+    // Not called outside tests until the video endpoint exists.
+    #[allow(dead_code)]
+    pub fn find_video(&self, name: Option<&str>) -> Option<&MediaModel> {
+        match name {
+            Some(name) => self.video_models().find(|model| model.name == name),
+            None => self.video_models().next(),
         }
     }
 }
