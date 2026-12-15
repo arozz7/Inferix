@@ -361,3 +361,19 @@ job description in `routes/video.rs`.
 - `config.example.toml`: a commented LTX-2.5 model with its limits.
 - No code changed. Figures are from one machine (16 GB NVIDIA card, 4-second clip); the Q4
   model is measured in the live test, and the limits may change with it.
+
+## Part 15 — Video, step 6: live test
+
+Run through the real endpoint with the release build, on one 16 GB NVIDIA card (CUDA only),
+model `UD-Q4_K_XL`, 960x544, 97 frames, a starting picture.
+
+- First job 361 s (about 250 s of model loading, then 8 steps at about 10 s, then encoding);
+  video memory peaked at 15,614 of 16,376 MiB; `sd-server` used about 31 GB of system RAM.
+- Chat during a job: 503 with `Retry-After: 10`. Cancel of a running job: stopped in 26 s,
+  state `cancelled`.
+- No reply held a path, a model file name, the prompt or `generation_info`. The WebM held no
+  prompt or path; its only readable text is the writer name.
+- Not covered: the picture quality was not examined here (no `ffmpeg` on the machine); an
+  earlier spike with Q3 showed no flicker.
+- Risk: the Q4 margin on a 16 GB card is about 0.75 GB. Another program using video memory
+  (a game, a browser with hardware acceleration) can make a job fail.
