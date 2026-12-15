@@ -159,3 +159,31 @@ fn a_reply_without_an_image_is_an_error() {
 
     assert!(reply(&job, &json!({"data": []})).is_err());
 }
+
+#[test]
+fn the_reply_carries_no_text_chunks_from_sd_server() {
+    // A PNG with a text chunk holding a model path, as `sd-server` writes by default.
+    let picture = image::DynamicImage::ImageRgb8(image::RgbImage::new(2, 2));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    picture
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    let mut png = bytes.into_inner();
+    let end = png.len() - 12;
+    let data = b"dgl\0model_path = J:/PrivateTools/m.gguf";
+    let mut text = (data.len() as u32).to_be_bytes().to_vec();
+    text.extend_from_slice(b"tEXt");
+    text.extend_from_slice(data);
+    text.extend_from_slice(&[0, 0, 0, 0]); // the checksum is not read when copying
+    png.splice(end..end, text);
+    let engine = base64::engine::general_purpose::STANDARD;
+    let upstream = json!({"created": 1, "data": [{"b64_json": engine.encode(&png)}]});
+
+    let answer = reply(&job(json!({"prompt": "a sign"})), &upstream).unwrap();
+
+    let sent = engine
+        .decode(answer["data"][0]["b64_json"].as_str().unwrap())
+        .unwrap();
+    assert!(!sent.windows(4).any(|w| w == b"tEXt"));
+    assert!(!sent.windows(12).any(|w| w == b"PrivateTools"));
+}

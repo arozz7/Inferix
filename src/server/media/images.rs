@@ -8,6 +8,7 @@ use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use super::png_clean::clean_base64;
 use crate::config::{MediaConfig, MediaModel};
 
 const DEFAULT_SIDE: u32 = 1024;
@@ -209,7 +210,7 @@ pub(crate) fn reply(job: &ImageJob, upstream: &Value) -> Result<Value, String> {
         .map(|(image, index)| {
             let (width, height) = picture_size(image).unwrap_or((job.width, job.height));
             json!({
-                "b64_json": image,
+                "b64_json": clean_base64(image),
                 "seed": job.seed.saturating_add(index),
                 "width": width,
                 "height": height,

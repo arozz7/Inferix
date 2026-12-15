@@ -520,6 +520,10 @@ also read. `guidance_scale` and `negative_prompt` are passed on only to a model 
 `accepts_guidance = true`; otherwise the reply lists them in `ignored`, because distilled
 models are spoiled by them.
 
+The pictures carry no prompt, settings or file paths: `sd-server` is started with
+`--disable-image-metadata`, and Inferix also removes any text or EXIF chunks from each PNG before
+it replies. Video made with `sd-server` is covered by the same flag.
+
 **The language model is unloaded while an image model is on the GPU.** An image job
 waits for the chat reply in progress, then swaps. Chat requests get 503 with
 `Retry-After` until no image job has run for `quiet_period_secs` (60); the next one then

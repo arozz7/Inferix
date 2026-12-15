@@ -15,7 +15,12 @@ pub(crate) mod images;
 mod images_tests;
 mod kokoro_voices;
 pub(crate) mod media_process;
+mod png_clean;
+#[cfg(test)]
+mod png_clean_tests;
 pub(crate) mod sd_process;
+#[cfg(test)]
+mod sd_process_tests;
 pub(crate) mod sfx;
 pub(crate) mod sfx_process;
 #[cfg(test)]
