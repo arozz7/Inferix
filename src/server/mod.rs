@@ -8,6 +8,7 @@
 //! | POST   | `/v1/chat/completions`   | OpenAI    |
 //! | POST   | `/v1/messages`           | Anthropic |
 //! | POST   | `/v1/images/generations` | OpenAI    |
+//! | POST   | `/v1/video/generations`  | Inferix   |
 //! | GET    | `/health`                | both      |
 //! | GET    | `/metrics`               | Prometheus|
 //! | GET    | `/v1/admin/stats`        | both      |
@@ -82,6 +83,7 @@ use access_guard::{guard, serve_with_peers};
 use llama_process::{LlamaProcess, ProcessState};
 use media::media_process::MediaProcess;
 use media::slot::GpuSlot;
+use media::video_jobs::VideoJobs;
 use model_swap::SwapOutcome;
 use request_limit::allow_large_requests;
 
@@ -114,6 +116,8 @@ pub struct AppState {
     pub conv_logger: Arc<ConversationLogger>,
     /// Whether the language model or an image model has the GPU.
     pub(crate) gpu: Arc<GpuSlot<MediaProcess>>,
+    /// Video jobs, waiting, running and finished. Kept in memory only.
+    pub(crate) video_jobs: Arc<VideoJobs>,
 }
 
 impl AppState {
@@ -256,6 +260,9 @@ impl AppState {
     }
 }
 
+/// How long a finished video job, and its clip, is kept.
+const VIDEO_KEEP: std::time::Duration = std::time::Duration::from_secs(3600);
+
 /// Build the axum router with all API routes mounted.
 pub fn build_router(state: AppState) -> Router {
     let router = Router::new()
@@ -268,6 +275,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/messages", post(routes::anthropic::create_message))
         .route("/v1/images/generations", post(routes::images::generations))
         .route("/v1/images/edits", post(routes::images::edits))
+        .route("/v1/video/generations", post(routes::video::create))
+        .route("/v1/video/jobs/:id", get(routes::video::status))
+        .route("/v1/video/jobs/:id/content", get(routes::video::content))
+        .route("/v1/video/jobs/:id/cancel", post(routes::video::cancel))
         .route("/v1/audio/speech", post(routes::speech::create))
         .route("/v1/audio/sfx", post(routes::sfx::create))
         .route("/v1/media/models", get(routes::media_models::list))
@@ -375,6 +386,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
     let switching = Arc::new(AtomicBool::new(false));
     let state = AppState {
         gpu: Arc::new(GpuSlot::new(Arc::clone(&switching))),
+        video_jobs: Arc::new(VideoJobs::new(VIDEO_KEEP)),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),

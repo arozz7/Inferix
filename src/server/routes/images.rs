@@ -60,7 +60,7 @@ async fn read_parts(
     Ok(parts)
 }
 
-fn random_seed() -> i64 {
+pub(super) fn random_seed() -> i64 {
     (uuid::Uuid::new_v4().as_u128() % i32::MAX as u128) as i64
 }
 
@@ -127,7 +127,7 @@ async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
     images::reply(&job, &answer).map_err(anyhow::Error::msg)
 }
 
-fn error(status: StatusCode, kind: &str, message: &str) -> Response {
+pub(super) fn error(status: StatusCode, kind: &str, message: &str) -> Response {
     (
         status,
         Json(json!({"error": {"message": message, "type": kind}})),

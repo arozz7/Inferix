@@ -117,7 +117,6 @@ impl SdProcess {
     }
 
     /// Start a video job and return its id. `body` is from `video_wire::submit_body`.
-    #[allow(dead_code)] // Called by the video endpoint, in a later step.
     pub(crate) async fn submit_video(&self, body: &Value, timeout: Duration) -> Result<String> {
         let request = self
             .server
@@ -133,14 +132,12 @@ impl SdProcess {
 
     /// The state of a video job, as `sd-server` reports it. It holds `generation_info`, so
     /// pass it through `video_wire::report` and never to a client.
-    #[allow(dead_code)] // Called by the video endpoint, in a later step.
     pub(crate) async fn video_job(&self, id: &str, timeout: Duration) -> Result<Value> {
         let request = self.server.client.get(self.job_url(id)?);
         send(request, timeout).await
     }
 
     /// Ask `sd-server` to stop a video job.
-    #[allow(dead_code)] // Called by the video endpoint, in a later step.
     pub(crate) async fn cancel_video(&self, id: &str, timeout: Duration) -> Result<()> {
         let url = format!("{}/cancel", self.job_url(id)?);
         send(self.server.client.post(url), timeout).await?;
