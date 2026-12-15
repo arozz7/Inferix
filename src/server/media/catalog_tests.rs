@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use super::catalog::{build, parse_smi, GpuMemory};
-use crate::config::{MediaConfig, MediaModel, MossConfig, SfxConfig, SpeechConfig};
+use crate::config::{MediaConfig, MediaKind, MediaModel, MossConfig, SfxConfig, SpeechConfig};
 
 fn images() -> MediaConfig {
     MediaConfig {
@@ -194,4 +194,36 @@ fn moss_is_listed_beside_stable_audio_when_both_are_set_up() {
             ("moss-soundeffect-v2".to_string(), "sfx".to_string()),
         ]
     );
+}
+
+#[test]
+fn video_models_are_listed_with_their_limits_and_no_paths() {
+    let media = MediaConfig {
+        sd_server_path: Some("sd-server".into()),
+        models: vec![
+            MediaModel {
+                name: "klein".into(),
+                ..MediaModel::default()
+            },
+            MediaModel {
+                name: "ltx".into(),
+                kind: MediaKind::Video,
+                args: vec!["--diffusion-model".into(), "J:/secret/ltx.gguf".into()],
+                ..MediaModel::default()
+            },
+        ],
+        ..MediaConfig::default()
+    };
+
+    let catalog = build(&media, None, None);
+
+    assert_eq!(
+        catalog["available_models"],
+        json!([
+            {"id": "klein", "type": "image", "supports_edit": true},
+            {"id": "ltx", "type": "video", "supports_edit": false, "max_frames": 97,
+             "max_pixels": 522_240, "default_size": "960x544", "default_frames": 97, "fps": 24}
+        ])
+    );
+    assert!(!catalog.to_string().contains("secret"));
 }

@@ -259,3 +259,31 @@ picture, for generations too. `base64` is now a direct dependency for that.
 - Risks: an older `sd-server` without the flag will not start (the flag is in the b1221 build in
   use); a picture already saved in `sd-server`'s output folder before this change keeps its
   metadata.
+
+## Part 11 — Video, step 1: model settings and request checks
+
+Video is built in steps; this one adds settings and validation only. No endpoint yet, so
+nothing new runs on the GPU.
+
+### Changed
+- `config/media.rs`: `MediaKind::Video`; `VideoLimits` (`max_frames` 97, `max_pixels`
+  960×544, `default_width/height`, `default_frames` 97, `fps` 24, `steps` 8) as the optional
+  `[media.models.video]` table; `MediaConfig::image_models()`, `video_models()`,
+  `find_video()`. `find()` and `is_configured()` now look at image models only, so a video
+  model in `[[media.models]]` is never picked for a picture.
+- `server/media/video.rs` (new): `prepare()` checks a request: model, prompt (not empty, at
+  most 8 KiB), size (multiples of 32, within `max_pixels`), frames (8k+1, 9 to `max_frames`),
+  optional base64 starting picture, seed.
+- `server/media/catalog.rs`: `GET /v1/media/models` lists video models with their limits
+  (no paths or arguments).
+- `server/media/media_process.rs`: a video model starts `sd-server`, as an image model does.
+
+### Tests
+`video_tests.rs` (9), two in `config/media_tests.rs`, one in `catalog_tests.rs`.
+
+### Assumptions and risks
+- The limits are those measured with LTX-2.5 Q3 on a 16 GB card (about 15.2 GB peak). A
+  larger quantisation may need lower limits; measure before raising them.
+- The model's `args` must include `--backend cuda0`: with the Vulkan build present,
+  `sd-server` picks the slower Intel card by itself.
+- `video.rs` and `find_video()` carry `allow(dead_code)` until the endpoint uses them.

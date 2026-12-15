@@ -40,3 +40,28 @@ fn moss_settings_have_defaults_and_it_is_off_until_all_three_paths_are_set() {
     assert_eq!(sfx.moss.latent_margin_seconds, 4.0);
     assert_eq!(sfx.moss.startup_timeout_secs, 600);
 }
+
+#[test]
+fn a_video_model_has_the_limits_of_the_tested_setup_unless_it_sets_its_own() {
+    let media = parse("[[models]]\nname = \"ltx\"\nkind = \"video\"\n");
+    let model = &media.models[0];
+
+    assert_eq!(model.kind, MediaKind::Video);
+    assert_eq!(model.video.max_frames, 97);
+    assert_eq!(model.video.max_pixels, 960 * 544);
+    assert_eq!(
+        (model.video.default_width, model.video.default_height),
+        (960, 544)
+    );
+    assert_eq!((model.video.fps, model.video.steps), (24, 8));
+}
+
+#[test]
+fn video_limits_can_be_set_one_at_a_time() {
+    let media =
+        parse("[[models]]\nname = \"ltx\"\nkind = \"video\"\n[models.video]\nmax_frames = 49\n");
+    let video = &media.models[0].video;
+
+    assert_eq!(video.max_frames, 49);
+    assert_eq!(video.fps, 24);
+}
