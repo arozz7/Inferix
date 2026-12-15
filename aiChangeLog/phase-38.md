@@ -287,3 +287,30 @@ nothing new runs on the GPU.
 - The model's `args` must include `--backend cuda0`: with the Vulkan build present,
   `sd-server` picks the slower Intel card by itself.
 - `video.rs` and `find_video()` carry `allow(dead_code)` until the endpoint uses them.
+
+## Part 12 — Video, step 2: talking to sd-server
+
+Still no endpoint; these are the pieces the endpoint will call.
+
+### Changed
+- `server/media/video_wire.rs` (new): `submit_body()` builds the `vid_gen` body from a checked
+  job (distilled-model settings: Euler, guidance 1, WebM); `report()` reads a job from
+  `sd-server`'s answer and copies out only the state, a stage/count progress and the clip
+  (base64, fps, frames). `generation_info` (prompt, settings, model file paths), `error` text
+  and any other field are never copied. `job_id()` accepts only letters, digits, `-` and `_`,
+  so an id cannot change the URL it is put in.
+- `server/media/sd_process.rs`: `submit_video()`, `video_job()` and `cancel_video()` call
+  `POST /sdcpp/v1/vid_gen`, `GET /sdcpp/v1/jobs/{id}` and `POST /sdcpp/v1/jobs/{id}/cancel`.
+
+### Tests
+`video_wire_tests.rs` (7): body fields, starting picture, ids, no `generation_info` in a
+report, progress fields, state names, a bad clip.
+
+### Assumptions and risks
+- The three HTTP methods are not tested against a fake server: `SdProcess` needs a real child
+  process. They are exercised by the live test in the last step.
+- With `--disable-image-metadata` the WebM carries no prompt or paths (checked on real clips);
+  the clip is passed on as `sd-server` wrote it.
+- A failed job reports only that it failed; the reason stays in the log, because `sd-server`'s
+  error text can hold paths.
+- Allowances for dead code stay until the endpoint uses these.

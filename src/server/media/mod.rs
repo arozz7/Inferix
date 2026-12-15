@@ -48,3 +48,7 @@ mod speech_voices;
 pub(crate) mod video;
 #[cfg(test)]
 mod video_tests;
+#[allow(dead_code)]
+pub(crate) mod video_wire;
+#[cfg(test)]
+mod video_wire_tests;

@@ -12,6 +12,7 @@ use tokio::process::Command;
 use super::child_server::ChildServer;
 use crate::config::{MediaConfig, MediaModel};
 use crate::server::media::images::from_sdapi;
+use crate::server::media::video_wire::job_id;
 
 /// The command that runs `sd-server` for one model, on loopback only.
 ///
@@ -113,6 +114,44 @@ impl SdProcess {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
         Ok(from_sdapi(&answer, created))
+    }
+
+    /// Start a video job and return its id. `body` is from `video_wire::submit_body`.
+    #[allow(dead_code)] // Called by the video endpoint, in a later step.
+    pub(crate) async fn submit_video(&self, body: &Value, timeout: Duration) -> Result<String> {
+        let request = self
+            .server
+            .client
+            .post(self.server.url("/sdcpp/v1/vid_gen"))
+            .json(body);
+        let answer = send(request, timeout).await?;
+        match job_id(&answer) {
+            Some(id) => Ok(id.to_string()),
+            None => bail!("sd-server sent no usable job id"),
+        }
+    }
+
+    /// The state of a video job, as `sd-server` reports it. It holds `generation_info`, so
+    /// pass it through `video_wire::report` and never to a client.
+    #[allow(dead_code)] // Called by the video endpoint, in a later step.
+    pub(crate) async fn video_job(&self, id: &str, timeout: Duration) -> Result<Value> {
+        let request = self.server.client.get(self.job_url(id)?);
+        send(request, timeout).await
+    }
+
+    /// Ask `sd-server` to stop a video job.
+    #[allow(dead_code)] // Called by the video endpoint, in a later step.
+    pub(crate) async fn cancel_video(&self, id: &str, timeout: Duration) -> Result<()> {
+        let url = format!("{}/cancel", self.job_url(id)?);
+        send(self.server.client.post(url), timeout).await?;
+        Ok(())
+    }
+
+    fn job_url(&self, id: &str) -> Result<String> {
+        if job_id(&serde_json::json!({ "id": id })).is_none() {
+            bail!("not a job id");
+        }
+        Ok(self.server.url(&format!("/sdcpp/v1/jobs/{id}")))
     }
 
     pub(crate) async fn is_alive(&self) -> bool {
