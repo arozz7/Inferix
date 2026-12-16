@@ -578,3 +578,17 @@ the LoRA was trained for.
 
 Live: comic and pixel-art on generations, comic on a plain edit, a strength edit and a
 tileable texture; the request after a LoRA one is unaffected.
+
+## Part 25: 3D models from a picture
+
+`POST /v1/3d/generations`: TripoSR (MIT) through `scripts/media/image_to_3d.py`, run once per
+model while holding the GPU as an image job does. The script runs offline with a minimal
+environment, shims out TripoSR's compiled dependencies, drops loose fragments, simplifies to
+the triangle count, bakes a texture and writes a Y-up `.glb` standing on the ground.
+
+Settings compared on a chest, a barrel and a mushroom: a baked 1024 texture is much sharper
+than vertex colours for about 2 s more; resolution 384 costs 3 s for almost no gain; threshold
+12 against 25 makes little difference.
+
+Live through the API: 14-20 s each including the GPU handover, 15k triangles, 1.1-1.3 MB.
+Not yet opened in Godot itself.

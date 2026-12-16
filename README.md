@@ -10,15 +10,17 @@ Continue.dev, coding agents, etc.) can use your local models.
 
 ```
 Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
-                        → sd-server (7434)         images, borrowing the GPUs
+                        → sd-server (7434)         images and video, borrowing the GPUs
                         → sound worker (7435)      sound effects, borrowing the NVIDIA GPU
                         → sherpa-onnx              speech, on the CPU (one run per request)
+                        → Python and sd-cli        3D, upscaling, background removal (one run per request)
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
 it spawns `llama-server`, health-checks it, forwards requests for both APIs,
-and exposes Prometheus metrics + a hot-swap admin API. It also serves images and
-speech: see [Image Generation](#image-generation) and [Speech](#speech).
+and exposes Prometheus metrics + a hot-swap admin API. It also makes game and app assets:
+[images](#image-generation), [video](#video), [3D models](#3d-models), [speech](#speech) and
+[sound effects](#sound-effects).
 
 Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/plan.md`](docs/plan.md).
 
@@ -45,6 +47,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Masked edits: change one area of a picture, every pixel outside it unchanged
 - Upscaling with Real-ESRGAN (`/v1/images/upscale`), on the CPU or the GPU, keeping transparency
 - Style LoRAs by name, per request
+- 3D models from a picture (`/v1/3d/generations`): textured `.glb` props for Godot, with TripoSR
 - Tileable textures for games: `"tileable": true` on a generation
 - Transparent pictures: background removal on the CPU, and sprites generated already cut out
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
@@ -358,6 +361,9 @@ There is no request time limit: reading a very long prompt can take minutes.
 |--------|------|-------------|
 | `POST` | `/v1/images/generations` | Make an image; swaps the GPUs to `sd-server` (see [Image Generation](#image-generation)) |
 | `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
+| `POST` | `/v1/images/background-removal` | A transparent PNG of a picture's subject; CPU (see [Transparent pictures](#transparent-pictures)) |
+| `POST` | `/v1/images/upscale` | A picture at 2x or 4x its size; CPU or GPU (see [Upscaling](#upscaling)) |
+| `POST` | `/v1/3d/generations` | A textured `.glb` of the object in a picture (see [3D models](#3d-models)) |
 | `POST` | `/v1/video/generations` | Start a video job (202); follow it at `/v1/video/jobs/{id}`, fetch the WebM at `.../content`, stop it at `.../cancel` (see [Video](#video)) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
 | `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
@@ -689,6 +695,59 @@ curl http://127.0.0.1:7432/v1/images/edits \
   closer to what was there when lowered.
 - Leave some room around the thing to change; the model draws to fit the mask.
 - A transparent sprite stays as it was outside the mask, alpha included.
+
+## 3D models
+
+`POST /v1/3d/generations` turns a picture of an object into a textured `.glb`, with
+[TripoSR](https://github.com/VAST-AI-Research/TripoSR) (MIT). It takes about 10 seconds on a
+16 GB card and suits props: chests, barrels, rocks, plants. It guesses the back from one
+picture, and it is not the tool for characters that need rigging.
+
+```bash
+curl http://127.0.0.1:7432/v1/3d/generations -F image=@chest.png -F triangles=15000
+# the model is in data[0].b64_json
+```
+
+| Field | Default | |
+|---|---|---|
+| `image` | | PNG, JPEG or WebP. Transparent around the object, or background removal is run first |
+| `triangles` | 15000 | 500 to 200000 |
+| `texture` | 1024 | side of the baked texture: 512, 1024 or 2048; 0 colours the vertices instead |
+| `height` | 1.0 | height of the model in metres |
+| `resolution` | 256 | 128 to 512: the grid the surface is found on. Higher is slower and only a little crisper |
+| `threshold` | 25 | 1 to 100: lower fills thin parts out, higher trims them |
+
+- The model is Y-up, stands on the ground at the origin and faces +Z as it faced the camera,
+  so Godot can import it as it is.
+- Use a picture of the whole object, lit evenly, seen from about eye level. A view from far
+  above makes the model lean.
+- The job takes the GPU like an image job, so chat waits for it.
+
+### Setup
+
+It needs image generation to be set up, and for pictures without transparency, background
+removal. Then, in a Python 3.10+ environment with a CUDA build of torch:
+
+```bash
+git clone https://github.com/VAST-AI-Research/TripoSR.git
+git -C TripoSR checkout 107cefdc244c39106fa830359024f6a2f1c78871   # the commit tested
+pip install "transformers==4.35.0" "huggingface-hub<0.26" omegaconf einops trimesh PyMCubes \
+  xatlas moderngl fast-simplification scipy Pillow
+```
+
+Put three files in a folder: `model.ckpt` and `config.yaml` from
+[stabilityai/TripoSR](https://huggingface.co/stabilityai/TripoSR), and `config.json` from
+[facebook/dino-vitb16](https://huggingface.co/facebook/dino-vitb16) renamed to
+`dino-config.json`. Nothing is downloaded while it runs, and TripoSR's own compiled
+dependencies are not needed.
+
+```toml
+[media.mesh]
+python    = "path/to/venv/python"
+code_dir  = "path/to/TripoSR"
+model_dir = "path/to/triposr-model"
+# script  = "scripts/media/image_to_3d.py"   # the default, relative to where Inferix runs
+```
 
 ## Video
 
@@ -1034,14 +1093,16 @@ The worker's tests run without a GPU:
   "vram_used_mb": 3963,
   "loaded_model": null,
   "available_models": [
-    {"id": "klein", "type": "image", "supports_edit": true},
+    {"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true, "loras": ["comic"]},
     {"id": "kokoro-82m", "type": "tts", "supports_edit": false, "voices": ["af_heart", "..."]},
     {"id": "stable-audio-open", "type": "sfx", "supports_edit": false}
   ]
 }
 ```
 
-- `type` is `image`, `video`, `tts` or `sfx`. A video model also lists its limits
+- `type` is `image`, `video`, `3d`, `upscale`, `tts` or `sfx`. An image model says whether it
+  makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
+  use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
   `default_size`, `default_frames`, `fps`, `output_formats`, and `steps` with its `default`
   and either a `max` or the `choices`).

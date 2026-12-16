@@ -6,6 +6,7 @@ mod lora;
 mod media;
 #[cfg(test)]
 mod media_tests;
+mod mesh;
 mod model;
 mod server;
 #[cfg(test)]
@@ -27,6 +28,7 @@ pub use media::{
 };
 #[cfg(test)]
 pub use media::{MossConfig, SFX_MODEL};
+pub use mesh::MeshConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::{ApiKey, ServerConfig};
 pub use switch::{apply_definition, apply_load_request};
