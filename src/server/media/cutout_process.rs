@@ -12,6 +12,7 @@ use tokio::process::Command;
 use tokio::sync::Semaphore;
 
 use super::cutout::Cutter;
+use super::cutout_holes::close_holes;
 use crate::config::BackgroundConfig;
 
 /// A run uses several processor cores and a few gigabytes, so pictures take turns.
@@ -55,6 +56,7 @@ impl Cutter for Rembg {
             .spawn()
             .context("background removal did not start")?;
         let mut stdin = child.stdin.take().context("the script has no input")?;
+        let source = picture.clone();
         let feed = tokio::spawn(async move {
             let written = stdin.write_all(&picture).await;
             drop(stdin);
@@ -80,6 +82,7 @@ impl Cutter for Rembg {
         if !output.stdout.starts_with(PNG_MAGIC) {
             bail!("background removal did not return a PNG");
         }
-        Ok(output.stdout.into())
+        let cut = Bytes::from(output.stdout);
+        tokio::task::spawn_blocking(move || close_holes(&source, cut)).await?
     }
 }

@@ -532,3 +532,14 @@ BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
 
 The schedules must be the shifted ones. With the unshifted grids from the model card a job
 still completes, but its clip is a different and worse one (SSIM 0.79 against the preset).
+
+## Part 21: holes in cut-outs
+
+Background removal cut light and dark details out of subjects: the white spots of a mushroom,
+both eyes of a ghost. `cutout_holes.rs` closes an enclosed hole when its colour is not the
+background's. Measured on generated props: real gaps (ring, mug handle, ladder) are within 7
+levels of the background colour, punched holes 44 or more away; the threshold is 25.
+
+- Done in Rust on the script's answer, so it works with any configured script.
+- What was transparent in the uploaded picture already is never filled.
+- Risk: a real gap through which something of another colour shows is closed.

@@ -8,6 +8,9 @@ mod child_server;
 #[cfg(test)]
 mod child_server_tests;
 pub(crate) mod cutout;
+mod cutout_holes;
+#[cfg(test)]
+mod cutout_holes_tests;
 pub(crate) mod cutout_process;
 #[cfg(test)]
 mod cutout_tests;
