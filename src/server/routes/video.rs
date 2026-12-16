@@ -16,9 +16,10 @@ use serde_json::{json, Value};
 
 use super::images::{error, random_seed};
 use crate::server::media::images::Rejected;
+use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::video::{self, VideoFormat, VideoJob};
 use crate::server::media::video_convert::{in_format, Ffmpeg};
-use crate::server::media::video_jobs::{CancelOutcome, JobInfo};
+use crate::server::media::video_jobs::VideoDetails;
 use crate::server::media::video_run::{drive, Ended, Timing};
 use crate::server::media::video_wire::{submit_body, JobState};
 use crate::server::AppState;
@@ -43,7 +44,7 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
             return error(StatusCode::BAD_REQUEST, "invalid_request_error", &message)
         }
     };
-    let Ok((id, cancel)) = state.video_jobs.create(&job, unix_now()) else {
+    let Ok((id, cancel)) = state.video_jobs.create((&job).into(), unix_now()) else {
         return error(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limit_error",
@@ -88,13 +89,13 @@ pub async fn content(State(state): State<AppState>, Path(id): Path<String>) -> R
             &format!("the job is {}, not completed", info.state.as_str()),
         );
     }
-    match state.video_jobs.clip(&id) {
+    match state.video_jobs.result(&id) {
         Some(clip) => (
             [
-                (header::CONTENT_TYPE, info.format.mime().to_string()),
+                (header::CONTENT_TYPE, info.details.format.mime().to_string()),
                 (
                     header::CONTENT_DISPOSITION,
-                    format!("inline; filename=\"{id}.{}\"", info.format.as_str()),
+                    format!("inline; filename=\"{id}.{}\"", info.details.format.as_str()),
                 ),
             ],
             clip,
@@ -139,18 +140,18 @@ fn unix_now() -> u64 {
 }
 
 /// What a client is told about a job. Nothing here names a file.
-pub(crate) fn describe(info: &JobInfo) -> Value {
+pub(crate) fn describe(info: &JobInfo<VideoDetails>) -> Value {
     let mut body = json!({
         "id": info.id,
         "object": "video.generation",
-        "model": info.model,
+        "model": info.details.model,
         "status": info.state.as_str(),
         "created": info.created,
-        "seed": info.seed,
-        "size": format!("{}x{}", info.width, info.height),
-        "frames": info.frames,
-        "fps": info.fps,
-        "format": info.format.as_str(),
+        "seed": info.details.seed,
+        "size": format!("{}x{}", info.details.width, info.details.height),
+        "frames": info.details.frames,
+        "fps": info.details.fps,
+        "format": info.details.format.as_str(),
         "progress": info.progress,
         "error": info.error,
         "poll_url": format!("/v1/video/jobs/{}", info.id),
@@ -209,20 +210,22 @@ async fn run(state: AppState, id: String, job: VideoJob, cancel: Arc<AtomicBool>
 mod tests {
     use super::*;
 
-    fn info(state: JobState) -> JobInfo {
+    fn info(state: JobState) -> JobInfo<VideoDetails> {
         JobInfo {
             id: "vid_1".into(),
-            model: "ltx".into(),
             state,
             created: 5,
             progress: Some(json!({"stage": "sampling"})),
             error: None,
-            seed: 9,
-            width: 960,
-            height: 544,
-            frames: 97,
-            fps: 24,
-            format: VideoFormat::Webm,
+            details: VideoDetails {
+                model: "ltx".into(),
+                seed: 9,
+                width: 960,
+                height: 544,
+                frames: 97,
+                fps: 24,
+                format: VideoFormat::Webm,
+            },
         }
     }
 

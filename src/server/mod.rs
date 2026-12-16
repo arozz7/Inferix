@@ -395,7 +395,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
     let switching = Arc::new(AtomicBool::new(false));
     let state = AppState {
         gpu: Arc::new(GpuSlot::new(Arc::clone(&switching))),
-        video_jobs: Arc::new(VideoJobs::new(VIDEO_KEEP)),
+        video_jobs: Arc::new(VideoJobs::new("vid", VIDEO_KEEP)),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),
