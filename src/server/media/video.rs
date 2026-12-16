@@ -10,6 +10,33 @@ use serde::Deserialize;
 use super::images::{invalid, Rejected};
 use crate::config::{MediaConfig, MediaModel};
 
+/// The file format of a clip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VideoFormat {
+    /// What `sd-server` writes: VP8 in WebM.
+    Webm,
+    /// Ogg Theora, which Godot 4 plays. Made from the WebM by `ffmpeg`.
+    Ogv,
+}
+
+impl VideoFormat {
+    /// The word clients send and see.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Webm => "webm",
+            Self::Ogv => "ogv",
+        }
+    }
+
+    /// The `Content-Type` of a clip in this format.
+    pub(crate) fn mime(self) -> &'static str {
+        match self {
+            Self::Webm => "video/webm",
+            Self::Ogv => "video/ogg",
+        }
+    }
+}
+
 /// Sides are multiples of this.
 const SIDE_STEP: u32 = 32;
 /// The shortest clip.
@@ -26,6 +53,8 @@ pub(super) struct VideoRequest {
     pub size: Option<String>,
     pub frames: Option<u32>,
     pub seed: Option<i64>,
+    /// `webm` (the default) or `ogv`.
+    pub output_format: Option<String>,
 }
 
 /// A request that has been checked.
@@ -41,6 +70,7 @@ pub(crate) struct VideoJob {
     pub fps: u32,
     pub steps: u32,
     pub seed: i64,
+    pub format: VideoFormat,
 }
 
 /// Check a request. `random_seed` is used when the client sends none, so that the seed of
@@ -77,6 +107,7 @@ pub(crate) fn prepare(
     if let Some(image) = request.image.as_deref() {
         check_image(image)?;
     }
+    let format = parse_format(request.output_format.as_deref(), media)?;
     Ok(VideoJob {
         model: model.clone(),
         prompt: request.prompt,
@@ -87,7 +118,19 @@ pub(crate) fn prepare(
         fps: limits.fps,
         steps: limits.steps,
         seed: request.seed.filter(|s| *s >= 0).unwrap_or(random_seed),
+        format,
     })
+}
+
+fn parse_format(format: Option<&str>, media: &MediaConfig) -> Result<VideoFormat, Rejected> {
+    match format {
+        None | Some("webm") => Ok(VideoFormat::Webm),
+        Some("ogv") if media.ffmpeg_path.is_some() => Ok(VideoFormat::Ogv),
+        Some("ogv") => Err(invalid(
+            "`output_format` ogv is not available: this server has no `ffmpeg` set up",
+        )),
+        Some(_) => Err(invalid("`output_format` must be webm or ogv")),
+    }
 }
 
 fn parse_size(size: Option<&str>, model: &MediaModel) -> Result<(u32, u32), Rejected> {

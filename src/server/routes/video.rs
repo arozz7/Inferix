@@ -16,7 +16,8 @@ use serde_json::{json, Value};
 
 use super::images::{error, random_seed};
 use crate::server::media::images::Rejected;
-use crate::server::media::video::{self, VideoJob};
+use crate::server::media::video::{self, VideoFormat, VideoJob};
+use crate::server::media::video_convert::{in_format, Ffmpeg};
 use crate::server::media::video_jobs::{CancelOutcome, JobInfo};
 use crate::server::media::video_run::{drive, Ended, Timing};
 use crate::server::media::video_wire::{submit_body, JobState};
@@ -88,7 +89,17 @@ pub async fn content(State(state): State<AppState>, Path(id): Path<String>) -> R
         );
     }
     match state.video_jobs.clip(&id) {
-        Some(clip) => ([(header::CONTENT_TYPE, "video/webm")], clip).into_response(),
+        Some(clip) => (
+            [
+                (header::CONTENT_TYPE, info.format.mime().to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("inline; filename=\"{id}.{}\"", info.format.as_str()),
+                ),
+            ],
+            clip,
+        )
+            .into_response(),
         None => error(
             StatusCode::GONE,
             "invalid_request_error",
@@ -139,6 +150,7 @@ pub(crate) fn describe(info: &JobInfo) -> Value {
         "size": format!("{}x{}", info.width, info.height),
         "frames": info.frames,
         "fps": info.fps,
+        "format": info.format.as_str(),
         "progress": info.progress,
         "error": info.error,
         "poll_url": format!("/v1/video/jobs/{}", info.id),
@@ -172,7 +184,18 @@ async fn run(state: AppState, id: String, job: VideoJob, cancel: Arc<AtomicBool>
         .await;
     match outcome {
         Ok(Ended::Clip(clip)) => {
-            jobs.finish(&id, JobState::Completed, Some(clip), None);
+            if job.format == VideoFormat::Ogv {
+                jobs.progress(&id, Some(json!({"stage": "converting"})));
+            }
+            // Off the GPU: only the processor works from here.
+            let ffmpeg = Ffmpeg::from_config(media);
+            match in_format(ffmpeg.as_ref(), job.format, clip).await {
+                Ok(clip) => jobs.finish(&id, JobState::Completed, Some(clip), None),
+                Err(error) => {
+                    tracing::error!(job = %id, error = %format!("{error:#}"), "video conversion failed");
+                    jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+                }
+            }
         }
         Ok(Ended::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
@@ -199,6 +222,7 @@ mod tests {
             height: 544,
             frames: 97,
             fps: 24,
+            format: VideoFormat::Webm,
         }
     }
 

@@ -66,7 +66,7 @@ pub(crate) fn build(
             models.push(json!({"id": model.name, "type": "image", "supports_edit": true}));
         }
         for model in media.video_models() {
-            models.push(video_entry(model));
+            models.push(video_entry(model, media));
         }
     }
     let speech = &media.speech;
@@ -103,8 +103,12 @@ fn tts(id: &str, voices: Value) -> Value {
 }
 
 /// A video model and what it can make. Nothing here names a file.
-fn video_entry(model: &MediaModel) -> Value {
+fn video_entry(model: &MediaModel, media: &MediaConfig) -> Value {
     let limits = &model.video;
+    let mut formats = vec!["webm"];
+    if media.ffmpeg_path.is_some() {
+        formats.push("ogv");
+    }
     json!({
         "id": model.name,
         "type": "video",
@@ -114,5 +118,6 @@ fn video_entry(model: &MediaModel) -> Value {
         "default_size": format!("{}x{}", limits.default_width, limits.default_height),
         "default_frames": limits.default_frames,
         "fps": limits.fps,
+        "output_formats": formats,
     })
 }

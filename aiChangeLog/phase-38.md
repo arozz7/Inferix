@@ -377,3 +377,42 @@ model `UD-Q4_K_XL`, 960x544, 97 frames, a starting picture.
   earlier spike with Q3 showed no flicker.
 - Risk: the Q4 margin on a 16 GB card is about 0.75 GB. Another program using video memory
   (a game, a browser with hardware acceleration) can make a job fail.
+
+## Part 16 — Video as Ogg Theora (`.ogv`) for Godot
+
+Godot 4 plays only Ogg Theora; `sd-server` writes WebM, WebP or AVI. Inferix now converts.
+
+### Changed
+- `config/media.rs`: `[media] ffmpeg_path` (unset turns `ogv` off) and `theora_quality`
+  (default 7, held to 0 to 10).
+- `server/media/video.rs`: `VideoFormat` (`webm`, `ogv`); a request may set `output_format`.
+  `ogv` without `ffmpeg_path` is a 400 that names no path; other values are a 400.
+- `server/media/video_convert.rs` (new): `Ffmpeg` runs `ffmpeg` with the WebM on stdin and the
+  Ogg on stdout (no files), `-an`, `-map_metadata -1`, bit-exact flags; 300 s limit; the
+  output must start with `OggS`. `in_format()` converts or passes the WebM on. A `Converter`
+  trait lets tests use a fake.
+- `routes/video.rs`: the conversion runs after the GPU is given back, with progress stage
+  `converting`; a failure fails the job with the usual "see the server log". The job reply
+  has `format`; `/content` answers `video/ogg` or `video/webm` with a file name.
+- `/v1/media/models` lists `output_formats` for a video model.
+- README (a section for Godot and the `[media]` rows) and `config.example.toml`.
+
+### Measured (the live clip, 960x544, 97 frames, 22 MB WebM; ffmpeg 9.1 from gyan.dev)
+| `theora_quality` | size | SSIM vs the WebM |
+|---|---|---|
+| 5 | 1.2 MB | 0.943 |
+| 7 | 2.4 MB | 0.969 |
+| 9 | 4.8 MB | 0.983 |
+
+Conversion takes 2.9 s. Piping gave a byte-identical file to converting from a file.
+
+### Tests
+`video_convert_tests.rs` (8, plus one opt-in test that runs the real ffmpeg:
+`cargo test real_ffmpeg -- --ignored` with `INFERIX_TEST_FFMPEG` and `INFERIX_TEST_WEBM`),
+one in `config/media_tests.rs`.
+
+### Assumptions and risks
+- The only readable text left in the Ogg file is the encoder name `Lavc libtheora`; no prompt,
+  path or `ffmpeg` version tag.
+- Theora decodes on the CPU in Godot; test 960x544 playback in the project.
+- Not checked: playback inside Godot itself.

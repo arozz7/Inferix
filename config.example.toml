@@ -101,6 +101,11 @@ request_timeout_secs = 900
 # [media.models.video]
 # max_frames = 97
 # max_pixels = 522240
+#
+# Ogg Theora (.ogv) video for Godot 4, converted from the WebM by ffmpeg (needs libtheora).
+# Set these under [media] above, then ask for "output_format": "ogv".
+# ffmpeg_path    = "C:/tools/ffmpeg/bin/ffmpeg.exe"
+# theora_quality = 7
 
 # Speech on POST /v1/audio/speech: Kokoro on the CPU, through sherpa-onnx 1.x (not 2.x,
 # which skips numbers and unfamiliar words). Remove the comment marks to turn it on.

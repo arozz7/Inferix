@@ -44,6 +44,9 @@ mod speech_text;
 mod speech_text_tests;
 mod speech_voices;
 pub(crate) mod video;
+pub(crate) mod video_convert;
+#[cfg(test)]
+mod video_convert_tests;
 pub(crate) mod video_jobs;
 #[cfg(test)]
 mod video_jobs_tests;

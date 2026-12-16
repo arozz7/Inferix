@@ -267,6 +267,8 @@ Full `config.toml` settings:
 | `quiet_period_secs` | `60` | Seconds without an image job before chat may take the GPUs back |
 | `startup_timeout_secs` | `600` | Longest wait for `sd-server` to start |
 | `request_timeout_secs` | `900` | Longest wait for one image job (the first on a model includes loading it) |
+| `ffmpeg_path` | unset | The `ffmpeg` program, built with `libtheora`. Unset turns `ogv` video output off |
+| `theora_quality` | `7` | Ogg Theora quality, 0 to 10 |
 
 `[[media.models]]` has one entry per image or video model: `name`, `kind` (`image` by
 default, or `video`), `args` (the `sd-server` arguments that load it) and `accepts_guidance`
@@ -577,7 +579,9 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 
 - Request fields: `prompt`, `model`, `image` (a base64 starting picture; leave it out for a
   clip from the prompt alone), `size` (`960x544`; sides in multiples of 32), `frames` (8k+1,
-  such as 25, 49, 97) and `seed`. Frames per second and steps come from the model's limits.
+  such as 25, 49, 97), `seed` and `output_format` (`webm`, the default, or `ogv`; see
+  [Ogg Theora for Godot](#ogg-theora-for-godot)). Frames per second and steps come from the
+  model's limits.
 - A job's reply has its `status`, a `progress` of stage and counts, and, once completed,
   a `content_url`. A failed job says only to look at the server log. At most four jobs may
   wait or run (429 beyond that). Jobs are kept in memory: a restart forgets them, a finished
@@ -588,6 +592,29 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 - The clips carry no prompt, settings or file paths (`--disable-image-metadata`), and
   nothing but the state, progress and the clip is taken from `sd-server`'s answer.
 - Audio is not supported: the clips are silent.
+- A job's reply names the clip's `format`, and `/content` answers with its type
+  (`video/webm` or `video/ogg`) and a file name.
+
+### Ogg Theora for Godot
+
+Godot 4 plays only Ogg Theora (`.ogv`) in its built-in video player; it dropped WebM in 4.0.
+`sd-server` cannot write `.ogv`, so Inferix converts: with `ffmpeg_path` set, a request with
+`"output_format": "ogv"` gets the clip converted by `ffmpeg` (libtheora, no audio, no
+metadata) once `sd-server` is done and the GPU is free. A 4-second 960x544 clip takes about
+3 seconds and comes out near 2.4 MB at `theora_quality = 7` (the WebM is about 22 MB);
+quality 9 is about 4.8 MB. Theora is a second lossy encoding of the WebM, so expect a
+small loss: on a test clip the SSIM against the WebM was 0.97 at quality 7 and 0.98 at 9.
+Without `ffmpeg_path`, `ogv` is refused with a 400, and `/v1/media/models` lists only
+`webm` under `output_formats`.
+
+`ffmpeg` needs the `libtheora` encoder: the "essentials" Windows build from gyan.dev has it
+(check with `ffmpeg -encoders`). Inferix does not ship it.
+
+```toml
+[media]
+ffmpeg_path    = "C:/tools/ffmpeg/bin/ffmpeg.exe"
+theora_quality = 7
+```
 
 ### Setup
 
@@ -797,7 +824,7 @@ The worker's tests run without a GPU:
 ```
 
 - `type` is `image`, `video`, `tts` or `sfx`. A video model also lists its limits
-  (`max_frames`, `max_pixels`, `default_size`, `default_frames`, `fps`).
+  (`max_frames`, `max_pixels`, `default_size`, `default_frames`, `fps`, `output_formats`).
 - Only configured models are listed. The `voices` list
   (not in the shared spec) holds the Kokoro voices, or the clip names for `zipvoice` and
   `pocket-tts`.
