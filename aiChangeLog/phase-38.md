@@ -449,3 +449,36 @@ one in `config/media_tests.rs`.
 | LTX-2.5 (default model), 640x352, 25 frames, `webm` | unchanged: silent VP8, first load from a hard drive | 435 s |
 
 No clip or job reply contained the prompt or a model path.
+
+## Part 18: Transparent pictures
+
+### Behavior
+- `POST /v1/images/background-removal` returns a picture's subject as a transparent PNG.
+- `background` (`auto`, `transparent`, `opaque`) on image generation and editing. `auto` keeps
+  an edit transparent when the first picture was. `transparent` is refused with a 400, before
+  any GPU work, when background removal is not set up.
+- Pictures with transparency are flattened onto grey before `sd-server` sees them.
+- Off until `[media.background]` names a Python and a model.
+
+### Files
+- New: `src/config/background.rs`, `src/server/media/{cutout.rs, cutout_process.rs,
+  cutout_tests.rs}`, `src/server/routes/background.rs`, `scripts/media/cutout.py`.
+- Changed: `media/{images.rs, edits.rs}`, `routes/{images.rs, mod.rs}`, `server/mod.rs`,
+  `config/{media.rs, mod.rs}`, README, `config.example.toml`.
+
+### Choice of model
+BiRefNet-lite (MIT) and ISNet general-use (Apache-2.0) were tried on four generated sprites,
+on the CPU. ISNet took 0.5 s but made a glass bottle see-through and kept part of a shadow;
+BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
+
+### Assumptions and risks
+- A drawn drop shadow can be kept as part of the subject.
+- One picture at a time; a run takes a few gigabytes of system memory.
+
+### Live test
+| request | result | time |
+|---|---|---|
+| `background-removal`, a 768x768 sprite | transparent PNG; the language model stayed loaded | 7 s |
+| generation with `background: transparent` | transparent PNG | 14 s |
+| edit of the transparent sprite ("polished gold armor") | edited, and still transparent | 12 s |
+| generation without `background` | opaque, as before | 1 s |

@@ -127,6 +127,12 @@ request_timeout_secs = 900
 # ffmpeg_path    = "C:/tools/ffmpeg/bin/ffmpeg.exe"
 # theora_quality = 7
 
+# Transparent pictures: POST /v1/images/background-removal, and "background": "transparent"
+# on the image endpoints. BiRefNet-lite on the CPU; see the README for the two downloads.
+# [media.background]
+# python = "C:/tools/bg-venv/Scripts/python.exe"
+# model  = "C:/models/birefnet-lite/model.onnx"
+
 # Speech on POST /v1/audio/speech: Kokoro on the CPU, through sherpa-onnx 1.x (not 2.x,
 # which skips numbers and unfamiliar words). Remove the comment marks to turn it on.
 # [media.speech]

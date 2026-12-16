@@ -14,6 +14,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use imagesize::ImageType;
 use serde_json::{json, Value};
 
+use super::cutout::flatten;
 use super::images::{build, invalid, parse_size, ImageJob, ImageRequest, Rejected, SIDES};
 use crate::config::MediaConfig;
 
@@ -59,6 +60,13 @@ pub(crate) fn prepare_edit(
         .into_iter()
         .map(|data| upright(data, std::mem::take(&mut rotate)))
         .collect::<Result<Vec<_>, _>>()?;
+    // The models read opaque pictures only.
+    let flat = images
+        .into_iter()
+        .map(flatten)
+        .collect::<Result<Vec<_>, _>>()?;
+    let cut_out = flat.first().is_some_and(|first| first.was_transparent);
+    let images: Vec<Bytes> = flat.into_iter().map(|flat| flat.picture).collect();
 
     let size = match fields.remove("size") {
         Some(size) => size,
@@ -85,8 +93,14 @@ pub(crate) fn prepare_edit(
         seed: number(&mut fields, "seed")?,
         response_format: fields.remove("response_format"),
         size: Some(size),
+        background: fields.remove("background"),
     };
+    // An edit of a cut-out stays one, unless the request says otherwise.
+    let keep_cut_out = cut_out
+        && media.background.is_configured()
+        && matches!(request.background.as_deref(), None | Some("auto"));
     let mut job = build(request, media, random_seed)?;
+    job.transparent |= keep_cut_out;
     if let Some((strength, picture)) = start {
         job.body = from_picture_body(&job, strength, &picture, &images);
         job.from_picture = true;
@@ -96,7 +110,7 @@ pub(crate) fn prepare_edit(
 }
 
 /// There must be a picture, and every upload must be one.
-fn check_pictures(images: &[Bytes]) -> Result<(), Rejected> {
+pub(super) fn check_pictures(images: &[Bytes]) -> Result<(), Rejected> {
     if images.is_empty() {
         return Err(invalid("`image` is required"));
     }
@@ -161,7 +175,7 @@ fn rotation(fields: &mut HashMap<String, String>) -> Result<u16, Rejected> {
 /// Phones store a photograph as the sensor saw it, with a tag saying how to turn it, which
 /// `sd-server` does not read. A picture that has to be turned is sent on as PNG; any other
 /// is passed on as it came.
-fn upright(data: Bytes, rotate: u16) -> Result<Bytes, Rejected> {
+pub(super) fn upright(data: Bytes, rotate: u16) -> Result<Bytes, Rejected> {
     let tag = orientation_tag(&data);
     if tag == Orientation::NoTransforms && rotate == 0 {
         return Ok(data);

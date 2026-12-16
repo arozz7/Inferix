@@ -8,6 +8,7 @@ use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use super::cutout::Background;
 use super::png_clean::clean_base64;
 use crate::config::{MediaConfig, MediaModel};
 
@@ -26,6 +27,7 @@ pub(super) struct ImageRequest {
     pub guidance_scale: Option<f32>,
     pub seed: Option<i64>,
     pub response_format: Option<String>,
+    pub background: Option<String>,
 }
 
 /// A request that has been checked and translated.
@@ -38,6 +40,8 @@ pub(crate) struct ImageJob {
     pub images: Vec<Bytes>,
     /// The edit starts from a picture, so `body` is for `sd-server`'s `img2img` route.
     pub from_picture: bool,
+    /// Cut the background out of the finished pictures.
+    pub transparent: bool,
     pub seed: i64,
     pub width: u32,
     pub height: u32,
@@ -93,6 +97,7 @@ pub(super) fn build(
     {
         return Err(invalid("only `response_format: b64_json` is supported"));
     }
+    let background = Background::parse(request.background.as_deref(), &media.background)?;
     let model = media.find(request.model.as_deref()).ok_or_else(|| {
         let names: Vec<&str> = media.image_models().map(|m| m.name.as_str()).collect();
         invalid(format!(
@@ -127,6 +132,7 @@ pub(super) fn build(
         }),
         images: Vec::new(),
         from_picture: false,
+        transparent: background == Background::Transparent,
         seed,
         width,
         height,
