@@ -12,6 +12,7 @@ mod server_tests;
 mod switch;
 #[cfg(test)]
 mod switch_tests;
+mod upscale;
 
 pub use backend::BackendConfig;
 pub use background::BackgroundConfig;
@@ -25,6 +26,7 @@ pub use media::{MossConfig, SFX_MODEL};
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::{ApiKey, ServerConfig};
 pub use switch::{apply_definition, apply_load_request};
+pub use upscale::UpscaleConfig;
 
 use std::path::Path;
 

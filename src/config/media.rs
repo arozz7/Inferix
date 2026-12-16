@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::background::BackgroundConfig;
+use super::upscale::UpscaleConfig;
 
 /// Settings for the media endpoints.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +35,8 @@ pub struct MediaConfig {
     pub sfx: SfxConfig,
     /// Background removal (`[media.background]`).
     pub background: BackgroundConfig,
+    /// Upscaling (`[media.upscale]`).
+    pub upscale: UpscaleConfig,
 }
 
 /// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
@@ -399,6 +402,7 @@ impl Default for MediaConfig {
             speech: SpeechConfig::default(),
             sfx: SfxConfig::default(),
             background: BackgroundConfig::default(),
+            upscale: UpscaleConfig::default(),
         }
     }
 }

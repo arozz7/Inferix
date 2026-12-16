@@ -554,3 +554,13 @@ also shown the picture as a reference.
 
 Live: grass, lava and a brick wall at 512 in 6-13 s, sand at 1024 in 21 s, all without a
 visible seam when repeated 2x2.
+
+## Part 23: upscaling
+
+`POST /v1/images/upscale`: Real-ESRGAN through `sd-cli`, at 2x or 4x. The model drops
+transparency, so alpha is split off, resized on its own and put back, and visible colour is
+spread into the invisible pixels first so that edges do not darken. The CPU is the default
+because it leaves the chat model loaded; `device=gpu` holds the GPU like an image job.
+
+Live, a 512 pixel cut-out: 2x on the CPU in 25 s with chat still Ready, 4x on the GPU in 5 s,
+transparency intact in both.

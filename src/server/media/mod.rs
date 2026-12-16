@@ -56,6 +56,10 @@ mod speech_voices;
 pub(crate) mod tileable;
 #[cfg(test)]
 mod tileable_tests;
+pub(crate) mod upscale;
+pub(crate) mod upscale_process;
+#[cfg(test)]
+mod upscale_tests;
 pub(crate) mod video;
 pub(crate) mod video_convert;
 #[cfg(test)]

@@ -8,6 +8,7 @@ pub mod models;
 pub mod openai;
 pub mod sfx;
 pub mod speech;
+pub mod upscale;
 pub mod video;
 
 use axum::http::StatusCode;

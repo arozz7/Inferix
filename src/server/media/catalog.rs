@@ -69,6 +69,16 @@ pub(crate) fn build(
             models.push(video_entry(model, media));
         }
     }
+    if media.upscale.is_configured() {
+        let mut devices = vec!["cpu"];
+        if media.is_configured() {
+            devices.push("gpu");
+        }
+        models.push(json!({
+            "id": "upscaler", "type": "upscale", "supports_edit": false,
+            "scales": [2, 4], "devices": devices,
+        }));
+    }
     let speech = &media.speech;
     let clips = speech
         .voices_dir
