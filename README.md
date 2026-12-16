@@ -784,14 +784,16 @@ default_height = 480
 max_pixels     = 414720
 
 [media.models.video.sigmas]
-"4" = [1.0, 0.681872, 0.205019, 0.036496, 0.0]
-"6" = [1.0, 0.825217, 0.471725, 0.147401, 0.049626, 0.015517, 0.0]
-"8" = [1.0, 0.931506, 0.839236, 0.703462, 0.5, 0.296538, 0.160764, 0.068494, 0.0]
+"4" = [1.0, 0.962575853, 0.755781889, 0.312497854, 0.0]
+"6" = [1.0, 0.982655942, 0.914642572, 0.674755692, 0.385223746, 0.159055337, 0.0]
+"8" = [1.0, 0.993909776, 0.9842875, 0.966063678, 0.923076928, 0.834942341, 0.696852028, 0.468753338, 0.0]
 ```
 
 - A 5-second 864x480 clip on a 16 GB card: about 1 min 40 s at 8 steps, 1 min 25 s at 6 and
   1 min 5 s at 4, against 4 min 25 s for H3 at 20 steps. At 4 steps the framing suffers.
-- The schedules are the ones published with the model.
+- The schedules are the values behind `sd-server`'s `hyperflow-h3-flash-*` presets: the grids
+  published with the model, with its shift of 12 applied. The unshifted grids from the model
+  card make clips too, but not the right ones.
 - It is under the same licence as MiniMax H3.
 
 ## Speech
