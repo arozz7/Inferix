@@ -119,3 +119,32 @@ fn a_completed_job_without_a_webm_is_an_error() {
     job["result"]["b64_json"] = json!("");
     assert!(report(&job).is_err());
 }
+
+#[test]
+fn a_schedule_goes_to_sd_server_only_when_the_job_has_one() {
+    let mut job = prepare(br#"{"prompt":"x","seed":1}"#, &schedule_media(), 1).unwrap();
+    assert!(submit_body(&job)["sample_params"]
+        .get("custom_sigmas")
+        .is_none());
+
+    job.steps = 2;
+    job.sigmas = Some(vec![1.0, 0.25, 0.0]);
+    let body = submit_body(&job);
+    assert_eq!(
+        body["sample_params"]["custom_sigmas"],
+        serde_json::json!([1.0, 0.25, 0.0])
+    );
+    assert_eq!(body["sample_params"]["sample_steps"], 2);
+}
+
+fn schedule_media() -> crate::config::MediaConfig {
+    crate::config::MediaConfig {
+        sd_server_path: Some("sd-server".into()),
+        models: vec![crate::config::MediaModel {
+            name: "ltx".into(),
+            kind: crate::config::MediaKind::Video,
+            ..crate::config::MediaModel::default()
+        }],
+        ..crate::config::MediaConfig::default()
+    }
+}

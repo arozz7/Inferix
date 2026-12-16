@@ -506,3 +506,29 @@ BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
 |---|---|---|
 | a crown on a transparent knight sprite | crown added, still transparent; 0 of 533,455 pixels changed outside the mask | 20 s |
 | red potion to green | liquid changed; 0 of 510,065 pixels changed outside the mask | 3 s |
+
+## Part 20: Steps per video request, and a fast H3
+
+### Behavior
+- `/v1/video/generations` takes `steps`. Without it the model's configured number is used, as
+  before. A model allows 1 to `max_steps` (default 50).
+- A video model can list `sigmas`: a noise schedule for each number of steps it supports. A
+  request may then ask only for those numbers, and the schedule is sent to `sd-server` as
+  `custom_sigmas`. This is what a distilled model such as HyperFlow H3 Flash needs.
+- Schedules are checked when the config is read. `/v1/media/models` reports each video
+  model's steps.
+
+### Files
+- `config/media.rs`, `server/media/{video.rs, video_wire.rs, catalog.rs}` and their tests;
+  README.
+
+### Live test
+| request | result | time |
+|---|---|---|
+| fast H3, no `steps` (8), 5 s at 864x480 | matches the `sd-cli` preset clip, SSIM 0.991 | 132 s, first job |
+| fast H3, `steps: 6` | matches the `sd-cli` preset clip, SSIM 0.992 | 84 s |
+| fast H3, `steps: 5` | refused: "`steps` must be 4, 6 or 8 for this model" | |
+| H3, `steps: 10`, 2.3 s at 640x352 | completed | 56 s |
+
+The schedules must be the shifted ones. With the unshifted grids from the model card a job
+still completes, but its clip is a different and worse one (SSIM 0.79 against the preset).

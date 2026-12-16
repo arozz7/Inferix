@@ -137,3 +137,33 @@ fn a_model_that_makes_sound_needs_ffmpeg() {
         Ok(())
     );
 }
+
+fn with_schedules(steps: u32, schedules: &str) -> Result<(), String> {
+    parse(&format!(
+        "[[models]]\nname = \"fast\"\nkind = \"video\"\n[models.video]\nsteps = {steps}\n[models.video.sigmas]\n{schedules}\n"
+    ))
+    .check()
+}
+
+#[test]
+fn schedules_that_fit_their_steps_pass() {
+    assert_eq!(with_schedules(2, "\"2\" = [1.0, 0.4, 0.0]"), Ok(()));
+}
+
+#[test]
+fn a_schedule_of_the_wrong_length_is_refused_at_startup() {
+    let message = with_schedules(2, "\"2\" = [1.0, 0.0]").unwrap_err();
+    assert!(message.contains("needs 3 values"), "{message}");
+}
+
+#[test]
+fn a_schedule_key_that_is_not_a_number_is_refused_at_startup() {
+    let message = with_schedules(2, "fast = [1.0, 0.4, 0.0]").unwrap_err();
+    assert!(message.contains("`fast`"), "{message}");
+}
+
+#[test]
+fn default_steps_without_a_schedule_are_refused_at_startup() {
+    let message = with_schedules(8, "\"2\" = [1.0, 0.4, 0.0]").unwrap_err();
+    assert!(message.contains("steps = 8"), "{message}");
+}

@@ -640,7 +640,7 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 - Request fields: `prompt`, `model`, `image` (a base64 starting picture; leave it out for a
   clip from the prompt alone), `size` (`960x544`; sides in multiples of 32), `frames` (the
   counts depend on the model: 8k+1 for LTX, such as 25, 49, 97; 17k+5 for MiniMax H3, such
-  as 56 or 124), `seed` and `output_format` (`webm`, the default, or `ogv`; see
+  as 56 or 124), `steps` (more is slower; see each model for what it takes), `seed` and `output_format` (`webm`, the default, or `ogv`; see
   [Ogg Theora for Godot](#ogg-theora-for-godot)). Frames per second and steps come from the
   model's limits.
 - A job's reply has its `status`, a `progress` of stage and counts, and, once completed,
@@ -754,6 +754,47 @@ max_pixels     = 414720  # 864 x 480
   minutes from a SATA SSD and much longer from a hard drive, so keep them on an SSD.
 - **Licence:** MiniMax H3 has its own licence, which by default does not cover some countries
   and regions. Read it, and get what it requires, before you use the model.
+
+### MiniMax H3, fast
+
+[HyperFlow H3 Flash](https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash) is a distilled
+H3 that needs 4 to 8 steps instead of 20. It uses the same text encoder and VAEs, so it is one
+more file (Q4_K_M, 9 GB) and one more model entry. It only works on the noise schedules it was
+trained for, so the entry lists them, and a request may ask for those numbers of steps:
+
+```toml
+[[media.models]]
+name = "minimax-h3-fast"
+kind = "video"
+args = ["--diffusion-model", "C:/models/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+        "--llm", "C:/models/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+        "--vae", "C:/models/minimax_h3_video_vae_fp16.safetensors",
+        "--audio-vae", "C:/models/minimax_h3_audio_vae_fp32.safetensors",
+        "--backend", "cuda0", "--offload-to-cpu", "--rng", "cpu", "--cfg-scale", "1"]
+
+[media.models.video]
+steps          = 8
+frame_step     = 17
+frame_offset   = 5
+min_frames     = 22
+default_frames = 124
+max_frames     = 124
+default_width  = 864
+default_height = 480
+max_pixels     = 414720
+
+[media.models.video.sigmas]
+"4" = [1.0, 0.962575853, 0.755781889, 0.312497854, 0.0]
+"6" = [1.0, 0.982655942, 0.914642572, 0.674755692, 0.385223746, 0.159055337, 0.0]
+"8" = [1.0, 0.993909776, 0.9842875, 0.966063678, 0.923076928, 0.834942341, 0.696852028, 0.468753338, 0.0]
+```
+
+- A 5-second 864x480 clip on a 16 GB card: about 1 min 40 s at 8 steps, 1 min 25 s at 6 and
+  1 min 5 s at 4, against 4 min 25 s for H3 at 20 steps. At 4 steps the framing suffers.
+- The schedules are the values behind `sd-server`'s `hyperflow-h3-flash-*` presets: the grids
+  published with the model, with its shift of 12 applied. The unshifted grids from the model
+  card make clips too, but not the right ones.
+- It is under the same licence as MiniMax H3.
 
 ## Speech
 
@@ -929,7 +970,8 @@ The worker's tests run without a GPU:
 
 - `type` is `image`, `video`, `tts` or `sfx`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
-  `default_size`, `default_frames`, `fps`, `output_formats`).
+  `default_size`, `default_frames`, `fps`, `output_formats`, and `steps` with its `default`
+  and either a `max` or the `choices`).
 - Only configured models are listed. The `voices` list
   (not in the shared spec) holds the Kokoro voices, or the clip names for `zipvoice` and
   `pocket-tts`.

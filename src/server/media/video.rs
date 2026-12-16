@@ -52,6 +52,8 @@ pub(super) struct VideoRequest {
     pub size: Option<String>,
     pub frames: Option<u32>,
     pub seed: Option<i64>,
+    /// Denoising steps. Without it the model's own number is used.
+    pub steps: Option<u32>,
     /// `webm` (the default) or `ogv`.
     pub output_format: Option<String>,
 }
@@ -68,6 +70,8 @@ pub(crate) struct VideoJob {
     pub frames: u32,
     pub fps: u32,
     pub steps: u32,
+    /// The noise schedule for those steps, for a model that needs a particular one.
+    pub sigmas: Option<Vec<f64>>,
     pub seed: i64,
     pub format: VideoFormat,
 }
@@ -109,6 +113,8 @@ pub(crate) fn prepare(
         }
         check_image(image)?;
     }
+    let steps = request.steps.unwrap_or(limits.steps);
+    check_steps(steps, limits)?;
     let format = parse_format(request.output_format.as_deref(), media)?;
     Ok(VideoJob {
         model: model.clone(),
@@ -118,7 +124,8 @@ pub(crate) fn prepare(
         height,
         frames,
         fps: limits.fps,
-        steps: limits.steps,
+        steps,
+        sigmas: limits.schedule(steps).map(<[f64]>::to_vec),
         seed: request.seed.filter(|s| *s >= 0).unwrap_or(random_seed),
         format,
     })
@@ -173,6 +180,29 @@ fn check_frames(frames: u32, limits: &VideoLimits) -> Result<(), Rejected> {
         )));
     }
     Ok(())
+}
+
+fn check_steps(steps: u32, limits: &VideoLimits) -> Result<(), Rejected> {
+    let choices = limits.step_choices();
+    let Some((last, rest)) = choices.split_last() else {
+        if (1..=limits.max_steps).contains(&steps) {
+            return Ok(());
+        }
+        return Err(invalid(format!(
+            "`steps` must be from 1 to {}",
+            limits.max_steps
+        )));
+    };
+    if choices.contains(&steps) {
+        return Ok(());
+    }
+    let rest: Vec<String> = rest.iter().map(ToString::to_string).collect();
+    let listed = if rest.is_empty() {
+        last.to_string()
+    } else {
+        format!("{} or {last}", rest.join(", "))
+    };
+    Err(invalid(format!("`steps` must be {listed} for this model")))
 }
 
 fn check_image(image: &str) -> Result<(), Rejected> {
