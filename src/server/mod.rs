@@ -10,6 +10,7 @@
 //! | POST   | `/v1/images/generations` | OpenAI    |
 //! | POST   | `/v1/images/background-removal` | Inferix |
 //! | POST   | `/v1/images/upscale` | Inferix |
+//! | POST   | `/v1/images/similarity` | Inferix |
 //! | POST   | `/v1/3d/generations` | Inferix |
 //! | POST   | `/v1/video/generations`  | Inferix   |
 //! | GET    | `/health`                | both      |
@@ -284,6 +285,7 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::background::create),
         )
         .route("/v1/images/upscale", post(routes::upscale::create))
+        .route("/v1/images/similarity", post(routes::similarity::create))
         .route("/v1/3d/generations", post(routes::mesh::create))
         .route("/v1/3d/jobs/:id", get(routes::mesh::status))
         .route("/v1/3d/jobs/:id/content", get(routes::mesh::content))

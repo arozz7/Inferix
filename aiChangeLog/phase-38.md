@@ -618,3 +618,25 @@ Assumptions and risks:
 - A `.glb` from trellis-cli is scaled and placed by adding a root node. This expects a Y-up
   model without node transforms, which is what that version writes.
 - Facing was checked on a chest and an armchair; it is not enforced.
+
+## Part 27: picture similarity
+
+`POST /v1/images/similarity` scores up to 32 pictures against a reference with DINOv3 ViT-S/16
+(ONNX), run on the CPU by a small Python script, once per request.
+
+Files created: `src/config/similarity.rs`, `src/server/media/{similarity,similarity_process}.rs`
+(+ tests), `src/server/routes/similarity.rs`, `scripts/media/similarity.py`,
+`docs/images/similarity.jpg`.
+Files modified: `src/config/{mod,media}.rs`, `src/server/media/{mod,edits,catalog}.rs`,
+`src/server/{mod.rs,routes/mod.rs}`, `README.md`.
+Refactor: the check of one uploaded picture is its own function in `edits.rs`, so that a route
+with its own picture count can use it.
+
+Measured through the API: 0.99 for a sprite against its cut-out, 0.84-0.88 against masked edits
+of it, 0.11 against an unrelated prop; 7 candidates in 0.9 s including starting Python. ViT-B
+was tried too: twice as slow and no better at telling these apart.
+
+Assumptions and risks:
+- Scores are returned raw. No threshold is built in.
+- One view of a 3D model is not enough to judge it (0.58 front, 0.78 three-quarter), so an
+  automatic check of 3D results will need several renders.

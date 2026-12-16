@@ -149,18 +149,23 @@ pub(super) fn check_pictures(images: &[Bytes]) -> Result<(), Rejected> {
     if images.len() > MAX_PICTURES {
         return Err(invalid(format!("at most {MAX_PICTURES} pictures")));
     }
-    for data in images {
-        let known = matches!(
-            imagesize::image_type(data),
-            Ok(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
-        );
-        let size = imagesize::blob_size(data)
-            .ok()
-            .filter(|size| known && size.width > 0 && size.height > 0)
-            .ok_or_else(|| invalid("`image` must be a PNG, JPEG or WebP picture"))?;
-        if size.width.saturating_mul(size.height) > MAX_PIXELS {
-            return Err(invalid("`image` must not be over 64 megapixels"));
-        }
+    images
+        .iter()
+        .try_for_each(|data| check_picture(data, "`image`"))
+}
+
+/// One upload must be a picture of a sane size. `field` names it in the refusal.
+pub(super) fn check_picture(data: &[u8], field: &str) -> Result<(), Rejected> {
+    let known = matches!(
+        imagesize::image_type(data),
+        Ok(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
+    );
+    let size = imagesize::blob_size(data)
+        .ok()
+        .filter(|size| known && size.width > 0 && size.height > 0)
+        .ok_or_else(|| invalid(format!("{field} must be a PNG, JPEG or WebP picture")))?;
+    if size.width.saturating_mul(size.height) > MAX_PIXELS {
+        return Err(invalid(format!("{field} must not be over 64 megapixels")));
     }
     Ok(())
 }

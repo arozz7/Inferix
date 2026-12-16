@@ -11,6 +11,7 @@ mod model;
 mod server;
 #[cfg(test)]
 mod server_tests;
+mod similarity;
 mod switch;
 #[cfg(test)]
 mod switch_tests;
@@ -33,6 +34,7 @@ pub use mesh::MeshConfig;
 pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::{ApiKey, ServerConfig};
+pub use similarity::SimilarityConfig;
 pub use switch::{apply_definition, apply_load_request};
 pub use upscale::UpscaleConfig;
 
