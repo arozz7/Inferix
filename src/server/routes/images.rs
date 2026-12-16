@@ -18,6 +18,7 @@ use crate::server::media::cutout::cut_reply;
 use crate::server::media::cutout_process::Rembg;
 use crate::server::media::edits::prepare_edit;
 use crate::server::media::images::{self, ImageJob, Rejected};
+use crate::server::media::masks::paste_reply;
 use crate::server::AppState;
 
 /// `POST /v1/images/generations`
@@ -134,6 +135,12 @@ async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
         cut_reply(&cutter, &mut reply)
             .await
             .context("the picture was made, but its background could not be removed")?;
+    }
+    // Last, so that outside the mask nothing at all has touched the picture.
+    if let Some(paste) = job.paste {
+        reply =
+            tokio::task::spawn_blocking(move || paste_reply(&paste, &mut reply).map(|()| reply))
+                .await??;
     }
     Ok(reply)
 }

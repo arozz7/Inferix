@@ -482,3 +482,21 @@ BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
 | generation with `background: transparent` | transparent PNG | 14 s |
 | edit of the transparent sprite ("polished gold armor") | edited, and still transparent | 12 s |
 | generation without `background` | opaque, as before | 1 s |
+
+## Part 19: Masks on image edits
+
+### Behavior
+- `/v1/images/edits` accepts `mask` (OpenAI convention: transparent where the edit happens).
+- The edit goes to `sd-server`'s `img2img` route with the mask, and with the picture also as
+  a reference image: tried by hand first, the model did poorly without the reference.
+- `sd-server` changes pixels outside its mask, so the answer is pasted into the original:
+  outside the mask the reply is identical to the upload, alpha included.
+- `size` is refused with a mask; the result has the picture's size.
+
+### Files
+- New: `src/server/media/{masks.rs, masks_tests.rs}`.
+- Changed: `media/{edits.rs, images.rs, mod.rs}`, `routes/images.rs`, README.
+
+### Assumptions and risks
+- In a large picture with a small mask, the model works on the whole picture scaled to about
+  a megapixel, so the changed area can be softer than its surroundings.

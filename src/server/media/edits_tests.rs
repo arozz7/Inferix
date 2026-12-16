@@ -93,7 +93,7 @@ fn a_picture_too_large_for_sd_server_is_refused() {
 }
 
 #[test]
-fn too_many_pictures_and_masks_are_refused() {
+fn too_many_pictures_and_an_unreadable_mask_are_refused() {
     let five = [(); 4].map(|_| picture("image", 64, 64));
     assert!(matches!(edit(&five), Err(Rejected::Invalid(m)) if m.contains("at most 4")));
     let mask = [picture("mask", 1024, 1024)];

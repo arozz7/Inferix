@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::cutout::Background;
+use super::masks::PasteBack;
 use super::png_clean::clean_base64;
 use crate::config::{MediaConfig, MediaModel};
 
@@ -42,6 +43,8 @@ pub(crate) struct ImageJob {
     pub from_picture: bool,
     /// Cut the background out of the finished pictures.
     pub transparent: bool,
+    /// For a masked edit: the picture to paste the results back into.
+    pub paste: Option<PasteBack>,
     pub seed: i64,
     pub width: u32,
     pub height: u32,
@@ -133,6 +136,7 @@ pub(super) fn build(
         images: Vec::new(),
         from_picture: false,
         transparent: background == Background::Transparent,
+        paste: None,
         seed,
         width,
         height,
