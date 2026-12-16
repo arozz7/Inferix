@@ -63,7 +63,7 @@ pub(crate) fn build(
     let mut models: Vec<Value> = Vec::new();
     if media.sd_server_path.is_some() {
         for model in media.image_models() {
-            models.push(json!({"id": model.name, "type": "image", "supports_edit": true}));
+            models.push(json!({"id": model.name, "type": "image", "supports_edit": true, "supports_tileable": true}));
         }
         for model in media.video_models() {
             models.push(video_entry(model, media));

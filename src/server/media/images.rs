@@ -29,6 +29,9 @@ pub(super) struct ImageRequest {
     pub seed: Option<i64>,
     pub response_format: Option<String>,
     pub background: Option<String>,
+    /// Make the picture repeat without seams. Generations only.
+    #[serde(default)]
+    pub tileable: bool,
 }
 
 /// A request that has been checked and translated.
@@ -43,6 +46,8 @@ pub(crate) struct ImageJob {
     pub from_picture: bool,
     /// Cut the background out of the finished pictures.
     pub transparent: bool,
+    /// Repair the finished picture so that it repeats without seams.
+    pub tileable: bool,
     /// For a masked edit: the picture to paste the results back into.
     pub paste: Option<PasteBack>,
     pub seed: i64,
@@ -120,6 +125,10 @@ pub(super) fn build(
         return Err(invalid("`steps` must be from 1 to 100"));
     }
 
+    if request.tileable {
+        check_tileable(background, count, width, height)?;
+    }
+
     let seed = request.seed.filter(|s| *s >= 0).unwrap_or(random_seed);
     let mut ignored = Vec::new();
     let extra = extra_args(&request, model, seed, &mut ignored);
@@ -136,12 +145,34 @@ pub(super) fn build(
         images: Vec::new(),
         from_picture: false,
         transparent: background == Background::Transparent,
+        tileable: request.tileable,
         paste: None,
         seed,
         width,
         height,
         ignored,
     })
+}
+
+fn check_tileable(
+    background: Background,
+    count: u32,
+    width: u32,
+    height: u32,
+) -> Result<(), Rejected> {
+    if background == Background::Transparent {
+        return Err(invalid("a `tileable` picture cannot be transparent"));
+    }
+    if count != 1 {
+        return Err(invalid("`n` must be 1 for a `tileable` picture"));
+    }
+    let suits = |side: u32| side >= 256 && side.is_multiple_of(16);
+    if !suits(width) || !suits(height) {
+        return Err(invalid(
+            "`size` of a `tileable` picture must have sides from 256, in steps of 16",
+        ));
+    }
+    Ok(())
 }
 
 /// The settings that have no OpenAI field.

@@ -13,6 +13,7 @@ use tokio::process::Command;
 use super::child_server::ChildServer;
 use crate::config::{MediaConfig, MediaModel};
 use crate::server::media::images::from_sdapi;
+use crate::server::media::tileable::{self, Painter};
 use crate::server::media::video_wire::job_id;
 
 /// The command that runs `sd-server` for one model, on loopback only.
@@ -53,6 +54,22 @@ pub(super) fn add_to_path(command: &mut Command, ffmpeg: Option<&Path>, path: Op
             command.env("PATH", joined);
         }
         Err(error) => tracing::warn!(%error, "could not add ffmpeg to the PATH of sd-server"),
+    }
+}
+
+/// The image model, as the seam repairs see it. `timeout` is for each picture.
+struct SdPainter<'a> {
+    process: &'a SdProcess,
+    timeout: Duration,
+}
+
+impl Painter for SdPainter<'_> {
+    async fn generate(&self, body: &Value) -> Result<Value> {
+        self.process.generate(body, self.timeout).await
+    }
+
+    async fn inpaint(&self, body: &Value) -> Result<Value> {
+        self.process.edit_from_picture(body, self.timeout).await
     }
 }
 
@@ -139,6 +156,15 @@ impl SdProcess {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
         Ok(from_sdapi(&answer, created))
+    }
+
+    /// Generate a picture that repeats without seams; `body` is for a generation.
+    pub(crate) async fn generate_tileable(&self, body: &Value, timeout: Duration) -> Result<Value> {
+        let painter = SdPainter {
+            process: self,
+            timeout,
+        };
+        tileable::make(&painter, body).await
     }
 
     /// Start a video job and return its id. `body` is from `video_wire::submit_body`.
