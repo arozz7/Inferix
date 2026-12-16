@@ -15,7 +15,9 @@ mod switch_tests;
 pub use backend::BackendConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
-pub use media::{MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, MOSS_MODEL};
+pub use media::{
+    MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, VideoLimits, MOSS_MODEL,
+};
 #[cfg(test)]
 pub use media::{MossConfig, SFX_MODEL};
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
@@ -129,7 +131,12 @@ pub struct CliOverrides {
 pub fn load_from_file(path: &Path) -> Result<AppConfig> {
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read config file: {}", path.display()))?;
-    toml::from_str(&raw).with_context(|| format!("invalid TOML in config file: {}", path.display()))
+    let config: AppConfig = toml::from_str(&raw)
+        .with_context(|| format!("invalid TOML in config file: {}", path.display()))?;
+    if let Err(problem) = config.media.check() {
+        anyhow::bail!("invalid [media] settings in {}: {problem}", path.display());
+    }
+    Ok(config)
 }
 
 #[cfg(test)]

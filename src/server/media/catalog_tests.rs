@@ -222,6 +222,7 @@ fn video_models_are_listed_with_their_limits_and_no_paths() {
         json!([
             {"id": "klein", "type": "image", "supports_edit": true},
             {"id": "ltx", "type": "video", "supports_edit": false, "max_frames": 97,
+             "min_frames": 9, "frame_step": 8, "frame_offset": 1, "image_input": true,
              "max_pixels": 522_240, "default_size": "960x544", "default_frames": 97, "fps": 24,
              "output_formats": ["webm"]}
         ])

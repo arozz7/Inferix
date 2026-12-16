@@ -76,3 +76,64 @@ fn ogv_output_is_off_until_ffmpeg_is_named_and_quality_defaults_to_7() {
     assert!(media.ffmpeg_path.is_some());
     assert_eq!(media.theora_quality, 9);
 }
+
+fn check_video(settings: &str) -> Result<(), String> {
+    parse(&format!(
+        "{settings}\n[[models]]\nname = \"h3\"\nkind = \"video\"\n"
+    ))
+    .check()
+}
+
+#[test]
+fn a_video_model_has_ltx_frame_counts_and_takes_a_picture_unless_it_says_otherwise() {
+    let video = parse("[[models]]\nname = \"ltx\"\nkind = \"video\"\n").models[0]
+        .video
+        .clone();
+
+    assert_eq!(
+        (video.frame_step, video.frame_offset, video.min_frames),
+        (8, 1, 9)
+    );
+    assert!(video.image_input);
+}
+
+#[test]
+fn the_default_video_limits_pass_the_check() {
+    assert_eq!(check_video(""), Ok(()));
+}
+
+#[test]
+fn default_frames_that_break_the_models_own_rule_are_refused_at_startup() {
+    let media = parse(
+        "[[models]]\nname = \"h3\"\nkind = \"video\"\n[models.video]\nframe_step = 17\nframe_offset = 5\nmin_frames = 22\n",
+    );
+
+    let message = media.check().unwrap_err();
+
+    assert!(
+        message.contains("h3") && message.contains("default_frames"),
+        "{message}"
+    );
+}
+
+#[test]
+fn default_frames_over_the_limit_and_a_step_of_zero_are_refused_at_startup() {
+    let over =
+        parse("[[models]]\nname = \"v\"\nkind = \"video\"\n[models.video]\nmax_frames = 49\n");
+    assert!(over.check().unwrap_err().contains("max_frames"));
+
+    let zero =
+        parse("[[models]]\nname = \"v\"\nkind = \"video\"\n[models.video]\nframe_step = 0\n");
+    assert!(zero.check().unwrap_err().contains("frame_step"));
+}
+
+#[test]
+fn a_model_that_makes_sound_needs_ffmpeg() {
+    let model = "[[models]]\nname = \"h3\"\nkind = \"video\"\nargs = [\"--audio-vae\", \"a.safetensors\"]\n";
+
+    assert!(parse(model).check().unwrap_err().contains("ffmpeg_path"));
+    assert_eq!(
+        parse(&format!("ffmpeg_path = \"ffmpeg\"\n{model}")).check(),
+        Ok(())
+    );
+}

@@ -149,7 +149,12 @@ fn ffmpeg_reads_stdin_writes_stdout_and_keeps_no_metadata() {
     let has = |a: &str| args.iter().any(|x| x == a);
 
     assert!(has("pipe:0") && has("pipe:1") && has("libtheora"));
-    assert!(has("-an") && has("-map_metadata") && has("+bitexact"));
+    assert!(has("-map_metadata") && has("+bitexact"));
+    // Sound is kept when the clip has some (`?`: a clip without is fine), and neither
+    // stream carries ffmpeg's version tag.
+    assert!(!has("-an"));
+    assert!(has("0:v:0") && has("0:a:0?") && has("libvorbis"));
+    assert!(has("-flags:v") && has("-flags:a"));
     // The quality is held to Theora's range.
     let q = args.iter().position(|a| a == "-q:v").unwrap();
     assert_eq!(args[q + 1], "10");
@@ -161,7 +166,8 @@ fn without_a_path_there_is_no_converter() {
 }
 
 /// Runs the real `ffmpeg` on a real WebM. Needs `INFERIX_TEST_FFMPEG` (the program) and
-/// `INFERIX_TEST_WEBM` (a clip), so it is skipped unless asked for:
+/// `INFERIX_TEST_WEBM` (a clip; set `INFERIX_TEST_WEBM_HAS_AUDIO=1` if it has sound), so it
+/// is skipped unless asked for:
 /// `cargo test real_ffmpeg -- --ignored`.
 #[tokio::test]
 #[ignore = "needs ffmpeg and a WebM clip"]
@@ -185,10 +191,13 @@ async fn real_ffmpeg_makes_a_theora_clip_from_a_webm() {
         .unwrap();
 
     assert!(ogv.starts_with(b"OggS"));
-    assert!(ogv.len() < webm.len());
+    let contains = |needle: &[u8]| ogv.windows(needle.len()).any(|w| w == needle);
+    let has_audio = std::env::var("INFERIX_TEST_WEBM_HAS_AUDIO").is_ok();
+    assert!(contains(b"\x80theora"));
+    assert_eq!(contains(b"\x01vorbis"), has_audio);
     assert!(
-        !ogv.windows(8).any(|w| w == b"Lavf6"),
-        "ffmpeg's version tag must be gone"
+        !contains(b"Lavf6") && !contains(b"Lavc6"),
+        "ffmpeg's version tags must be gone"
     );
     std::fs::write(std::env::temp_dir().join("inferix-test.ogv"), &ogv).unwrap();
 }

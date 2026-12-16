@@ -1,5 +1,6 @@
 //! A managed `sd-server` child process, serving one image model.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -36,6 +37,25 @@ pub(super) fn sd_server_command(
     command
 }
 
+/// Put the folder of `ffmpeg` first on the command's `PATH`: `sd-server` runs `ffmpeg` to
+/// save a clip with sound. A bare program name is on the path already, or nowhere.
+pub(super) fn add_to_path(command: &mut Command, ffmpeg: Option<&Path>, path: Option<OsString>) {
+    let Some(folder) = ffmpeg
+        .and_then(Path::parent)
+        .filter(|folder| !folder.as_os_str().is_empty())
+    else {
+        return;
+    };
+    let rest = path.unwrap_or_default();
+    let folders = std::iter::once(folder.to_path_buf()).chain(std::env::split_paths(&rest));
+    match std::env::join_paths(folders) {
+        Ok(joined) => {
+            command.env("PATH", joined);
+        }
+        Err(error) => tracing::warn!(%error, "could not add ffmpeg to the PATH of sd-server"),
+    }
+}
+
 /// A running `sd-server`.
 pub(crate) struct SdProcess {
     server: ChildServer,
@@ -57,7 +77,12 @@ impl SdProcess {
             .with_context(|| format!("failed to create {}", output_dir.display()))?;
 
         tracing::info!(model = %model.name, binary = %binary.display(), "starting sd-server");
-        let command = sd_server_command(binary, &model.args, port, output_dir);
+        let mut command = sd_server_command(binary, &model.args, port, output_dir);
+        add_to_path(
+            &mut command,
+            media.ffmpeg_path.as_deref(),
+            std::env::var_os("PATH"),
+        );
         let timeout = Duration::from_secs(media.startup_timeout_secs);
         let server = ChildServer::start(command, "sd-server", port, "/v1/models", timeout).await?;
         Ok(SdProcess { server })

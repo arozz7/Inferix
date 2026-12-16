@@ -102,6 +102,26 @@ request_timeout_secs = 900
 # max_frames = 97
 # max_pixels = 522240
 #
+# Video with sound: MiniMax H3. Needs ffmpeg_path (below); see the README for its licence.
+# [[media.models]]
+# name = "minimax-h3"
+# kind = "video"
+# args = ["--diffusion-model", "C:/models/minimax_h3_fl2va_pruned-Q4_K.gguf",
+#         "--llm", "C:/models/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+#         "--vae", "C:/models/minimax_h3_video_vae_fp16.safetensors",
+#         "--audio-vae", "C:/models/minimax_h3_audio_vae_fp32.safetensors",
+#         "--backend", "cuda0", "--offload-to-cpu", "--rng", "cpu", "--cfg-scale", "1"]
+# [media.models.video]
+# steps = 20
+# frame_step = 17
+# frame_offset = 5
+# min_frames = 22
+# default_frames = 124
+# max_frames = 124
+# default_width = 864
+# default_height = 480
+# max_pixels = 414720
+#
 # Ogg Theora (.ogv) video for Godot 4, converted from the WebM by ffmpeg (needs libtheora).
 # Set these under [media] above, then ask for "output_format": "ogv".
 # ffmpeg_path    = "C:/tools/ffmpeg/bin/ffmpeg.exe"
