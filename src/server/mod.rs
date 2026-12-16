@@ -8,6 +8,7 @@
 //! | POST   | `/v1/chat/completions`   | OpenAI    |
 //! | POST   | `/v1/messages`           | Anthropic |
 //! | POST   | `/v1/images/generations` | OpenAI    |
+//! | POST   | `/v1/images/background-removal` | Inferix |
 //! | POST   | `/v1/video/generations`  | Inferix   |
 //! | GET    | `/health`                | both      |
 //! | GET    | `/metrics`               | Prometheus|
@@ -275,6 +276,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/messages", post(routes::anthropic::create_message))
         .route("/v1/images/generations", post(routes::images::generations))
         .route("/v1/images/edits", post(routes::images::edits))
+        .route(
+            "/v1/images/background-removal",
+            post(routes::background::create),
+        )
         .route("/v1/video/generations", post(routes::video::create))
         .route("/v1/video/jobs/:id", get(routes::video::status))
         .route("/v1/video/jobs/:id/content", get(routes::video::content))

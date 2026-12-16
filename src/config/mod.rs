@@ -1,4 +1,5 @@
 mod backend;
+mod background;
 mod kv_cache;
 mod logging;
 mod media;
@@ -13,6 +14,7 @@ mod switch;
 mod switch_tests;
 
 pub use backend::BackendConfig;
+pub use background::BackgroundConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
 pub use media::{

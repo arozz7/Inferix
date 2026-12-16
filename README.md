@@ -558,6 +558,46 @@ curl http://127.0.0.1:7432/v1/images/edits \
   -F model=ideogram-4.6-dev -F image=@sign.png -F "prompt=paint the sign blue"
 ```
 
+## Transparent pictures
+
+With background removal set up, Inferix makes sprites, icons and portraits with a real alpha
+channel. It runs on the CPU (about 5 seconds a picture on a desktop processor), so the loaded
+models stay where they are.
+
+```bash
+# cut the subject out of a picture you have
+curl http://127.0.0.1:7432/v1/images/background-removal -F image=@knight.png
+# or generate a sprite that is cut out already
+curl http://127.0.0.1:7432/v1/images/generations -H "Content-Type: application/json" \
+  -d '{"prompt": "a potion bottle, game icon, plain light grey background", "background": "transparent"}'
+```
+
+- `POST /v1/images/background-removal` takes one `image` (PNG, JPEG or WebP, multipart) and
+  answers like the image endpoints, with a transparent PNG in `data[0].b64_json`.
+- `/v1/images/generations` and `/v1/images/edits` take `background`: `transparent`, `opaque`
+  or `auto` (the default). `auto` leaves a generation opaque, and keeps an edit transparent
+  if the picture being edited was.
+- The image models read and make opaque pictures only. A transparent picture is shown to the
+  model on plain grey, and a transparent result is cut out of the model's picture afterwards,
+  so the outline of an edited sprite follows the edit.
+- Ask for a plain background in the prompt. A drawn shadow under the subject is sometimes
+  taken for part of it; "no shadow" helps.
+
+### Setup
+
+1. A Python environment with three packages: `pip install onnxruntime numpy pillow`.
+2. BiRefNet-lite (MIT) in ONNX format, 224 MB: `onnx/model.onnx` from
+   [onnx-community/BiRefNet_lite-ONNX](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX).
+3. In `config.toml`:
+
+```toml
+[media.background]
+python = "C:/tools/bg-venv/Scripts/python.exe"
+model  = "C:/models/birefnet-lite/model.onnx"
+# script = "scripts/media/cutout.py"   # the default, relative to where Inferix runs
+# timeout_secs = 120
+```
+
 ## Video
 
 `POST /v1/video/generations` makes a short clip (image-to-video, or from a prompt alone)

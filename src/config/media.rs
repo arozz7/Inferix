@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::background::BackgroundConfig;
+
 /// Settings for the media endpoints.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -29,6 +31,8 @@ pub struct MediaConfig {
     pub speech: SpeechConfig,
     /// Sound effects (`[media.sfx]`).
     pub sfx: SfxConfig,
+    /// Background removal (`[media.background]`).
+    pub background: BackgroundConfig,
 }
 
 /// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
@@ -348,6 +352,7 @@ impl Default for MediaConfig {
             models: Vec::new(),
             speech: SpeechConfig::default(),
             sfx: SfxConfig::default(),
+            background: BackgroundConfig::default(),
         }
     }
 }

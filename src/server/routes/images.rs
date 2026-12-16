@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use axum::body::Bytes;
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Multipart, State};
@@ -13,6 +14,8 @@ use axum::Json;
 use futures::FutureExt;
 use serde_json::{json, Value};
 
+use crate::server::media::cutout::cut_reply;
+use crate::server::media::cutout_process::Rembg;
 use crate::server::media::edits::prepare_edit;
 use crate::server::media::images::{self, ImageJob, Rejected};
 use crate::server::AppState;
@@ -46,7 +49,7 @@ pub async fn edits(
 }
 
 /// Every part of the form: its field name and content.
-async fn read_parts(
+pub(super) async fn read_parts(
     form: Result<Multipart, MultipartRejection>,
 ) -> Result<Vec<(String, Bytes)>, String> {
     let unreadable = |e: &dyn std::fmt::Display| format!("invalid multipart request: {e}");
@@ -124,7 +127,15 @@ async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
             .boxed()
         })
         .await?;
-    images::reply(&job, &answer).map_err(anyhow::Error::msg)
+    let mut reply = images::reply(&job, &answer).map_err(anyhow::Error::msg)?;
+    if job.transparent {
+        let cutter = Rembg::from_config(&state.base_config.media.background)
+            .context("background removal is not set up")?;
+        cut_reply(&cutter, &mut reply)
+            .await
+            .context("the picture was made, but its background could not be removed")?;
+    }
+    Ok(reply)
 }
 
 pub(super) fn error(status: StatusCode, kind: &str, message: &str) -> Response {
