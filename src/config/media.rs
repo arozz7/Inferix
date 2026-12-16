@@ -242,12 +242,21 @@ impl SfxConfig {
     }
 }
 
-/// What one video model can make. The defaults are what LTX-2.5 (Q3) did on a 16 GB card.
+/// What one video model can make. The defaults are those of LTX-2.5 on a 16 GB card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoLimits {
-    /// Most frames in a clip. A clip has 8k+1 frames.
+    /// Most frames in a clip.
     pub max_frames: u32,
+    /// Fewest frames in a clip.
+    pub min_frames: u32,
+    /// A clip has `frame_step` * k + `frame_offset` frames: 8k+1 for LTX-2.5, 17k+5 for
+    /// MiniMax H3.
+    pub frame_step: u32,
+    /// See `frame_step`.
+    pub frame_offset: u32,
+    /// Take a starting picture (`image`) in a request.
+    pub image_input: bool,
     /// Most pixels in a frame, width times height.
     pub max_pixels: u32,
     /// Width when a request sets no size.
@@ -266,6 +275,10 @@ impl Default for VideoLimits {
     fn default() -> Self {
         Self {
             max_frames: 97,
+            min_frames: 9,
+            frame_step: 8,
+            frame_offset: 1,
+            image_input: true,
             max_pixels: 960 * 544,
             default_width: 960,
             default_height: 544,
@@ -273,6 +286,32 @@ impl Default for VideoLimits {
             fps: 24,
             steps: 8,
         }
+    }
+}
+
+impl VideoLimits {
+    /// Can a clip have this many frames, leaving `max_frames` aside?
+    pub fn allows_frames(&self, frames: u32) -> bool {
+        frames >= self.min_frames
+            && frames
+                .checked_sub(self.frame_offset)
+                .and_then(|rest| rest.checked_rem(self.frame_step))
+                == Some(0)
+    }
+
+    /// The frame counts in words, for error messages: `8k+1 (9, 17, 25, ...)`.
+    pub fn frame_rule(&self) -> String {
+        let (step, offset) = (
+            u64::from(self.frame_step.max(1)),
+            u64::from(self.frame_offset),
+        );
+        let past = u64::from(self.min_frames).saturating_sub(offset);
+        let first = offset + past.div_ceil(step) * step;
+        format!(
+            "{step}k+{offset} ({first}, {}, {}, ...)",
+            first + step,
+            first + 2 * step
+        )
     }
 }
 
@@ -314,6 +353,37 @@ impl Default for MediaConfig {
 }
 
 impl MediaConfig {
+    /// Settings that parse but could never work, said at startup and not on the first job.
+    pub fn check(&self) -> Result<(), String> {
+        for model in self.video_models() {
+            let (name, limits) = (&model.name, &model.video);
+            if limits.frame_step == 0 {
+                return Err(format!("video model `{name}`: frame_step must not be 0"));
+            }
+            if !limits.allows_frames(limits.default_frames) {
+                return Err(format!(
+                    "video model `{name}`: default_frames = {} is not {}",
+                    limits.default_frames,
+                    limits.frame_rule()
+                ));
+            }
+            if limits.default_frames > limits.max_frames {
+                return Err(format!(
+                    "video model `{name}`: default_frames = {} is more than max_frames = {}",
+                    limits.default_frames, limits.max_frames
+                ));
+            }
+            let makes_sound = model.args.iter().any(|arg| arg == "--audio-vae");
+            if makes_sound && self.ffmpeg_path.is_none() {
+                return Err(format!(
+                    "video model `{name}` has --audio-vae: sd-server needs ffmpeg to save sound, \
+                     so set ffmpeg_path"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// The image models, in the order they are set up.
     pub fn image_models(&self) -> impl Iterator<Item = &MediaModel> {
         self.models.iter().filter(|m| m.kind == MediaKind::Image)

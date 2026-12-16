@@ -42,23 +42,33 @@ impl Ffmpeg {
         })
     }
 
-    /// The arguments: WebM on stdin, Ogg Theora on stdout, no audio, no metadata.
+    /// The arguments: WebM on stdin, Ogg Theora on stdout, with Vorbis sound if the clip has
+    /// any, and no metadata.
     pub(super) fn args(&self) -> Vec<String> {
         [
             "-v",
             "error",
             "-i",
             "pipe:0",
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
             "-c:v",
             "libtheora",
             "-q:v",
             &self.quality.to_string(),
-            "-an",
+            "-c:a",
+            "libvorbis",
+            "-q:a",
+            "4",
             "-map_metadata",
             "-1",
             "-fflags",
             "+bitexact",
             "-flags:v",
+            "+bitexact",
+            "-flags:a",
             "+bitexact",
             "-f",
             "ogg",

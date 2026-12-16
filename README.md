@@ -560,8 +560,9 @@ curl http://127.0.0.1:7432/v1/images/edits \
 
 ## Video
 
-`POST /v1/video/generations` makes a short silent clip with LTX-2.5 (image-to-video, or
-from a prompt alone) through the same `sd-server` as images. It is off until `[[media.models]]`
+`POST /v1/video/generations` makes a short clip (image-to-video, or from a prompt alone)
+through the same `sd-server` as images: silent with LTX-2.5, or with stereo sound with
+[MiniMax H3](#minimax-h3-video-with-sound). It is off until `[[media.models]]`
 holds a model with `kind = "video"`. A clip takes minutes, so the request starts a **job**
 and the client comes back for the result:
 
@@ -578,8 +579,9 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 ```
 
 - Request fields: `prompt`, `model`, `image` (a base64 starting picture; leave it out for a
-  clip from the prompt alone), `size` (`960x544`; sides in multiples of 32), `frames` (8k+1,
-  such as 25, 49, 97), `seed` and `output_format` (`webm`, the default, or `ogv`; see
+  clip from the prompt alone), `size` (`960x544`; sides in multiples of 32), `frames` (the
+  counts depend on the model: 8k+1 for LTX, such as 25, 49, 97; 17k+5 for MiniMax H3, such
+  as 56 or 124), `seed` and `output_format` (`webm`, the default, or `ogv`; see
   [Ogg Theora for Godot](#ogg-theora-for-godot)). Frames per second and steps come from the
   model's limits.
 - A job's reply has its `status`, a `progress` of stage and counts, and, once completed,
@@ -591,7 +593,8 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
   for a 4-second clip, plus model loading the first time.
 - The clips carry no prompt, settings or file paths (`--disable-image-metadata`), and
   nothing but the state, progress and the clip is taken from `sd-server`'s answer.
-- Audio is not supported: the clips are silent.
+- A clip has sound only if the model makes it. LTX as set up below is silent; MiniMax H3
+  gives stereo audio (Opus in the WebM, Vorbis in the `.ogv`).
 - A job's reply names the clip's `format`, and `/content` answers with its type
   (`video/webm` or `video/ogg`) and a file name.
 
@@ -599,8 +602,8 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 
 Godot 4 plays only Ogg Theora (`.ogv`) in its built-in video player; it dropped WebM in 4.0.
 `sd-server` cannot write `.ogv`, so Inferix converts: with `ffmpeg_path` set, a request with
-`"output_format": "ogv"` gets the clip converted by `ffmpeg` (libtheora, no audio, no
-metadata) once `sd-server` is done and the GPU is free. A 4-second 960x544 clip takes about
+`"output_format": "ogv"` gets the clip converted by `ffmpeg` (libtheora, Vorbis audio if the
+clip has sound, no metadata) once `sd-server` is done and the GPU is free. A 4-second 960x544 clip takes about
 3 seconds and comes out near 2.4 MB at `theora_quality = 7` (the WebM is about 22 MB);
 quality 9 is about 4.8 MB. Theora is a second lossy encoding of the WebM, so expect a
 small loss: on a test clip the SSIM against the WebM was 0.97 at quality 7 and 0.98 at 9.
@@ -650,6 +653,48 @@ max_pixels = 522240         # 960 x 544
 - **Licence:** LTX-2.x is under the LTX-2.x Community License: free below USD 10 million of
   annual revenue, a paid licence above it, and a list of use restrictions. Read it before
   commercial use.
+
+### MiniMax H3 (video with sound)
+
+MiniMax H3 makes the picture and its stereo sound in one pass. It needs a `sd-server` build
+with H3 support and four files: the diffusion model, the Qwen3-VL-32B text encoder made for
+H3, the video VAE and the audio VAE. See
+[stable-diffusion.cpp's guide](https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/minimax_h3.md).
+
+```toml
+[media]
+ffmpeg_path = "C:/tools/ffmpeg/bin/ffmpeg.exe"   # required: sd-server saves the sound with it
+
+[[media.models]]
+name = "minimax-h3"
+kind = "video"
+args = ["--diffusion-model", "C:/models/minimax_h3_fl2va_pruned-Q4_K.gguf",
+        "--llm", "C:/models/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+        "--vae", "C:/models/minimax_h3_video_vae_fp16.safetensors",
+        "--audio-vae", "C:/models/minimax_h3_audio_vae_fp32.safetensors",
+        "--backend", "cuda0", "--offload-to-cpu", "--rng", "cpu", "--cfg-scale", "1"]
+
+[media.models.video]
+steps          = 20
+frame_step     = 17      # a clip has 17k+5 frames
+frame_offset   = 5
+min_frames     = 22
+default_frames = 124     # 5.2 s at 24 fps
+max_frames     = 124
+default_width  = 864
+default_height = 480
+max_pixels     = 414720  # 864 x 480
+```
+
+- Inferix puts the folder of `ffmpeg_path` first on `sd-server`'s `PATH`, and refuses to start
+  if a video model has `--audio-vae` and `ffmpeg_path` is not set.
+- `image_input = false` under `[media.models.video]` refuses starting pictures for a model.
+- **Time and memory** on a 16 GB card with 128 GB of system RAM (Q4 files, about 34 GB): a
+  5-second 864x480 clip took about 4.5 minutes and a 2-second 640x352 clip about 75 seconds,
+  with a peak of 15.7 GB of video memory. The first clip also reads the files: about 2 extra
+  minutes from a SATA SSD and much longer from a hard drive, so keep them on an SSD.
+- **Licence:** MiniMax H3 has its own licence, which by default does not cover some countries
+  and regions. Read it, and get what it requires, before you use the model.
 
 ## Speech
 
@@ -824,7 +869,8 @@ The worker's tests run without a GPU:
 ```
 
 - `type` is `image`, `video`, `tts` or `sfx`. A video model also lists its limits
-  (`max_frames`, `max_pixels`, `default_size`, `default_frames`, `fps`, `output_formats`).
+  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
+  `default_size`, `default_frames`, `fps`, `output_formats`).
 - Only configured models are listed. The `voices` list
   (not in the shared spec) holds the Kokoro voices, or the clip names for `zipvoice` and
   `pocket-tts`.

@@ -106,3 +106,57 @@ fn a_negative_seed_is_replaced_and_a_chosen_one_is_kept() {
     assert_eq!(job(json!({"prompt": "x", "seed": 42})).seed, 42);
     assert_eq!(job(json!({"prompt": "x", "seed": -1})).seed, 7);
 }
+
+/// MiniMax H3: 17k+5 frames, from 22.
+fn h3() -> MediaConfig {
+    let mut config = media();
+    let model = &mut config.models[1];
+    model.name = "h3".into();
+    model.video.frame_step = 17;
+    model.video.frame_offset = 5;
+    model.video.min_frames = 22;
+    model.video.default_frames = 124;
+    model.video.max_frames = 124;
+    config
+}
+
+fn h3_answer(request: Value) -> Result<VideoJob, Rejected> {
+    prepare(request.to_string().as_bytes(), &h3(), 7)
+}
+
+#[test]
+fn a_model_with_its_own_frame_rule_accepts_its_counts() {
+    for frames in [22, 39, 56, 124] {
+        let job = h3_answer(json!({"prompt": "x", "frames": frames})).unwrap();
+        assert_eq!(job.frames, frames);
+    }
+    assert_eq!(h3_answer(json!({"prompt": "x"})).unwrap().frames, 124);
+}
+
+#[test]
+fn a_model_with_its_own_frame_rule_refuses_the_rest_in_its_own_words() {
+    for frames in [0, 5, 25, 57, 97] {
+        let Err(Rejected::Invalid(message)) = h3_answer(json!({"prompt": "x", "frames": frames}))
+        else {
+            panic!("{frames} frames must be refused");
+        };
+        assert!(message.contains("17k+5 (22, 39, 56, ...)"), "{message}");
+    }
+    let Err(Rejected::Invalid(message)) = h3_answer(json!({"prompt": "x", "frames": 141})) else {
+        panic!("141 frames is over the limit");
+    };
+    assert!(message.contains("at most 124"), "{message}");
+}
+
+#[test]
+fn a_starting_picture_is_refused_for_a_model_that_takes_none() {
+    let mut config = h3();
+    config.models[1].video.image_input = false;
+
+    let result = prepare(br#"{"prompt":"x","image":"aGk="}"#, &config, 1);
+
+    let Err(Rejected::Invalid(message)) = result else {
+        panic!("a picture must be refused");
+    };
+    assert!(message.contains("does not take"), "{message}");
+}

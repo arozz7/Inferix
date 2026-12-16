@@ -1,6 +1,7 @@
 //! Checks on a video request, before any GPU time is spent on it.
 //!
-//! LTX-2.5 needs sides that are multiples of 32 and a frame count of the form 8k+1.
+//! Sides are multiples of 32. Which frame counts are valid depends on the model (8k+1 for
+//! LTX-2.5, 17k+5 for MiniMax H3), so that comes from its settings.
 //! The GPU runs out of memory on clips larger than the model's limits, so those are
 //! refused here, in words the client can act on.
 
@@ -8,7 +9,7 @@ use base64::Engine;
 use serde::Deserialize;
 
 use super::images::{invalid, Rejected};
-use crate::config::{MediaConfig, MediaModel};
+use crate::config::{MediaConfig, MediaModel, VideoLimits};
 
 /// The file format of a clip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,8 +40,6 @@ impl VideoFormat {
 
 /// Sides are multiples of this.
 const SIDE_STEP: u32 = 32;
-/// The shortest clip.
-const MIN_FRAMES: u32 = 9;
 /// The longest prompt, in bytes.
 const MAX_PROMPT_BYTES: usize = 8 * 1024;
 
@@ -103,8 +102,11 @@ pub(crate) fn prepare(
     let limits = &model.video;
     let (width, height) = parse_size(request.size.as_deref(), model)?;
     let frames = request.frames.unwrap_or(limits.default_frames);
-    check_frames(frames, limits.max_frames)?;
+    check_frames(frames, limits)?;
     if let Some(image) = request.image.as_deref() {
+        if !limits.image_input {
+            return Err(invalid("this model does not take a starting `image`"));
+        }
         check_image(image)?;
     }
     let format = parse_format(request.output_format.as_deref(), media)?;
@@ -156,14 +158,19 @@ fn parse_size(size: Option<&str>, model: &MediaModel) -> Result<(u32, u32), Reje
     Ok((width, height))
 }
 
-fn check_frames(frames: u32, max_frames: u32) -> Result<(), Rejected> {
-    if frames < MIN_FRAMES || frames % 8 != 1 {
+fn check_frames(frames: u32, limits: &VideoLimits) -> Result<(), Rejected> {
+    if !limits.allows_frames(frames) {
         return Err(invalid(format!(
-            "`frames` must be 8k+1 (9, 17, 25, ...), at least {MIN_FRAMES}"
+            "`frames` must be {}, at least {}",
+            limits.frame_rule(),
+            limits.min_frames
         )));
     }
-    if frames > max_frames {
-        return Err(invalid(format!("`frames` must be at most {max_frames}")));
+    if frames > limits.max_frames {
+        return Err(invalid(format!(
+            "`frames` must be at most {}",
+            limits.max_frames
+        )));
     }
     Ok(())
 }

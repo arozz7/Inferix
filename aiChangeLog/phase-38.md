@@ -416,3 +416,26 @@ one in `config/media_tests.rs`.
   path or `ffmpeg` version tag.
 - Theora decodes on the CPU in Godot; test 960x544 playback in the project.
 - Not checked: playback inside Godot itself.
+
+## Part 17: MiniMax H3, a video model with sound
+
+### Behavior
+- A second `kind = "video"` model can be MiniMax H3, which returns stereo audio with the clip.
+- Each video model has its own frame rule (`frame_step`, `frame_offset`, `min_frames`). The
+  defaults are LTX's 8k+1 from 9, so existing settings behave as before. `image_input = false`
+  refuses starting pictures.
+- The folder of `ffmpeg_path` is put first on `sd-server`'s `PATH` (that process only):
+  `sd-server` needs `ffmpeg` to save a WebM with sound.
+- `.ogv` output keeps sound as Vorbis. A silent clip stays silent.
+- Settings are checked when the config is read: a video model's `default_frames` must fit its
+  own rule and `max_frames`, and a model with `--audio-vae` needs `ffmpeg_path`.
+
+### Files
+- `src/config/{media.rs, mod.rs}`, `src/server/media/{video.rs, video_convert.rs,
+  sd_process.rs, catalog.rs}` and their tests; README; `config.example.toml`.
+
+### Assumptions and risks
+- `sd-cli` writes the prompt and model paths into a WebM with sound; `sd-server` with
+  `--disable-image-metadata` does not (checked). That flag stays mandatory.
+- Peak video memory is about 15.7 GB of 16 GB at 864x480 and 124 frames, so the limits for
+  H3 should not be raised without measuring.
