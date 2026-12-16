@@ -121,6 +121,7 @@ pub struct AppState {
     pub(crate) gpu: Arc<GpuSlot<MediaProcess>>,
     /// Video jobs, waiting, running and finished. Kept in memory only.
     pub(crate) video_jobs: Arc<VideoJobs>,
+    pub(crate) mesh_jobs: Arc<media::jobs::Jobs<routes::mesh::MeshDetails>>,
 }
 
 impl AppState {
@@ -284,6 +285,9 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/v1/images/upscale", post(routes::upscale::create))
         .route("/v1/3d/generations", post(routes::mesh::create))
+        .route("/v1/3d/jobs/:id", get(routes::mesh::status))
+        .route("/v1/3d/jobs/:id/content", get(routes::mesh::content))
+        .route("/v1/3d/jobs/:id/cancel", post(routes::mesh::cancel))
         .route("/v1/video/generations", post(routes::video::create))
         .route("/v1/video/jobs/:id", get(routes::video::status))
         .route("/v1/video/jobs/:id/content", get(routes::video::content))
@@ -396,6 +400,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
     let state = AppState {
         gpu: Arc::new(GpuSlot::new(Arc::clone(&switching))),
         video_jobs: Arc::new(VideoJobs::new("vid", VIDEO_KEEP)),
+        mesh_jobs: Arc::new(media::jobs::Jobs::new("mesh", VIDEO_KEEP)),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),

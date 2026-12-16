@@ -1,25 +1,38 @@
-//! POST /v1/3d/generations — a textured `.glb` of the object in a picture. The job waits
-//! its turn for the GPU like an image job.
+//! 3D models, as jobs: `POST /v1/3d/generations` starts one, and `/v1/3d/jobs/:id` says how
+//! it is going, hands over the `.glb` and cancels it. A model takes minutes.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
+use axum::body::Bytes;
 use axum::extract::multipart::MultipartRejection;
-use axum::extract::{Multipart, State};
-use axum::http::StatusCode;
+use axum::extract::{Multipart, Path, State};
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::Engine;
 use futures::FutureExt;
 use serde_json::{json, Value};
 
-use super::images::{error, read_parts};
+use super::images::{error, random_seed, read_parts};
 use crate::server::media::cutout_process::Rembg;
 use crate::server::media::images::Rejected;
-use crate::server::media::mesh::{object, prepare, MeshJob};
-use crate::server::media::mesh_process::TripoSr;
+use crate::server::media::jobs::{CancelOutcome, JobInfo};
+use crate::server::media::mesh::{object, prepare, MeshJob, Source};
+use crate::server::media::mesh_process::{Made, Maker};
+use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
+
+const FAILED: &str = "3D generation failed; see the server log";
+
+/// What a 3D job remembers of its request.
+#[derive(Debug, Clone)]
+pub(crate) struct MeshDetails {
+    model: &'static str,
+    seed: i64,
+}
 
 /// `POST /v1/3d/generations`
 pub async fn create(
@@ -30,8 +43,10 @@ pub async fn create(
         Ok(parts) => parts,
         Err(message) => return error(StatusCode::BAD_REQUEST, "invalid_request_error", &message),
     };
+    // Turning a large photograph upright takes a while.
     let config = Arc::clone(&state.base_config);
-    let checked = tokio::task::spawn_blocking(move || prepare(parts, &config.media)).await;
+    let seed = random_seed();
+    let checked = tokio::task::spawn_blocking(move || prepare(parts, &config.media, seed)).await;
     let job = match checked {
         Ok(Ok(job)) => job,
         Ok(Err(Rejected::NotConfigured)) => {
@@ -52,48 +67,217 @@ pub async fn create(
             )
         }
     };
-    tracing::info!(options = ?job.options, "3D request");
+    let details = MeshDetails {
+        model: job.generator.name(),
+        seed: job.seed,
+    };
+    let Ok((id, cancel)) = state.mesh_jobs.create(details, unix_now()) else {
+        return error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limit_error",
+            "too many 3D jobs are waiting; try again when one has finished",
+        );
+    };
+    tracing::info!(
+        job = %id,
+        model = job.generator.name(),
+        seed = job.seed,
+        options = ?job.options,
+        "3D request"
+    );
+    let Some(info) = state.mesh_jobs.get(&id) else {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, "api_error", "job lost");
+    };
+    tokio::spawn(run(state, id, job, cancel));
+    (StatusCode::ACCEPTED, Json(describe(&info))).into_response()
+}
 
-    // On its own task: a client that gives up must not leave the GPU half switched.
-    match tokio::spawn(run(state, job)).await {
-        Ok(Ok(reply)) => Json(reply).into_response(),
-        Ok(Err(e)) => {
-            let message = format!("{e:#}");
-            tracing::error!(error = %message, "3D request failed");
-            error(StatusCode::INTERNAL_SERVER_ERROR, "api_error", &message)
-        }
-        Err(e) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "api_error",
-            &e.to_string(),
+/// `GET /v1/3d/jobs/:id`
+pub async fn status(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    match state.mesh_jobs.get(&id) {
+        Some(info) => Json(describe(&info)).into_response(),
+        None => unknown(),
+    }
+}
+
+/// `GET /v1/3d/jobs/:id/content`
+pub async fn content(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    let Some(info) = state.mesh_jobs.get(&id) else {
+        return unknown();
+    };
+    if info.state != JobState::Completed {
+        return error(
+            StatusCode::CONFLICT,
+            "invalid_request_error",
+            &format!("the job is {}, not completed", info.state.as_str()),
+        );
+    }
+    match state.mesh_jobs.result(&id) {
+        Some(model) => (
+            [
+                (header::CONTENT_TYPE, "model/gltf-binary".to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"{id}.glb\""),
+                ),
+            ],
+            model,
+        )
+            .into_response(),
+        None => error(
+            StatusCode::GONE,
+            "invalid_request_error",
+            "the model has been removed to make room for newer ones",
         ),
     }
 }
 
-async fn run(state: AppState, job: MeshJob) -> Result<Value> {
+/// `POST /v1/3d/jobs/:id/cancel`
+pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    match state.mesh_jobs.cancel(&id) {
+        CancelOutcome::Unknown => unknown(),
+        CancelOutcome::Finished => error(
+            StatusCode::CONFLICT,
+            "invalid_request_error",
+            "the job has finished already",
+        ),
+        CancelOutcome::Cancelled | CancelOutcome::Requested => match state.mesh_jobs.get(&id) {
+            Some(info) => (StatusCode::ACCEPTED, Json(describe(&info))).into_response(),
+            None => unknown(),
+        },
+    }
+}
+
+fn unknown() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "invalid_request_error",
+        "no such 3D job; finished jobs are forgotten after a while",
+    )
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+fn describe(info: &JobInfo<MeshDetails>) -> Value {
+    let mut body = json!({
+        "id": info.id,
+        "object": "3d.generation",
+        "model": info.details.model,
+        "status": info.state.as_str(),
+        "created": info.created,
+        "seed": info.details.seed,
+        "format": "glb",
+        "progress": info.progress,
+        "error": info.error,
+        "poll_url": format!("/v1/3d/jobs/{}", info.id),
+    });
+    if info.state == JobState::Completed {
+        body["content_url"] = json!(format!("/v1/3d/jobs/{}/content", info.id));
+    }
+    body
+}
+
+/// See a job through and record how it ended.
+async fn run(state: AppState, id: String, job: MeshJob, cancel: Arc<AtomicBool>) {
+    let outcome = make(&state, &id, job, &cancel).await;
+    let jobs = &state.mesh_jobs;
+    match outcome {
+        Ok(Made::Model(model)) => jobs.finish(&id, JobState::Completed, Some(model), None),
+        Ok(Made::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
+        Err(error) => {
+            tracing::error!(job = %id, error = %format!("{error:#}"), "3D job failed");
+            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+        }
+    }
+}
+
+async fn make(state: &AppState, id: &str, job: MeshJob, cancel: &Arc<AtomicBool>) -> Result<Made> {
+    let jobs = Arc::clone(&state.mesh_jobs);
+    if !jobs.start(id) {
+        return Ok(Made::Cancelled);
+    }
     let media = &state.base_config.media;
-    let generator = TripoSr::from_config(&media.mesh).context("3D generation is not set up")?;
-    let cutter = Rembg::from_config(&media.background);
-    let picture = object(cutter.as_ref(), job.picture, job.cut_out)
-        .await
-        .context("the background could not be removed")?;
-    let options = job.options;
+    let maker =
+        Maker::from_config(job.generator, &media.mesh).context("3D generation is not set up")?;
+    let picture = match job.source {
+        Source::Prompt(image) => {
+            jobs.progress(id, Some(json!({"stage": "drawing the picture"})));
+            let reply = super::images::run(state.clone(), *image).await?;
+            picture_in(&reply)?
+        }
+        Source::Picture { picture, cut_out } => {
+            jobs.progress(id, Some(json!({"stage": "removing the background"})));
+            let cutter = Rembg::from_config(&media.background);
+            object(cutter.as_ref(), picture, cut_out)
+                .await
+                .context("the background could not be removed")?
+        }
+    };
+    if cancel.load(Ordering::SeqCst) {
+        return Ok(Made::Cancelled);
+    }
+    jobs.progress(id, Some(json!({"stage": "waiting for the GPU"})));
     // Holding the GPU as an image job does keeps chat and other jobs off it.
     let model = media.find(None).context("no image model is set up")?;
-    let glb = state
+    let (id, cancel) = (id.to_string(), Arc::clone(cancel));
+    let (options, seed) = (job.options, job.seed);
+    state
         .gpu
-        .run(&state, model, |_server| {
-            async move { generator.make(picture, &options).await }.boxed()
+        .run(state, model, |_server| {
+            async move {
+                jobs.progress(&id, Some(json!({"stage": "making the model"})));
+                maker.make(picture, &options, seed, &cancel).await
+            }
+            .boxed()
         })
-        .await?;
-    let created = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    Ok(json!({
-        "created": created,
-        "data": [{
-            "b64_json": base64::engine::general_purpose::STANDARD.encode(&glb),
-            "format": "glb",
-        }],
-    }))
+        .await
+}
+
+/// The first picture of an image reply.
+fn picture_in(reply: &Value) -> Result<Bytes> {
+    let encoded = reply["data"][0]["b64_json"]
+        .as_str()
+        .context("the image model sent no picture")?;
+    let picture = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+    Ok(picture.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(state: JobState) -> JobInfo<MeshDetails> {
+        JobInfo {
+            id: "mesh_1".into(),
+            state,
+            created: 5,
+            progress: None,
+            error: None,
+            details: MeshDetails {
+                model: "trellis2",
+                seed: 9,
+            },
+        }
+    }
+
+    #[test]
+    fn a_waiting_job_has_a_poll_url_and_no_content_url() {
+        let body = describe(&info(JobState::Queued));
+
+        assert_eq!(body["status"], "queued");
+        assert_eq!(body["poll_url"], "/v1/3d/jobs/mesh_1");
+        assert!(body.get("content_url").is_none());
+    }
+
+    #[test]
+    fn a_completed_job_points_at_its_model() {
+        let body = describe(&info(JobState::Completed));
+
+        assert_eq!(body["content_url"], "/v1/3d/jobs/mesh_1/content");
+        assert_eq!(body["model"], "trellis2");
+    }
 }
