@@ -6,8 +6,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use axum::body::Bytes;
+use base64::Engine;
 use reqwest::multipart::{Form, Part};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::child_server::ChildServer;
@@ -57,6 +58,33 @@ pub(super) fn add_to_path(command: &mut Command, ffmpeg: Option<&Path>, path: Op
     }
 }
 
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// The body for `sd-server`'s `txt2img` route, from the body for its OpenAI routes.
+pub(super) fn txt2img_body(body: &Value, references: &[Bytes]) -> Value {
+    let size = body["size"].as_str().and_then(|size| size.split_once('x'));
+    let side = |text: &str| text.parse::<u32>().ok();
+    let mut request = json!({
+        "prompt": body["prompt"],
+        "width": size.and_then(|(width, _)| side(width)),
+        "height": size.and_then(|(_, height)| side(height)),
+        "batch_size": body["n"],
+        "lora": body["lora"],
+    });
+    if !references.is_empty() {
+        let encoded: Vec<String> = references
+            .iter()
+            .map(|data| base64::engine::general_purpose::STANDARD.encode(data))
+            .collect();
+        request["extra_images"] = json!(encoded);
+    }
+    request
+}
+
 /// The image model, as the seam repairs see it. `timeout` is for each picture.
 struct SdPainter<'a> {
     process: &'a SdProcess,
@@ -95,6 +123,9 @@ impl SdProcess {
 
         tracing::info!(model = %model.name, binary = %binary.display(), "starting sd-server");
         let mut command = sd_server_command(binary, &model.args, port, output_dir);
+        if let Some(dir) = &media.lora.dir {
+            command.arg("--lora-model-dir").arg(dir);
+        }
         add_to_path(
             &mut command,
             media.ffmpeg_path.as_deref(),
@@ -107,6 +138,9 @@ impl SdProcess {
 
     /// Send an image generation request and return the answer.
     pub(crate) async fn generate(&self, body: &Value, timeout: Duration) -> Result<Value> {
+        if body.get("lora").is_some() {
+            return self.txt2img(body, &[], timeout).await;
+        }
         let request = self
             .server
             .client
@@ -122,6 +156,9 @@ impl SdProcess {
         images: Vec<Bytes>,
         timeout: Duration,
     ) -> Result<Value> {
+        if body.get("lora").is_some() {
+            return self.txt2img(body, &images, timeout).await;
+        }
         let mut form = Form::new();
         for field in ["prompt", "size", "n"] {
             let value = match &body[field] {
@@ -144,6 +181,23 @@ impl SdProcess {
         send(request, timeout).await
     }
 
+    /// A generation, or an edit of `references`, through the route that takes a LoRA:
+    /// `sd-server`'s OpenAI routes refuse one.
+    async fn txt2img(
+        &self,
+        body: &Value,
+        references: &[Bytes],
+        timeout: Duration,
+    ) -> Result<Value> {
+        let request = self
+            .server
+            .client
+            .post(self.server.url("/sdapi/v1/txt2img"))
+            .json(&txt2img_body(body, references));
+        let answer = send(request, timeout).await?;
+        Ok(from_sdapi(&answer, now()))
+    }
+
     /// Edit starting from a picture; `body` is for the `img2img` route.
     pub(crate) async fn edit_from_picture(&self, body: &Value, timeout: Duration) -> Result<Value> {
         let request = self
@@ -152,10 +206,7 @@ impl SdProcess {
             .post(self.server.url("/sdapi/v1/img2img"))
             .json(body);
         let answer = send(request, timeout).await?;
-        let created = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs());
-        Ok(from_sdapi(&answer, created))
+        Ok(from_sdapi(&answer, now()))
     }
 
     /// Generate a picture that repeats without seams; `body` is for a generation.

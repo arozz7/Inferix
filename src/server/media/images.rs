@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::cutout::Background;
+use super::loras::{self, LoraRequest};
 use super::masks::PasteBack;
 use super::png_clean::clean_base64;
 use crate::config::{MediaConfig, MediaModel};
@@ -32,6 +33,8 @@ pub(super) struct ImageRequest {
     /// Make the picture repeat without seams. Generations only.
     #[serde(default)]
     pub tileable: bool,
+    /// A style LoRA from the server's list.
+    pub lora: Option<LoraRequest>,
 }
 
 /// A request that has been checked and translated.
@@ -125,6 +128,7 @@ pub(super) fn build(
         return Err(invalid("`steps` must be from 1 to 100"));
     }
 
+    let lora = loras::resolve(request.lora.as_ref(), &media.lora, model)?;
     if request.tileable {
         check_tileable(background, count, width, height)?;
     }
@@ -135,13 +139,18 @@ pub(super) fn build(
     // `<` is escaped so that no value can end the block early.
     let extra = extra.to_string().replace('<', "\\u003c");
 
+    let mut body = json!({
+        "prompt": format!("{}<{TAG}>{extra}</{TAG}>", request.prompt),
+        "size": format!("{width}x{height}"),
+        "n": count,
+    });
+    if let Some(lora) = lora {
+        body["lora"] = lora;
+    }
+
     Ok(ImageJob {
         model: model.clone(),
-        body: json!({
-            "prompt": format!("{}<{TAG}>{extra}</{TAG}>", request.prompt),
-            "size": format!("{width}x{height}"),
-            "n": count,
-        }),
+        body,
         images: Vec::new(),
         from_picture: false,
         transparent: background == Background::Transparent,

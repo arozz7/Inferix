@@ -21,6 +21,9 @@ pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
 mod kokoro_voices;
+mod loras;
+#[cfg(test)]
+mod loras_tests;
 pub(crate) mod masks;
 #[cfg(test)]
 mod masks_tests;

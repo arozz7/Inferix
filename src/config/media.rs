@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::background::BackgroundConfig;
+use super::lora::LoraConfig;
 use super::upscale::UpscaleConfig;
 
 /// Settings for the media endpoints.
@@ -37,6 +38,8 @@ pub struct MediaConfig {
     pub background: BackgroundConfig,
     /// Upscaling (`[media.upscale]`).
     pub upscale: UpscaleConfig,
+    /// Style LoRAs (`[media.lora]`).
+    pub lora: LoraConfig,
 }
 
 /// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
@@ -403,6 +406,7 @@ impl Default for MediaConfig {
             sfx: SfxConfig::default(),
             background: BackgroundConfig::default(),
             upscale: UpscaleConfig::default(),
+            lora: LoraConfig::default(),
         }
     }
 }

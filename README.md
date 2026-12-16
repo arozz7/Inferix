@@ -44,6 +44,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
 - Upscaling with Real-ESRGAN (`/v1/images/upscale`), on the CPU or the GPU, keeping transparency
+- Style LoRAs by name, per request
 - Tileable textures for games: `"tileable": true` on a generation
 - Transparent pictures: background removal on the CPU, and sprites generated already cut out
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
@@ -609,6 +610,40 @@ python = "C:/tools/bg-venv/Scripts/python.exe"
 model  = "C:/models/birefnet-lite/model.onnx"
 # script = "scripts/media/cutout.py"   # the default, relative to where Inferix runs
 # timeout_secs = 120
+```
+
+## Style LoRAs
+
+A LoRA holds one art style across many pictures. List the ones to offer, and a request asks
+for one by name:
+
+```bash
+curl http://127.0.0.1:7432/v1/images/generations -H "Content-Type: application/json" \
+  -d '{"prompt": "a knight in a castle doorway", "lora": {"name": "comic"}}'
+```
+
+- `strength` in `lora` is from above 0 to 2, and 1 by default. Most LoRAs distort well before 2.
+- `/v1/images/edits` takes the form fields `lora` and `lora_strength`. The picture being edited
+  has a strong say in the style of the result.
+- A LoRA's trigger words, if it has any, still go in the prompt.
+- `/v1/media/models` lists each image model's `loras`.
+
+```toml
+[media.lora]
+dir = "path/to/loras"
+
+[[media.lora.styles]]
+name     = "comic"
+file     = "comic-illustration-converted.safetensors"
+models   = ["flux2-klein-4b"]   # the models it was trained for
+strength = 1.0                  # what a request's strength of 1 means
+```
+
+Convert a downloaded LoRA first. Most are published with diffusers' layer names, of which
+`sd-server` applies about a third without saying so; Inferix refuses such a file.
+
+```bash
+python scripts/media/convert_lora.py downloaded.safetensors converted.safetensors
 ```
 
 ## Upscaling
