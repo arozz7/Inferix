@@ -592,3 +592,29 @@ than vertex colours for about 2 s more; resolution 384 costs 3 s for almost no g
 
 Live through the API: 14-20 s each including the GPU handover, 15k triangles, 1.1-1.3 MB.
 Not yet opened in Godot itself.
+
+## Part 26: TRELLIS.2, and 3D as jobs
+
+TRELLIS.2 (through trellis.cpp) is the default 3D model; TripoSR stays as `"model": "triposr"`.
+A request takes a picture or a `prompt`; a prompt is drawn by the image model and cut out first.
+
+Files created: `src/server/media/jobs.rs`, `src/server/media/glb.rs` (+ tests),
+`docs/images/*.jpg`.
+Files modified: `src/config/mesh.rs`, `src/server/media/{mesh,mesh_process,video_jobs,catalog}.rs`,
+`src/server/routes/{mesh,video,images}.rs`, `src/server/mod.rs`, `README.md`.
+Refactor: moved the job store from `video_jobs.rs` to `jobs.rs`, generic over what a job remembers.
+
+Behavior changes:
+- `/v1/3d/generations` answers 202 with a job instead of the model itself, for both models.
+  New: `GET /v1/3d/jobs/:id`, `GET .../content`, `POST .../cancel`.
+- `resolution` and `threshold` are accepted for TripoSR only.
+
+Measured on a 16 GB card, resolution 512, 15k triangles: about 3 minutes a model, 6-7 GB VRAM,
+2-4 MB files. At resolution 1024 the refining stage alone was on course for 50 minutes.
+
+Assumptions and risks:
+- Needs trellis.cpp 0.9.1 for `--faces`; at the time of writing that is a commit on its main
+  branch with no release binaries, so it was built from source.
+- A `.glb` from trellis-cli is scaled and placed by adding a root node. This expects a Y-up
+  model without node transforms, which is what that version writes.
+- Facing was checked on a chest and an armchair; it is not enforced.

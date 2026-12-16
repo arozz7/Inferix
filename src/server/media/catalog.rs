@@ -1,6 +1,7 @@
 //! What the media endpoints can do now: the models on offer, which one holds the GPU, and
 //! how full the GPU is. Behind `GET /v1/media/models`.
 
+use super::mesh::Generator;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -94,9 +95,12 @@ pub(crate) fn build(
         }));
     }
     if media.mesh.is_configured() && media.is_configured() {
-        models.push(json!({
-            "id": "triposr", "type": "3d", "supports_edit": false, "output_formats": ["glb"],
-        }));
+        for generator in Generator::available(&media.mesh) {
+            models.push(json!({
+                "id": generator.name(), "type": "3d", "supports_edit": false,
+                "output_formats": ["glb"],
+            }));
+        }
     }
     let speech = &media.speech;
     let clips = speech

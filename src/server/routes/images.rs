@@ -107,7 +107,7 @@ async fn answer(state: AppState, job: Result<ImageJob, Rejected>) -> Response {
     }
 }
 
-async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
+pub(super) async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
     let timeout = Duration::from_secs(state.base_config.media.request_timeout_secs);
     let body = job.body.clone();
     let images = job.images.clone();

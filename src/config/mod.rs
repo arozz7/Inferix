@@ -29,6 +29,8 @@ pub use media::{
 #[cfg(test)]
 pub use media::{MossConfig, SFX_MODEL};
 pub use mesh::MeshConfig;
+#[cfg(test)]
+pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use server::{ApiKey, ServerConfig};
 pub use switch::{apply_definition, apply_load_request};

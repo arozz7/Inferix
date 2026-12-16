@@ -85,8 +85,8 @@ fn completed() -> Value {
 }
 
 async fn run(fake: &Fake, cancel_first: bool) -> (Result<Ended>, VideoJobs, String) {
-    let jobs = VideoJobs::new(Duration::from_secs(60));
-    let (id, cancel) = jobs.create(&video_job(), 0).unwrap();
+    let jobs = VideoJobs::new("vid", Duration::from_secs(60));
+    let (id, cancel) = jobs.create((&video_job()).into(), 0).unwrap();
     cancel.store(cancel_first, Ordering::SeqCst);
     let ended = drive(fake, &jobs, &id, &json!({}), &cancel, timing()).await;
     (ended, jobs, id)
@@ -133,8 +133,8 @@ async fn a_cancel_is_passed_on_and_ends_the_job_as_cancelled() {
 
 #[tokio::test]
 async fn a_job_cancelled_while_waiting_never_reaches_sd_server() {
-    let jobs = VideoJobs::new(Duration::from_secs(60));
-    let (id, cancel) = jobs.create(&video_job(), 0).unwrap();
+    let jobs = VideoJobs::new("vid", Duration::from_secs(60));
+    let (id, cancel) = jobs.create((&video_job()).into(), 0).unwrap();
     jobs.cancel(&id);
     let mut fake = Fake::new(vec![completed()]);
     fake.fail_submit = true;
@@ -157,8 +157,8 @@ async fn a_refused_submission_is_an_error() {
 #[tokio::test]
 async fn a_job_that_outlasts_the_limit_is_stopped_and_reported() {
     let fake = Fake::new(vec![running(1), json!({"status": "cancelled"})]);
-    let jobs = VideoJobs::new(Duration::from_secs(60));
-    let (id, cancel) = jobs.create(&video_job(), 0).unwrap();
+    let jobs = VideoJobs::new("vid", Duration::from_secs(60));
+    let (id, cancel) = jobs.create((&video_job()).into(), 0).unwrap();
     let timing = Timing {
         poll_every: Duration::from_millis(1),
         give_up_after: Duration::ZERO,

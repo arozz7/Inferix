@@ -1,4 +1,4 @@
-//! 3D models from a picture: the request, checked before the GPU changes hands.
+//! 3D models from a picture or a prompt: the request, checked before the job is accepted.
 
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
@@ -6,26 +6,62 @@ use std::str::FromStr;
 
 use anyhow::Result;
 use axum::body::Bytes;
+use serde_json::json;
 
 use super::cutout::{flatten, Cutter};
 use super::edits::{check_pictures, upright};
-use super::images::{invalid, Rejected};
-use crate::config::MediaConfig;
+use super::images::{self, invalid, ImageJob, Rejected};
+use crate::config::{MediaConfig, MeshConfig};
 
-const TRIANGLES: RangeInclusive<u32> = 500..=200_000;
+const TRIPOSR_TRIANGLES: RangeInclusive<u32> = 500..=200_000;
+const TRELLIS_TRIANGLES: RangeInclusive<u32> = 1_000..=300_000;
 const RESOLUTIONS: RangeInclusive<u32> = 128..=512;
 const THRESHOLDS: RangeInclusive<f32> = 1.0..=100.0;
 const HEIGHTS: RangeInclusive<f32> = 0.01..=1000.0;
-/// Texture sizes on offer; 0 colours the vertices instead.
+/// Texture sizes on offer; 0 asks for no texture image.
 const TEXTURES: [u32; 4] = [0, 512, 1024, 2048];
+/// Fields that only TripoSR has a use for.
+const TRIPOSR_ONLY: [&str; 2] = ["resolution", "threshold"];
+/// Added to a prompt, so that the picture is one a 3D model can be made from.
+const PICTURE_STYLE: &str = "A single object, the whole object in view, centred, \
+    three-quarter view, plain white background, soft even lighting.";
+
+/// What makes the model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Generator {
+    Trellis,
+    TripoSr,
+}
+
+impl Generator {
+    /// The name a request selects it by.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Trellis => "trellis2",
+            Self::TripoSr => "triposr",
+        }
+    }
+
+    /// The generators that are set up, the default first.
+    pub(crate) fn available(config: &MeshConfig) -> Vec<Self> {
+        let mut all = Vec::new();
+        if config.trellis.is_configured() {
+            all.push(Self::Trellis);
+        }
+        if config.triposr_ready() {
+            all.push(Self::TripoSr);
+        }
+        all
+    }
+}
 
 /// How a model is to be made. The defaults suit a game prop.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MeshOptions {
     pub triangles: u32,
-    /// Grid the surface is found on.
+    /// TripoSR: grid the surface is found on.
     pub resolution: u32,
-    /// Density at which the surface is drawn.
+    /// TripoSR: density at which the surface is drawn.
     pub threshold: f32,
     /// Side of the baked texture in pixels, or 0.
     pub texture: u32,
@@ -45,38 +81,104 @@ impl Default for MeshOptions {
     }
 }
 
+/// What the model is made from.
+#[derive(Debug)]
+pub(crate) enum Source {
+    Picture {
+        picture: Bytes,
+        /// The picture has transparency already, so there is nothing to cut out.
+        cut_out: bool,
+    },
+    /// An image job that draws the object first and cuts it out.
+    Prompt(Box<ImageJob>),
+}
+
 /// A checked request.
 #[derive(Debug)]
 pub(crate) struct MeshJob {
-    pub picture: Bytes,
-    /// The picture has transparency already, so there is nothing to cut out.
-    pub cut_out: bool,
+    pub generator: Generator,
+    pub source: Source,
+    pub seed: i64,
     pub options: MeshOptions,
 }
 
-/// Check the parts of a `/v1/3d/generations` form.
+/// Check the parts of a `/v1/3d/generations` form. `random_seed` is used when the form
+/// names no seed.
 pub(crate) fn prepare(
     parts: Vec<(String, Bytes)>,
     media: &MediaConfig,
+    random_seed: i64,
 ) -> Result<MeshJob, Rejected> {
-    if !media.mesh.is_configured() || !media.is_configured() {
+    let available = Generator::available(&media.mesh);
+    if available.is_empty() || !media.is_configured() {
         return Err(Rejected::NotConfigured);
     }
-    let mut images = Vec::new();
+    let mut pictures = Vec::new();
     let mut fields = HashMap::new();
     for (name, content) in parts {
         if name == "image" {
-            images.push(content);
+            pictures.push(content);
         } else {
             fields.insert(name, String::from_utf8_lossy(&content).trim().to_string());
         }
     }
-    let options = options(fields)?;
-    if images.len() > 1 {
-        return Err(invalid("send one `image` at a time"));
+    let generator = generator(fields.remove("model"), &available)?;
+    let prompt = fields.remove("prompt").filter(|p| !p.is_empty());
+    let seed = number(&mut fields, "seed")?.unwrap_or(random_seed);
+    if !(0..=i64::from(i32::MAX)).contains(&seed) {
+        return Err(invalid(format!("`seed` must be from 0 to {}", i32::MAX)));
     }
-    check_pictures(&images)?;
-    let picture = images.pop().ok_or_else(|| invalid("`image` is required"))?;
+    let options = options(fields, generator)?;
+    let source = match (prompt, pictures.len()) {
+        (Some(prompt), 0) => drawn(&prompt, seed, media)?,
+        (None, 1) => given(pictures, media)?,
+        (None, 0) => return Err(invalid("send an `image` or a `prompt`")),
+        (None, _) => return Err(invalid("send one `image` at a time")),
+        (Some(_), _) => return Err(invalid("send an `image` or a `prompt`, not both")),
+    };
+    Ok(MeshJob {
+        generator,
+        source,
+        seed,
+        options,
+    })
+}
+
+fn generator(asked: Option<String>, available: &[Generator]) -> Result<Generator, Rejected> {
+    let Some(asked) = asked else {
+        return available.first().copied().ok_or(Rejected::NotConfigured);
+    };
+    available
+        .iter()
+        .find(|generator| generator.name() == asked)
+        .copied()
+        .ok_or_else(|| {
+            let names: Vec<&str> = available.iter().map(|g| g.name()).collect();
+            invalid(format!("`model` must be one of: {}", names.join(", ")))
+        })
+}
+
+fn drawn(prompt: &str, seed: i64, media: &MediaConfig) -> Result<Source, Rejected> {
+    if !media.background.is_configured() {
+        return Err(invalid(
+            "`prompt` needs background removal, which is not set up on this server",
+        ));
+    }
+    let request = json!({
+        "prompt": format!("{prompt}. {PICTURE_STYLE}"),
+        "size": "1024x1024",
+        "background": "transparent",
+        "seed": seed,
+    });
+    let job = images::prepare(request.to_string().as_bytes(), media, seed)?;
+    Ok(Source::Prompt(Box::new(job)))
+}
+
+fn given(mut pictures: Vec<Bytes>, media: &MediaConfig) -> Result<Source, Rejected> {
+    check_pictures(&pictures)?;
+    let picture = pictures
+        .pop()
+        .ok_or_else(|| invalid("`image` is required"))?;
     let picture = upright(picture, 0)?;
     let cut_out = flatten(picture.clone())?.was_transparent;
     if !cut_out && !media.background.is_configured() {
@@ -85,17 +187,27 @@ pub(crate) fn prepare(
              on this server",
         ));
     }
-    Ok(MeshJob {
-        picture,
-        cut_out,
-        options,
-    })
+    Ok(Source::Picture { picture, cut_out })
 }
 
-fn options(mut fields: HashMap<String, String>) -> Result<MeshOptions, Rejected> {
+fn options(
+    mut fields: HashMap<String, String>,
+    generator: Generator,
+) -> Result<MeshOptions, Rejected> {
+    let triangles = match generator {
+        Generator::Trellis => TRELLIS_TRIANGLES,
+        Generator::TripoSr => TRIPOSR_TRIANGLES,
+    };
+    if generator != Generator::TripoSr {
+        if let Some(name) = TRIPOSR_ONLY.iter().find(|name| fields.contains_key(**name)) {
+            return Err(invalid(format!(
+                "`{name}` is a setting of the `triposr` model"
+            )));
+        }
+    }
     let default = MeshOptions::default();
     let options = MeshOptions {
-        triangles: within(&mut fields, "triangles", default.triangles, TRIANGLES)?,
+        triangles: within(&mut fields, "triangles", default.triangles, triangles)?,
         resolution: within(&mut fields, "resolution", default.resolution, RESOLUTIONS)?,
         threshold: within(&mut fields, "threshold", default.threshold, THRESHOLDS)?,
         texture: number(&mut fields, "texture")?.unwrap_or(default.texture),
@@ -104,10 +216,14 @@ fn options(mut fields: HashMap<String, String>) -> Result<MeshOptions, Rejected>
     if !TEXTURES.contains(&options.texture) {
         return Err(invalid("`texture` must be 0, 512, 1024 or 2048"));
     }
+    // Without a texture, trellis-cli skips its cleanup and writes millions of triangles.
+    if generator == Generator::Trellis && options.texture == 0 {
+        return Err(invalid("`texture` can only be 0 with the `triposr` model"));
+    }
     if let Some(name) = fields.keys().next() {
         return Err(invalid(format!(
-            "unknown field `{name}`; send `image`, `triangles`, `resolution`, `threshold`, \
-             `texture` or `height`"
+            "unknown field `{name}`; send `image` or `prompt`, and optionally `model`, `seed`, \
+             `triangles`, `texture` or `height`"
         )));
     }
     Ok(options)
