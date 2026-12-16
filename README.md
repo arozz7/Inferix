@@ -574,6 +574,8 @@ curl http://127.0.0.1:7432/v1/images/generations -H "Content-Type: application/j
 - The image models read and make opaque pictures only. A transparent picture is shown to the
   model on plain grey, and a transparent result is cut out of the model's picture afterwards,
   so the outline of an edited sprite follows the edit.
+- A light or dark detail inside the subject (spots, eyes) is kept even if the model cuts it
+  out. A real gap, such as the inside of a ring, stays open.
 - Ask for a plain background in the prompt. A drawn shadow under the subject is sometimes
   taken for part of it; "no shadow" helps.
 
