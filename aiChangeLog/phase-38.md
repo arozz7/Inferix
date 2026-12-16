@@ -439,3 +439,13 @@ one in `config/media_tests.rs`.
   `--disable-image-metadata` does not (checked). That flag stays mandatory.
 - Peak video memory is about 15.7 GB of 16 GB at 864x480 and 124 frames, so the limits for
   H3 should not be raised without measuring.
+
+### Live test (through the API, 16 GB card, model files on a SATA SSD)
+| request | result | time |
+|---|---|---|
+| H3, prompt, 864x480, 124 frames, `webm` | VP9 + stereo Opus | 330 s |
+| H3, prompt, 640x352, 56 frames, `ogv` | Theora + stereo Vorbis | 55 s |
+| H3, starting picture, 640x352, 56 frames, `webm` | follows the picture; VP9 + stereo Opus | 65 s |
+| LTX-2.5 (default model), 640x352, 25 frames, `webm` | unchanged: silent VP8, first load from a hard drive | 435 s |
+
+No clip or job reply contained the prompt or a model path.
