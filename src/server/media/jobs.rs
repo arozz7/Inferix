@@ -131,6 +131,13 @@ impl<D: Clone> Jobs<D> {
         }
     }
 
+    /// Change what a job remembers, such as what was learned while it ran.
+    pub(crate) fn update(&self, id: &str, change: impl FnOnce(&mut D)) {
+        if let Some(entry) = self.lock().get_mut(id) {
+            change(&mut entry.info.details);
+        }
+    }
+
     /// The job is over: a result, a failure with its reason, or a cancellation.
     pub(crate) fn finish(
         &self,

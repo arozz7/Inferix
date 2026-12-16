@@ -21,6 +21,8 @@ pub struct MeshConfig {
     pub timeout_secs: u64,
     /// TRELLIS.2, which is the default model where it is set up.
     pub trellis: TrellisConfig,
+    /// Checking a finished model against its picture.
+    pub check: CheckConfig,
 }
 
 impl Default for MeshConfig {
@@ -32,6 +34,7 @@ impl Default for MeshConfig {
             script: PathBuf::from("scripts/media/image_to_3d.py"),
             timeout_secs: 300,
             trellis: TrellisConfig::default(),
+            check: CheckConfig::default(),
         }
     }
 }
@@ -45,6 +48,32 @@ impl MeshConfig {
     /// Is any 3D generator set up?
     pub fn is_configured(&self) -> bool {
         self.triposr_ready() || self.trellis.is_configured()
+    }
+}
+
+/// Checking a finished model against the picture it was made from. It runs where
+/// `[media.similarity]` is set up, with that section's Python and model.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CheckConfig {
+    /// TRELLIS.2 models to make at most for a request that names neither `attempts` nor a seed.
+    pub attempts: u32,
+    /// A model that scores under this is made again, if attempts remain.
+    pub min_match: f32,
+    /// The script that renders and scores a model.
+    pub script: PathBuf,
+    /// Longest wait for one check.
+    pub timeout_secs: u64,
+}
+
+impl Default for CheckConfig {
+    fn default() -> Self {
+        Self {
+            attempts: 2,
+            min_match: 0.72,
+            script: PathBuf::from("scripts/media/check_3d.py"),
+            timeout_secs: 180,
+        }
     }
 }
 

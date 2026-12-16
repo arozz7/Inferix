@@ -208,3 +208,42 @@ async fn only_a_picture_without_transparency_is_cut_out() {
     object(Some(&fake), picture(255), false).await.unwrap();
     assert_eq!(fake.0.load(Ordering::SeqCst), 1);
 }
+
+fn checking() -> MediaConfig {
+    let mut media = media(true);
+    media.similarity.python = Some("python".into());
+    media.similarity.model = Some("dino.onnx".into());
+    media
+}
+
+fn attempts(media: &MediaConfig, extra: &[(&str, &str)]) -> Result<u32, Rejected> {
+    prepare(form(0, extra), media, 42).map(|job| job.attempts)
+}
+
+#[test]
+fn a_model_may_be_made_twice_where_models_are_checked() {
+    assert_eq!(attempts(&checking(), &[]).unwrap(), 2);
+    assert_eq!(attempts(&media(true), &[]).unwrap(), 1);
+}
+
+#[test]
+fn a_pinned_seed_is_tried_once_unless_attempts_are_asked_for() {
+    assert_eq!(attempts(&checking(), &[("seed", "5")]).unwrap(), 1);
+    let both = [("seed", "5"), ("attempts", "3")];
+    assert_eq!(attempts(&checking(), &both).unwrap(), 3);
+}
+
+#[test]
+fn attempts_that_cannot_be_made_are_refused() {
+    let triposr = [("model", "triposr"), ("attempts", "2")];
+    for (media, fields) in [
+        (checking(), &[("attempts", "0")][..]),
+        (checking(), &[("attempts", "4")][..]),
+        (checking(), &triposr[..]),
+        (media(true), &[("attempts", "2")][..]),
+    ] {
+        let refused = attempts(&media, fields);
+        assert!(matches!(refused, Err(Rejected::Invalid(_))), "{fields:?}");
+    }
+    assert_eq!(attempts(&media(true), &[("attempts", "1")]).unwrap(), 1);
+}
