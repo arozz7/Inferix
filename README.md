@@ -614,9 +614,12 @@ max_pixels = 522240         # 960 x 544
   `sd-server` folder it picks the card with the most free memory, which can be a slower one:
   on this setup an Intel card was about 13 times slower. Splitting a model across two cards
   was far slower still, so run video on one NVIDIA card.
-- **Memory:** a 4-second 960x544 clip with the Q3 model peaked at about 15.2 GB of a 16 GB
-  card and about 29 GB of system RAM (`--offload-to-cpu`). A larger quantisation or a bigger
-  clip needs lower limits; raise `max_frames` and `max_pixels` only after measuring.
+- **Memory** (a 4-second 960x544 clip, `--offload-to-cpu`, one 16 GB card): the Q3 model
+  peaked at about 15.2 GB of video memory and 29 GB of system RAM; the Q4 model (`UD-Q4_K_XL`,
+  2 GB larger) at 15.6 GB and 31 GB, which leaves little room. The first job after loading
+  the model took about 6 minutes, 4 of them loading; later ones about 2. A larger
+  quantisation or a bigger clip needs lower limits; raise `max_frames` and `max_pixels` only
+  after measuring, and lower them if a job runs out of memory.
 - **Licence:** LTX-2.x is under the LTX-2.x Community License: free below USD 10 million of
   annual revenue, a paid licence above it, and a list of use restrictions. Read it before
   commercial use.
