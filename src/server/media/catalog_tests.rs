@@ -50,7 +50,7 @@ fn image_models_can_edit() {
 
     assert_eq!(
         catalog["available_models"],
-        json!([{"id": "klein", "type": "image", "supports_edit": true}])
+        json!([{"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true}])
     );
 }
 
@@ -220,7 +220,7 @@ fn video_models_are_listed_with_their_limits_and_no_paths() {
     assert_eq!(
         catalog["available_models"],
         json!([
-            {"id": "klein", "type": "image", "supports_edit": true},
+            {"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true},
             {"id": "ltx", "type": "video", "supports_edit": false, "max_frames": 97,
              "steps": {"default": 8, "max": 50},
              "min_frames": 9, "frame_step": 8, "frame_offset": 1, "image_input": true,

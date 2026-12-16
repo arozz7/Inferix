@@ -112,12 +112,15 @@ async fn run(state: AppState, job: ImageJob) -> anyhow::Result<Value> {
     let body = job.body.clone();
     let images = job.images.clone();
     let from_picture = job.from_picture;
+    let tileable = job.tileable;
     let answer = state
         .gpu
         .run(&state, &job.model, |process| {
             async move {
                 let process = process.image()?;
-                if from_picture {
+                if tileable {
+                    process.generate_tileable(&body, timeout).await
+                } else if from_picture {
                     process.edit_from_picture(&body, timeout).await
                 } else if images.is_empty() {
                     process.generate(&body, timeout).await

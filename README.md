@@ -43,6 +43,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image generation (`/v1/images/generations`), borrowing the GPUs
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
+- Tileable textures for games: `"tileable": true` on a generation
 - Transparent pictures: background removal on the CPU, and sprites generated already cut out
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
 - Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU
@@ -551,6 +552,21 @@ for the same shape, to keep the whole picture.
 curl http://127.0.0.1:7432/v1/images/edits \
   -F model=ideogram-4.6-dev -F image=@sign.png -F "prompt=paint the sign blue"
 ```
+
+## Tileable textures
+
+`"tileable": true` on `/v1/images/generations` makes a picture that repeats without seams, for
+ground, walls and materials:
+
+```bash
+curl http://127.0.0.1:7432/v1/images/generations -H "Content-Type: application/json" \
+  -d '{"prompt": "top-down texture of grass with small stones, even lighting", "size": "512x512", "tileable": true}'
+```
+
+- The picture is generated, its lighting is evened out, and each seam is inpainted. It takes
+  four passes of the model instead of one.
+- One picture at a time (`n` of 1), opaque, with sides from 256 in steps of 16.
+- Describe the surface and ask for even lighting. Shadows and a single large object repeat badly.
 
 ## Transparent pictures
 

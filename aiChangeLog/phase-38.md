@@ -543,3 +543,14 @@ levels of the background colour, punched holes 44 or more away; the threshold is
 - Done in Rust on the script's answer, so it works with any configured script.
 - What was transparent in the uploaded picture already is never filled.
 - Risk: a real gap through which something of another colour shows is closed.
+
+## Part 22: tileable textures
+
+`"tileable": true` on a generation. `tileable.rs` evens out the lighting, then three times
+moves a seam to the middle, covers it with the best-fitting texture from elsewhere in the
+picture and inpaints it. sd.cpp's `--circular` does not make this model's pictures tile, and
+inpainting a bare or blurred seam makes the model copy the seam or the blur, because it is
+also shown the picture as a reference.
+
+Live: grass, lava and a brick wall at 512 in 6-13 s, sand at 1024 in 21 s, all without a
+visible seam when repeated 2x2.

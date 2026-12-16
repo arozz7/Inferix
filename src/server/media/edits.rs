@@ -119,6 +119,7 @@ pub(crate) fn prepare_edit(
         response_format: fields.remove("response_format"),
         size: Some(size),
         background: fields.remove("background"),
+        tileable: false,
     };
     // An edit of a cut-out stays one, unless the request says otherwise.
     let keep_cut_out = cut_out
