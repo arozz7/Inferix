@@ -500,3 +500,9 @@ BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
 ### Assumptions and risks
 - In a large picture with a small mask, the model works on the whole picture scaled to about
   a megapixel, so the changed area can be softer than its surroundings.
+
+### Live test (768x768 pictures)
+| request | result | time |
+|---|---|---|
+| a crown on a transparent knight sprite | crown added, still transparent; 0 of 533,455 pixels changed outside the mask | 20 s |
+| red potion to green | liquid changed; 0 of 510,065 pixels changed outside the mask | 3 s |
