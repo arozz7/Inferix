@@ -43,6 +43,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image generation (`/v1/images/generations`), borrowing the GPUs
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
+- Upscaling with Real-ESRGAN (`/v1/images/upscale`), on the CPU or the GPU, keeping transparency
 - Tileable textures for games: `"tileable": true` on a generation
 - Transparent pictures: background removal on the CPU, and sprites generated already cut out
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
@@ -608,6 +609,31 @@ python = "C:/tools/bg-venv/Scripts/python.exe"
 model  = "C:/models/birefnet-lite/model.onnx"
 # script = "scripts/media/cutout.py"   # the default, relative to where Inferix runs
 # timeout_secs = 120
+```
+
+## Upscaling
+
+`POST /v1/images/upscale` returns a picture at two or four times its size, sharpened by
+Real-ESRGAN. Generate small and fast, ship at full size:
+
+```bash
+curl http://127.0.0.1:7432/v1/images/upscale -F image=@knight.png -F scale=4 -F device=gpu
+```
+
+- `scale` is 2 or 4 (the default). The picture may be up to about 1536x1536.
+- `device` is `cpu` (the default) or `gpu`. On the CPU the chat model stays loaded and a 768
+  pixel picture takes about a minute; on the GPU it takes seconds, and chat waits as it does
+  for an image job.
+- Transparency is kept.
+
+It needs `sd-cli` from the same stable-diffusion.cpp release and a 4x ESRGAN model, for example
+[RealESRGAN_x4plus_anime_6B.pth](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth)
+(BSD-3-Clause, 18 MB):
+
+```toml
+[media.upscale]
+sd_cli_path = "path/to/sd-cli"
+model       = "path/to/RealESRGAN_x4plus_anime_6B.pth"
 ```
 
 ## Editing part of a picture

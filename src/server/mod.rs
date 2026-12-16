@@ -9,6 +9,7 @@
 //! | POST   | `/v1/messages`           | Anthropic |
 //! | POST   | `/v1/images/generations` | OpenAI    |
 //! | POST   | `/v1/images/background-removal` | Inferix |
+//! | POST   | `/v1/images/upscale` | Inferix |
 //! | POST   | `/v1/video/generations`  | Inferix   |
 //! | GET    | `/health`                | both      |
 //! | GET    | `/metrics`               | Prometheus|
@@ -280,6 +281,7 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/images/background-removal",
             post(routes::background::create),
         )
+        .route("/v1/images/upscale", post(routes::upscale::create))
         .route("/v1/video/generations", post(routes::video::create))
         .route("/v1/video/jobs/:id", get(routes::video::status))
         .route("/v1/video/jobs/:id/content", get(routes::video::content))
