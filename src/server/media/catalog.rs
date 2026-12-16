@@ -93,6 +93,11 @@ pub(crate) fn build(
             "scales": [2, 4], "devices": devices,
         }));
     }
+    if media.mesh.is_configured() && media.is_configured() {
+        models.push(json!({
+            "id": "triposr", "type": "3d", "supports_edit": false, "output_formats": ["glb"],
+        }));
+    }
     let speech = &media.speech;
     let clips = speech
         .voices_dir

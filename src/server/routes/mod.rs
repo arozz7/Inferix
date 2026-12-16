@@ -3,6 +3,7 @@ pub mod anthropic;
 pub mod background;
 pub mod images;
 pub mod media_models;
+pub mod mesh;
 pub mod metrics;
 pub mod models;
 pub mod openai;

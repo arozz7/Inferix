@@ -28,6 +28,10 @@ pub(crate) mod masks;
 #[cfg(test)]
 mod masks_tests;
 pub(crate) mod media_process;
+pub(crate) mod mesh;
+pub(crate) mod mesh_process;
+#[cfg(test)]
+mod mesh_tests;
 mod png_clean;
 #[cfg(test)]
 mod png_clean_tests;

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::background::BackgroundConfig;
 use super::lora::LoraConfig;
+use super::mesh::MeshConfig;
 use super::upscale::UpscaleConfig;
 
 /// Settings for the media endpoints.
@@ -40,6 +41,8 @@ pub struct MediaConfig {
     pub upscale: UpscaleConfig,
     /// Style LoRAs (`[media.lora]`).
     pub lora: LoraConfig,
+    /// 3D models from a picture (`[media.mesh]`).
+    pub mesh: MeshConfig,
 }
 
 /// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
@@ -407,6 +410,7 @@ impl Default for MediaConfig {
             background: BackgroundConfig::default(),
             upscale: UpscaleConfig::default(),
             lora: LoraConfig::default(),
+            mesh: MeshConfig::default(),
         }
     }
 }
