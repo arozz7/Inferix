@@ -24,42 +24,36 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 
 ## Features
 
-| Feature | Phase |
-|---------|-------|
-| llama-server subprocess manager | 6 |
-| OpenAI-compatible HTTP API (`/v1/chat/completions`) | 6 |
-| Streaming SSE responses (proxy) | 6 |
-| Anthropic-compatible HTTP API (`/v1/messages`) | 6 |
-| Native tool calls, images and reasoning on both APIs | 30 |
-| MTP speculative decoding (`--spec-type draft-mtp`) | 6 |
-| Prometheus metrics (`/metrics`) | 6 |
-| Admin API — hot-swap model, restart | 6 |
-| Multi-GPU tensor split (Vulkan) | 6 |
-| KV cache compression (4-bit, llama-native) | 6 |
-| Dynamic model selection via `model` field | 7 |
-| Named model registry (`[[models]]` in config) | 7 |
-| Idle guard — prevents mid-session model switches | 7 |
-| Network access with an API key, origin checks | 32 |
-| A failed model switch starts the previous model again | 37 |
-| Model evaluation scripts (`scripts/eval`) | 35 |
-| Image generation (`/v1/images/generations`), borrowing the GPUs | 38 |
-| Image editing (`/v1/images/edits`): references, `strength`, `rotate` | 38 |
-| Video (`/v1/video/generations`): LTX-2.5 clips from a prompt or a picture, as jobs | 38 |
-| Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU | 38 |
-| Cloned voices from a reference clip: ZipVoice and Pocket TTS | 38 |
-| Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU | 38 |
-| `/v1/media/models`: models on offer, GPU holder and memory | 38 |
-| Daily rolling log files with retention cleanup | 8 |
-| Structured per-request log events (tokens, TPS, TTFT) | 8 |
-| Conversation logging — full prompt + response JSONL | 9 |
-| Interactive terminal chat (`run` command) | 2 |
-| GGUF model loading via llama-cpp-2 (behind `llama-backend` feature) | 2 |
-
-Planned, not built yet:
-
-- KV cache benchmarks (phase 3)
-- ratatui TUI with live stats (phase 5B)
-- Android / iOS (phase 7)
+- llama-server subprocess manager
+- OpenAI-compatible HTTP API (`/v1/chat/completions`)
+- Streaming SSE responses (proxy)
+- Anthropic-compatible HTTP API (`/v1/messages`)
+- Native tool calls, images and reasoning on both APIs
+- MTP speculative decoding (`--spec-type draft-mtp`)
+- Prometheus metrics (`/metrics`)
+- Admin API — hot-swap model, restart
+- Multi-GPU tensor split (Vulkan)
+- KV cache compression (4-bit, llama-native)
+- Dynamic model selection via `model` field
+- Named model registry (`[[models]]` in config)
+- Idle guard — prevents mid-session model switches
+- Network access with an API key, origin checks
+- A failed model switch starts the previous model again
+- Model evaluation scripts (`scripts/eval`)
+- Image generation (`/v1/images/generations`), borrowing the GPUs
+- Image editing (`/v1/images/edits`): references, `strength`, `rotate`
+- Masked edits: change one area of a picture, every pixel outside it unchanged
+- Transparent pictures: background removal on the CPU, and sprites generated already cut out
+- Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
+- Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU
+- Cloned voices from a reference clip: ZipVoice and Pocket TTS
+- Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU
+- `/v1/media/models`: models on offer, GPU holder and memory
+- Daily rolling log files with retention cleanup
+- Structured per-request log events (tokens, TPS, TTFT)
+- Conversation logging — full prompt + response JSONL
+- Interactive terminal chat (`run` command)
+- GGUF model loading via llama-cpp-2 (behind `llama-backend` feature)
 
 ## Platform Support
 
