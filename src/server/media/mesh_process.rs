@@ -65,6 +65,8 @@ impl TripoSr {
         tokio::fs::write(&input, picture).await?;
         let mut command = Command::new(&self.python);
         command.env_clear();
+        // Without a home directory, the libraries make their cache in the working directory.
+        command.env("HF_HOME", folder);
         for name in KEPT {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
