@@ -20,7 +20,9 @@ use super::images::{error, random_seed, read_parts};
 use crate::server::media::cutout_process::Rembg;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
-use crate::server::media::mesh::{object, prepare, MeshJob, Source};
+use crate::server::media::mesh::{object, prepare, Generator, MeshJob, MeshOptions, Source};
+use crate::server::media::mesh_check::{best_of, Attempts, Finished, Plan};
+use crate::server::media::mesh_check_process::Checker;
 use crate::server::media::mesh_process::{Made, Maker};
 use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
@@ -32,6 +34,16 @@ const FAILED: &str = "3D generation failed; see the server log";
 pub(crate) struct MeshDetails {
     model: &'static str,
     seed: i64,
+    /// What came of the job, once a model has been kept.
+    outcome: Option<Outcome>,
+}
+
+#[derive(Debug, Clone)]
+struct Outcome {
+    /// The seed the kept model was made with, which a retry changes.
+    model_seed: i64,
+    score: Option<f32>,
+    attempts: u32,
 }
 
 /// `POST /v1/3d/generations`
@@ -70,6 +82,7 @@ pub async fn create(
     let details = MeshDetails {
         model: job.generator.name(),
         seed: job.seed,
+        outcome: None,
     };
     let Ok((id, cancel)) = state.mesh_jobs.create(details, unix_now()) else {
         return error(
@@ -175,6 +188,13 @@ fn describe(info: &JobInfo<MeshDetails>) -> Value {
         "error": info.error,
         "poll_url": format!("/v1/3d/jobs/{}", info.id),
     });
+    if let Some(outcome) = &info.details.outcome {
+        body["model_seed"] = json!(outcome.model_seed);
+        body["attempts"] = json!(outcome.attempts);
+        body["match"] = json!(outcome
+            .score
+            .map(|s| (f64::from(s) * 100.0).round() / 100.0));
+    }
     if info.state == JobState::Completed {
         body["content_url"] = json!(format!("/v1/3d/jobs/{}/content", info.id));
     }
@@ -186,8 +206,17 @@ async fn run(state: AppState, id: String, job: MeshJob, cancel: Arc<AtomicBool>)
     let outcome = make(&state, &id, job, &cancel).await;
     let jobs = &state.mesh_jobs;
     match outcome {
-        Ok(Made::Model(model)) => jobs.finish(&id, JobState::Completed, Some(model), None),
-        Ok(Made::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
+        Ok(Finished::Kept(kept)) => {
+            jobs.update(&id, |details| {
+                details.outcome = Some(Outcome {
+                    model_seed: kept.seed,
+                    score: kept.score,
+                    attempts: kept.attempts,
+                });
+            });
+            jobs.finish(&id, JobState::Completed, Some(kept.model), None);
+        }
+        Ok(Finished::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "3D job failed");
             jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
@@ -195,10 +224,40 @@ async fn run(state: AppState, id: String, job: MeshJob, cancel: Arc<AtomicBool>)
     }
 }
 
-async fn make(state: &AppState, id: &str, job: MeshJob, cancel: &Arc<AtomicBool>) -> Result<Made> {
+/// The generator and the checker, for one job's picture and settings.
+struct OnePicture {
+    maker: Maker,
+    checker: Option<Checker>,
+    picture: Bytes,
+    options: MeshOptions,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Attempts for OnePicture {
+    async fn make(&self, seed: i64) -> Result<Made> {
+        let picture = self.picture.clone();
+        self.maker
+            .make(picture, &self.options, seed, &self.cancel)
+            .await
+    }
+
+    async fn score(&self, model: &Bytes) -> Result<Option<f32>> {
+        match &self.checker {
+            Some(checker) => checker.score(&self.picture, model).await.map(Some),
+            None => Ok(None),
+        }
+    }
+}
+
+async fn make(
+    state: &AppState,
+    id: &str,
+    job: MeshJob,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Finished> {
     let jobs = Arc::clone(&state.mesh_jobs);
     if !jobs.start(id) {
-        return Ok(Made::Cancelled);
+        return Ok(Finished::Cancelled);
     }
     let media = &state.base_config.media;
     let maker =
@@ -218,19 +277,32 @@ async fn make(state: &AppState, id: &str, job: MeshJob, cancel: &Arc<AtomicBool>
         }
     };
     if cancel.load(Ordering::SeqCst) {
-        return Ok(Made::Cancelled);
+        return Ok(Finished::Cancelled);
     }
     jobs.progress(id, Some(json!({"stage": "waiting for the GPU"})));
     // Holding the GPU as an image job does keeps chat and other jobs off it.
     let model = media.find(None).context("no image model is set up")?;
-    let (id, cancel) = (id.to_string(), Arc::clone(cancel));
-    let (options, seed) = (job.options, job.seed);
+    let id = id.to_string();
+    let plan = Plan {
+        attempts: job.attempts,
+        seed: job.seed,
+        min_match: media.mesh.check.min_match,
+    };
+    // A model without a texture has nothing to compare with a picture.
+    let untextured = job.generator == Generator::TripoSr && job.options.texture == 0;
+    let work = OnePicture {
+        maker,
+        checker: Checker::from_config(media).filter(|_| !untextured),
+        picture,
+        options: job.options,
+        cancel: Arc::clone(cancel),
+    };
     state
         .gpu
         .run(state, model, |_server| {
             async move {
-                jobs.progress(&id, Some(json!({"stage": "making the model"})));
-                maker.make(picture, &options, seed, &cancel).await
+                let stage = |stage: &str| jobs.progress(&id, Some(json!({"stage": stage})));
+                best_of(&work, plan, &work.cancel, random_seed, stage).await
             }
             .boxed()
         })
@@ -260,6 +332,7 @@ mod tests {
             details: MeshDetails {
                 model: "trellis2",
                 seed: 9,
+                outcome: None,
             },
         }
     }
@@ -271,6 +344,24 @@ mod tests {
         assert_eq!(body["status"], "queued");
         assert_eq!(body["poll_url"], "/v1/3d/jobs/mesh_1");
         assert!(body.get("content_url").is_none());
+    }
+
+    #[test]
+    fn a_retried_job_names_the_seed_that_made_its_model() {
+        let mut retried = info(JobState::Completed);
+        retried.details.outcome = Some(Outcome {
+            model_seed: 7,
+            score: Some(0.8123),
+            attempts: 2,
+        });
+
+        let body = describe(&retried);
+
+        assert_eq!((&body["seed"], &body["model_seed"]), (&json!(9), &json!(7)));
+        assert_eq!(
+            (&body["match"], &body["attempts"]),
+            (&json!(0.81), &json!(2))
+        );
     }
 
     #[test]

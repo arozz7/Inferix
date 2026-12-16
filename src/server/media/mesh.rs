@@ -18,6 +18,8 @@ const TRELLIS_TRIANGLES: RangeInclusive<u32> = 1_000..=300_000;
 const RESOLUTIONS: RangeInclusive<u32> = 128..=512;
 const THRESHOLDS: RangeInclusive<f32> = 1.0..=100.0;
 const HEIGHTS: RangeInclusive<f32> = 0.01..=1000.0;
+/// Models one request may have made in search of a good one.
+const ATTEMPTS: RangeInclusive<u32> = 1..=3;
 /// Texture sizes on offer; 0 asks for no texture image.
 const TEXTURES: [u32; 4] = [0, 512, 1024, 2048];
 /// Fields that only TripoSR has a use for.
@@ -99,6 +101,8 @@ pub(crate) struct MeshJob {
     pub generator: Generator,
     pub source: Source,
     pub seed: i64,
+    /// Models to make at most; more than one only where models are checked.
+    pub attempts: u32,
     pub options: MeshOptions,
 }
 
@@ -124,7 +128,9 @@ pub(crate) fn prepare(
     }
     let generator = generator(fields.remove("model"), &available)?;
     let prompt = fields.remove("prompt").filter(|p| !p.is_empty());
-    let seed = number(&mut fields, "seed")?.unwrap_or(random_seed);
+    let pinned: Option<i64> = number(&mut fields, "seed")?;
+    let seed = pinned.unwrap_or(random_seed);
+    let attempts = attempts(&mut fields, generator, pinned.is_some(), media)?;
     if !(0..=i64::from(i32::MAX)).contains(&seed) {
         return Err(invalid(format!("`seed` must be from 0 to {}", i32::MAX)));
     }
@@ -140,8 +146,44 @@ pub(crate) fn prepare(
         generator,
         source,
         seed,
+        attempts,
         options,
     })
+}
+
+fn attempts(
+    fields: &mut HashMap<String, String>,
+    generator: Generator,
+    seed_pinned: bool,
+    media: &MediaConfig,
+) -> Result<u32, Rejected> {
+    let can_retry = generator == Generator::Trellis && media.similarity.is_configured();
+    if !fields.contains_key("attempts") {
+        // A pinned seed asks for that model, not for whichever comes out best.
+        let default = media
+            .mesh
+            .check
+            .attempts
+            .clamp(*ATTEMPTS.start(), *ATTEMPTS.end());
+        return Ok(if can_retry && !seed_pinned {
+            default
+        } else {
+            1
+        });
+    }
+    let asked = within(fields, "attempts", 1, ATTEMPTS)?;
+    if asked > 1 && generator != Generator::Trellis {
+        return Err(invalid(
+            "more than one of `attempts` is for the `trellis2` model",
+        ));
+    }
+    if asked > 1 && !can_retry {
+        return Err(invalid(
+            "more than one of `attempts` needs picture similarity, which is not set up on \
+             this server",
+        ));
+    }
+    Ok(asked)
 }
 
 fn generator(asked: Option<String>, available: &[Generator]) -> Result<Generator, Rejected> {
@@ -223,7 +265,7 @@ fn options(
     if let Some(name) = fields.keys().next() {
         return Err(invalid(format!(
             "unknown field `{name}`; send `image` or `prompt`, and optionally `model`, `seed`, \
-             `triangles`, `texture` or `height`"
+             `attempts`, `triangles`, `texture` or `height`"
         )));
     }
     Ok(options)

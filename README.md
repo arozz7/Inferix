@@ -796,6 +796,7 @@ The request is a multipart form with one of `image` and `prompt`, and any of the
 | `prompt` | | What to make. Needs background removal to be set up |
 | `model` | `trellis2` | or `triposr` |
 | `seed` | random | seeds the picture drawn from a prompt, and TRELLIS.2 |
+| `attempts` | 2, or 1 with a `seed` | TRELLIS.2, 1 to 3: how many models to make at most in search of one that matches the picture (see [Checking the result](#checking-the-result)) |
 | `triangles` | 15000 | 1000 to 300000 for TRELLIS.2, 500 to 200000 for TripoSR. A target: the result is close to it |
 | `texture` | 1024 | side of the baked texture: 512, 1024 or 2048. TripoSR also takes 0, which colours the vertices instead |
 | `height` | 1.0 | height of the model in metres |
@@ -806,6 +807,37 @@ The request is a multipart form with one of `image` and `prompt`, and any of the
 - Use a picture of the whole object, lit evenly, seen from about eye level.
 - One model is made at a time, and it takes the GPU like an image job, so chat waits for it.
 - Jobs are kept in memory: the last three models stay available, and a restart forgets them.
+
+### Checking the result
+
+![A picture of a ghost; a first 3D model of it, stuck inside a box, scored 0.68; and a second one with a new seed, scored 0.81](docs/images/3d-check.jpg)
+
+Now and then a model comes out wrong. Where [picture similarity](#picture-similarity) is set
+up, Inferix renders each finished model from 36 angles on the CPU and scores the best view
+against the picture, in about 5 seconds. A TRELLIS.2 model that scores under 0.72 is made again
+with a new seed, and the better of the two is the one you get. A completed job says what
+happened:
+
+```json
+{"status": "completed", "match": 0.81, "attempts": 2, "seed": 42, "model_seed": 1830211, "...": "..."}
+```
+
+- `match` is the kept model's score, or `null` if it was not checked. A check that fails
+  never fails the job.
+- `model_seed` is the seed that made the kept model. After a retry it differs from `seed`.
+- A request with a `seed` is tried once, unless it also asks for `attempts`.
+- TripoSR models are scored but not retried: it would make the same model again.
+- The check catches a model of the wrong shape, not one that is merely a bit lumpy. The
+  default mark of 0.72 comes from a small sample with one real failure, so adjust it to
+  your own assets:
+
+```toml
+[media.mesh.check]
+# attempts     = 2
+# min_match    = 0.72
+# script       = "scripts/media/check_3d.py"
+# timeout_secs = 180
+```
 
 ### Setup
 

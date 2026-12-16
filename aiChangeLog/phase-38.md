@@ -640,3 +640,30 @@ Assumptions and risks:
 - Scores are returned raw. No threshold is built in.
 - One view of a 3D model is not enough to judge it (0.58 front, 0.78 three-quarter), so an
   automatic check of 3D results will need several renders.
+
+## Part 28: checking 3D models against their picture
+
+A finished model is rendered from 36 angles on the CPU and scored against its picture with the
+DINOv3 model of Part 27. A TRELLIS.2 model under the mark is made again with another seed, and
+the best attempt is kept.
+
+Files created: `src/server/media/{mesh_check,mesh_check_process}.rs` (+ tests),
+`scripts/media/check_3d.py`, `docs/images/3d-check.jpg`.
+Files modified: `src/config/mesh.rs`, `src/server/media/{mod,mesh,mesh_tests,jobs}.rs`,
+`src/server/routes/mesh.rs`, `README.md`.
+
+Behavior changes:
+- New request field `attempts` (1-3). New fields on a completed 3D job: `match`, `attempts`,
+  `model_seed`.
+- With `[media.similarity]` set up, a TRELLIS.2 request without a seed may take a second
+  model's time.
+
+Measured before choosing the mark, six props: good TRELLIS.2 models scored 0.79-0.90, the one
+failure (an object inside a slab) 0.68, the same picture with other seeds 0.77 and 0.81, and
+a picture against another prop's model at most 0.50.
+
+Assumptions and risks:
+- The mark of 0.72 rests on one real failure. It is a setting.
+- The renderer reads what the two generators write: indexed triangles with a base colour
+  texture. TripoSR without a texture is not checked.
+- The score is taken from the best view, so a good front hides a bad back.
