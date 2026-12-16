@@ -521,3 +521,14 @@ BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
 ### Files
 - `config/media.rs`, `server/media/{video.rs, video_wire.rs, catalog.rs}` and their tests;
   README.
+
+### Live test
+| request | result | time |
+|---|---|---|
+| fast H3, no `steps` (8), 5 s at 864x480 | matches the `sd-cli` preset clip, SSIM 0.991 | 132 s, first job |
+| fast H3, `steps: 6` | matches the `sd-cli` preset clip, SSIM 0.992 | 84 s |
+| fast H3, `steps: 5` | refused: "`steps` must be 4, 6 or 8 for this model" | |
+| H3, `steps: 10`, 2.3 s at 640x352 | completed | 56 s |
+
+The schedules must be the shifted ones. With the unshifted grids from the model card a job
+still completes, but its clip is a different and worse one (SSIM 0.79 against the preset).
