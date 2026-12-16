@@ -40,10 +40,10 @@ pub(crate) async fn make<P: Painter>(painter: &P, body: &Value) -> Result<Value>
         ((half_x, 0), spot(width, height)),
     ];
     for ((dx, dy), mask) in repairs {
-        let prompt = body["prompt"].clone();
+        let asked = body.clone();
         let (start, mask, request) = blocking(move || {
             let start = cover(&roll(&picture, dx, dy), &mask);
-            let request = inpaint_body(prompt, &start, &mask)?;
+            let request = inpaint_body(&asked, &start, &mask)?;
             Ok((start, mask, request))
         })
         .await?;
@@ -84,10 +84,11 @@ fn encode(picture: DynamicImage) -> Result<String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(png.into_inner()))
 }
 
-fn inpaint_body(prompt: Value, start: &RgbImage, mask: &GrayImage) -> Result<Value> {
+/// An inpainting request with the prompt, and any LoRA, of the generation `asked` for.
+fn inpaint_body(asked: &Value, start: &RgbImage, mask: &GrayImage) -> Result<Value> {
     let picture = encode(start.clone().into())?;
-    Ok(json!({
-        "prompt": prompt,
+    let mut body = json!({
+        "prompt": asked["prompt"],
         "width": start.width(),
         "height": start.height(),
         "batch_size": 1,
@@ -95,7 +96,11 @@ fn inpaint_body(prompt: Value, start: &RgbImage, mask: &GrayImage) -> Result<Val
         "denoising_strength": 1.0,
         "extra_images": [picture],
         "mask": encode(mask.clone().into())?,
-    }))
+    });
+    if let Some(lora) = asked.get("lora") {
+        body["lora"] = lora.clone();
+    }
+    Ok(body)
 }
 
 /// `picture` moved right and down, what leaves on one side coming back on the other.

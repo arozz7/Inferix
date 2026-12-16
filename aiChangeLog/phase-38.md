@@ -564,3 +564,17 @@ because it leaves the chat model loaded; `device=gpu` holds the GPU like an imag
 
 Live, a 512 pixel cut-out: 2x on the CPU in 25 s with chat still Ready, 4x on the GPU in 5 s,
 transparency intact in both.
+
+## Part 24: style LoRAs
+
+`lora` on generations and edits, by a name from `[[media.lora.styles]]`, bound to the models
+the LoRA was trained for.
+
+- `sd-server`'s OpenAI routes refuse a LoRA, so a request with one goes through its `sdapi`
+  routes. It does not read `<lora:...>` from prompt text.
+- LoRAs published with diffusers' layer names are applied about a third by sd.cpp, with no
+  error. `scripts/media/convert_lora.py` renames them, and a file in another naming is refused.
+- Strength is capped at 2: the pixel-art LoRA tried is right at 1, distorted at 2, noise at 4.
+
+Live: comic and pixel-art on generations, comic on a plain edit, a strength edit and a
+tileable texture; the request after a LoRA one is unaffected.

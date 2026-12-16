@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 use super::cutout::flatten;
 use super::images::{build, invalid, parse_size, ImageJob, ImageRequest, Rejected, SIDES};
+use super::loras::LoraRequest;
 use super::masks::PasteBack;
 use crate::config::MediaConfig;
 
@@ -120,6 +121,7 @@ pub(crate) fn prepare_edit(
         size: Some(size),
         background: fields.remove("background"),
         tileable: false,
+        lora: lora(&mut fields)?,
     };
     // An edit of a cut-out stays one, unless the request says otherwise.
     let keep_cut_out = cut_out
@@ -176,7 +178,7 @@ fn first_size(images: &[Bytes]) -> Result<(usize, usize), Rejected> {
 /// anything as long as a large picture.
 fn from_picture_body(job: &ImageJob, strength: f32, picture: &str, images: &[Bytes]) -> Value {
     let references: Vec<String> = images.iter().map(|data| base64(data)).collect();
-    json!({
+    let mut body = json!({
         "prompt": job.body["prompt"],
         "width": job.width,
         "height": job.height,
@@ -184,7 +186,21 @@ fn from_picture_body(job: &ImageJob, strength: f32, picture: &str, images: &[Byt
         "init_images": [picture],
         "denoising_strength": strength,
         "extra_images": references,
-    })
+    });
+    if let Some(lora) = job.body.get("lora") {
+        body["lora"] = lora.clone();
+    }
+    body
+}
+
+/// The `lora` and `lora_strength` fields.
+fn lora(fields: &mut HashMap<String, String>) -> Result<Option<LoraRequest>, Rejected> {
+    let strength = number::<f32>(fields, "lora_strength")?;
+    match fields.remove("lora") {
+        Some(name) => Ok(Some(LoraRequest { name, strength })),
+        None if strength.is_some() => Err(invalid("`lora_strength` needs a `lora`")),
+        None => Ok(None),
+    }
 }
 
 fn base64(data: &[u8]) -> String {

@@ -2,6 +2,7 @@ mod backend;
 mod background;
 mod kv_cache;
 mod logging;
+mod lora;
 mod media;
 #[cfg(test)]
 mod media_tests;
@@ -18,6 +19,9 @@ pub use backend::BackendConfig;
 pub use background::BackgroundConfig;
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
+pub use lora::LoraConfig;
+#[cfg(test)]
+pub use lora::LoraStyle;
 pub use media::{
     MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, VideoLimits, MOSS_MODEL,
 };
