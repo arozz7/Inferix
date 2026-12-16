@@ -474,3 +474,11 @@ BiRefNet-lite took about 5 s and handled hair and the gaps in a tree canopy.
 ### Assumptions and risks
 - A drawn drop shadow can be kept as part of the subject.
 - One picture at a time; a run takes a few gigabytes of system memory.
+
+### Live test
+| request | result | time |
+|---|---|---|
+| `background-removal`, a 768x768 sprite | transparent PNG; the language model stayed loaded | 7 s |
+| generation with `background: transparent` | transparent PNG | 14 s |
+| edit of the transparent sprite ("polished gold armor") | edited, and still transparent | 12 s |
+| generation without `background` | opaque, as before | 1 s |
