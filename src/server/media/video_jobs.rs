@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use serde_json::Value;
 
-use super::video::VideoJob;
+use super::video::{VideoFormat, VideoJob};
 use super::video_wire::JobState;
 
 /// Jobs waiting or running, at most. More are turned away until one finishes.
@@ -36,6 +36,8 @@ pub(crate) struct JobInfo {
     pub height: u32,
     pub frames: u32,
     pub fps: u32,
+    /// The file format the clip will have.
+    pub format: VideoFormat,
 }
 
 /// What asking to cancel a job did.
@@ -109,6 +111,7 @@ impl VideoJobs {
             height: job.height,
             frames: job.frames,
             fps: job.fps,
+            format: job.format,
         };
         let entry = Entry {
             info,

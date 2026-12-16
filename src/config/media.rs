@@ -19,6 +19,10 @@ pub struct MediaConfig {
     pub startup_timeout_secs: u64,
     /// Longest wait for one image job. The first job on a model includes reading it.
     pub request_timeout_secs: u64,
+    /// The `ffmpeg` program, built with `libtheora`. Unset turns `ogv` video output off.
+    pub ffmpeg_path: Option<PathBuf>,
+    /// Quality of Ogg Theora video, 0 to 10. 7 is close to the source at a tenth of the size.
+    pub theora_quality: u32,
     /// The image models (`[[media.models]]`). The first is used when a request names none.
     pub models: Vec<MediaModel>,
     /// Text to speech (`[media.speech]`).
@@ -300,6 +304,8 @@ impl Default for MediaConfig {
             quiet_period_secs: 60,
             startup_timeout_secs: 600,
             request_timeout_secs: 900,
+            ffmpeg_path: None,
+            theora_quality: 7,
             models: Vec::new(),
             speech: SpeechConfig::default(),
             sfx: SfxConfig::default(),

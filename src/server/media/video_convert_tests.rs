@@ -1,0 +1,194 @@
+use std::sync::Mutex;
+
+use anyhow::{bail, Result};
+use axum::body::Bytes;
+use serde_json::json;
+
+use super::images::Rejected;
+use super::video::{prepare, VideoFormat};
+use super::video_convert::{in_format, Converter, Ffmpeg};
+use crate::config::{MediaConfig, MediaKind, MediaModel};
+
+/// A converter that records what it was given.
+struct Fake {
+    seen: Mutex<Vec<Bytes>>,
+    fail: bool,
+}
+
+impl Converter for Fake {
+    async fn to_ogv(&self, webm: Bytes) -> Result<Bytes> {
+        self.seen.lock().unwrap().push(webm);
+        if self.fail {
+            bail!("ffmpeg failed");
+        }
+        Ok(Bytes::from_static(b"OggS-clip"))
+    }
+}
+
+fn fake(fail: bool) -> Fake {
+    Fake {
+        seen: Mutex::new(Vec::new()),
+        fail,
+    }
+}
+
+fn media(ffmpeg: bool) -> MediaConfig {
+    MediaConfig {
+        sd_server_path: Some("sd-server".into()),
+        ffmpeg_path: ffmpeg.then(|| "ffmpeg".into()),
+        models: vec![MediaModel {
+            name: "ltx".into(),
+            kind: MediaKind::Video,
+            ..MediaModel::default()
+        }],
+        ..MediaConfig::default()
+    }
+}
+
+fn format_of(request: serde_json::Value, ffmpeg: bool) -> Result<VideoFormat, Rejected> {
+    prepare(request.to_string().as_bytes(), &media(ffmpeg), 1).map(|job| job.format)
+}
+
+#[test]
+fn a_clip_is_a_webm_unless_ogv_is_asked_for() {
+    assert_eq!(
+        format_of(json!({"prompt": "x"}), true),
+        Ok(VideoFormat::Webm)
+    );
+    assert_eq!(
+        format_of(json!({"prompt": "x", "output_format": "webm"}), false),
+        Ok(VideoFormat::Webm)
+    );
+    assert_eq!(
+        format_of(json!({"prompt": "x", "output_format": "ogv"}), true),
+        Ok(VideoFormat::Ogv)
+    );
+}
+
+#[test]
+fn ogv_is_refused_without_ffmpeg_and_other_formats_always() {
+    let Err(Rejected::Invalid(message)) =
+        format_of(json!({"prompt": "x", "output_format": "ogv"}), false)
+    else {
+        panic!("ogv must be refused without ffmpeg");
+    };
+    assert!(
+        message.contains("ffmpeg") && !message.contains('/'),
+        "{message}"
+    );
+    assert!(matches!(
+        format_of(json!({"prompt": "x", "output_format": "mp4"}), true),
+        Err(Rejected::Invalid(_))
+    ));
+}
+
+#[test]
+fn each_format_has_a_name_and_a_content_type() {
+    assert_eq!(
+        (VideoFormat::Webm.as_str(), VideoFormat::Webm.mime()),
+        ("webm", "video/webm")
+    );
+    assert_eq!(
+        (VideoFormat::Ogv.as_str(), VideoFormat::Ogv.mime()),
+        ("ogv", "video/ogg")
+    );
+}
+
+#[tokio::test]
+async fn a_webm_is_passed_on_untouched() {
+    let converter = fake(false);
+
+    let clip = in_format(
+        Some(&converter),
+        VideoFormat::Webm,
+        Bytes::from_static(b"webm"),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(&clip[..], b"webm");
+    assert!(converter.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_ogv_is_made_from_the_webm() {
+    let converter = fake(false);
+
+    let clip = in_format(
+        Some(&converter),
+        VideoFormat::Ogv,
+        Bytes::from_static(b"webm"),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(&clip[..], b"OggS-clip");
+    assert_eq!(&converter.seen.lock().unwrap()[0][..], b"webm");
+}
+
+#[tokio::test]
+async fn a_failed_conversion_and_a_missing_converter_are_errors() {
+    let failing = fake(true);
+    let result = in_format(Some(&failing), VideoFormat::Ogv, Bytes::new()).await;
+    assert!(result.is_err());
+
+    let none: Option<&Fake> = None;
+    assert!(in_format(none, VideoFormat::Ogv, Bytes::new())
+        .await
+        .is_err());
+}
+
+#[test]
+fn ffmpeg_reads_stdin_writes_stdout_and_keeps_no_metadata() {
+    let media = MediaConfig {
+        ffmpeg_path: Some("ffmpeg".into()),
+        theora_quality: 99,
+        ..MediaConfig::default()
+    };
+    let args = Ffmpeg::from_config(&media).unwrap().args();
+    let has = |a: &str| args.iter().any(|x| x == a);
+
+    assert!(has("pipe:0") && has("pipe:1") && has("libtheora"));
+    assert!(has("-an") && has("-map_metadata") && has("+bitexact"));
+    // The quality is held to Theora's range.
+    let q = args.iter().position(|a| a == "-q:v").unwrap();
+    assert_eq!(args[q + 1], "10");
+}
+
+#[test]
+fn without_a_path_there_is_no_converter() {
+    assert!(Ffmpeg::from_config(&MediaConfig::default()).is_none());
+}
+
+/// Runs the real `ffmpeg` on a real WebM. Needs `INFERIX_TEST_FFMPEG` (the program) and
+/// `INFERIX_TEST_WEBM` (a clip), so it is skipped unless asked for:
+/// `cargo test real_ffmpeg -- --ignored`.
+#[tokio::test]
+#[ignore = "needs ffmpeg and a WebM clip"]
+async fn real_ffmpeg_makes_a_theora_clip_from_a_webm() {
+    let (Ok(program), Ok(webm)) = (
+        std::env::var("INFERIX_TEST_FFMPEG"),
+        std::env::var("INFERIX_TEST_WEBM"),
+    ) else {
+        panic!("set INFERIX_TEST_FFMPEG and INFERIX_TEST_WEBM");
+    };
+    let media = MediaConfig {
+        ffmpeg_path: Some(program.into()),
+        ..MediaConfig::default()
+    };
+    let webm = Bytes::from(std::fs::read(webm).unwrap());
+
+    let ogv = Ffmpeg::from_config(&media)
+        .unwrap()
+        .to_ogv(webm.clone())
+        .await
+        .unwrap();
+
+    assert!(ogv.starts_with(b"OggS"));
+    assert!(ogv.len() < webm.len());
+    assert!(
+        !ogv.windows(8).any(|w| w == b"Lavf6"),
+        "ffmpeg's version tag must be gone"
+    );
+    std::fs::write(std::env::temp_dir().join("inferix-test.ogv"), &ogv).unwrap();
+}

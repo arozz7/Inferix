@@ -65,3 +65,14 @@ fn video_limits_can_be_set_one_at_a_time() {
     assert_eq!(video.max_frames, 49);
     assert_eq!(video.fps, 24);
 }
+
+#[test]
+fn ogv_output_is_off_until_ffmpeg_is_named_and_quality_defaults_to_7() {
+    let media = parse("");
+    assert!(media.ffmpeg_path.is_none());
+    assert_eq!(media.theora_quality, 7);
+
+    let media = parse("ffmpeg_path = \"ffmpeg\"\ntheora_quality = 9\n");
+    assert!(media.ffmpeg_path.is_some());
+    assert_eq!(media.theora_quality, 9);
+}
