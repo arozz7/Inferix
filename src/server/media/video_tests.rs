@@ -160,3 +160,48 @@ fn a_starting_picture_is_refused_for_a_model_that_takes_none() {
     };
     assert!(message.contains("does not take"), "{message}");
 }
+
+/// A distilled model that only works on the schedules it was trained for.
+fn scheduled() -> MediaConfig {
+    let mut config = media();
+    let video = &mut config.models[1].video;
+    video.steps = 3;
+    video.sigmas.insert("2".into(), vec![1.0, 0.4, 0.0]);
+    video.sigmas.insert("3".into(), vec![1.0, 0.6, 0.2, 0.0]);
+    config
+}
+
+fn scheduled_answer(request: Value) -> Result<VideoJob, Rejected> {
+    prepare(request.to_string().as_bytes(), &scheduled(), 7)
+}
+
+#[test]
+fn a_request_can_choose_its_own_steps() {
+    assert_eq!(job(json!({"prompt": "x", "steps": 12})).steps, 12);
+    assert!(job(json!({"prompt": "x", "steps": 12})).sigmas.is_none());
+}
+
+#[test]
+fn steps_outside_the_models_range_are_refused() {
+    assert!(refusal(json!({"prompt": "x", "steps": 0})).contains("from 1 to 50"));
+    assert!(refusal(json!({"prompt": "x", "steps": 51})).contains("from 1 to 50"));
+}
+
+#[test]
+fn a_model_with_schedules_sends_the_one_for_the_steps() {
+    let by_default = scheduled_answer(json!({"prompt": "x"})).unwrap();
+    assert_eq!(by_default.steps, 3);
+    assert_eq!(by_default.sigmas, Some(vec![1.0, 0.6, 0.2, 0.0]));
+
+    let chosen = scheduled_answer(json!({"prompt": "x", "steps": 2})).unwrap();
+    assert_eq!(chosen.sigmas, Some(vec![1.0, 0.4, 0.0]));
+}
+
+#[test]
+fn a_model_with_schedules_refuses_steps_it_has_none_for() {
+    let Err(Rejected::Invalid(message)) = scheduled_answer(json!({"prompt": "x", "steps": 5}))
+    else {
+        panic!("5 steps must be refused");
+    };
+    assert!(message.contains("2 or 3"), "{message}");
+}

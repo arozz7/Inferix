@@ -105,6 +105,13 @@ fn tts(id: &str, voices: Value) -> Value {
 /// A video model and what it can make. Nothing here names a file.
 fn video_entry(model: &MediaModel, media: &MediaConfig) -> Value {
     let limits = &model.video;
+    let mut steps = json!({"default": limits.steps});
+    let choices = limits.step_choices();
+    if choices.is_empty() {
+        steps["max"] = json!(limits.max_steps);
+    } else {
+        steps["choices"] = json!(choices);
+    }
     let mut formats = vec!["webm"];
     if media.ffmpeg_path.is_some() {
         formats.push("ogv");
@@ -123,5 +130,6 @@ fn video_entry(model: &MediaModel, media: &MediaConfig) -> Value {
         "default_frames": limits.default_frames,
         "fps": limits.fps,
         "output_formats": formats,
+        "steps": steps,
     })
 }

@@ -66,6 +66,9 @@ pub(crate) fn submit_body(job: &VideoJob) -> Value {
             "guidance": {"txt_cfg": 1.0},
         },
     });
+    if let Some(sigmas) = &job.sigmas {
+        body["sample_params"]["custom_sigmas"] = json!(sigmas);
+    }
     if let Some(image) = &job.image {
         body["init_image"] = json!(image);
     }

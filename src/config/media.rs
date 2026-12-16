@@ -1,6 +1,7 @@
 //! `[media]`: image and video models served by `sd-server`, which borrows the GPU from llama-server,
 //! and `[media.speech]`, which runs on the CPU.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -247,7 +248,7 @@ impl SfxConfig {
 }
 
 /// What one video model can make. The defaults are those of LTX-2.5 on a 16 GB card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoLimits {
     /// Most frames in a clip.
@@ -271,8 +272,15 @@ pub struct VideoLimits {
     pub default_frames: u32,
     /// Frames a second in the clip.
     pub fps: u32,
-    /// Denoising steps.
+    /// Denoising steps when a request sets none.
     pub steps: u32,
+    /// Most steps a request may ask for. Not used by a model with `sigmas`.
+    pub max_steps: u32,
+    /// For a model that only works on the noise schedules it was trained for: the schedule
+    /// for each number of steps, such as `"4" = [1.0, 0.68, 0.2, 0.04, 0.0]`. A request may
+    /// then ask for these numbers of steps and no others.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sigmas: BTreeMap<String, Vec<f64>>,
 }
 
 impl Default for VideoLimits {
@@ -289,11 +297,49 @@ impl Default for VideoLimits {
             default_frames: 97,
             fps: 24,
             steps: 8,
+            max_steps: 50,
+            sigmas: BTreeMap::new(),
         }
     }
 }
 
 impl VideoLimits {
+    /// The numbers of steps the model has a schedule for, smallest first. Empty for a model
+    /// that takes any number.
+    pub fn step_choices(&self) -> Vec<u32> {
+        let mut choices: Vec<u32> = self
+            .sigmas
+            .keys()
+            .filter_map(|key| key.parse().ok())
+            .collect();
+        choices.sort_unstable();
+        choices
+    }
+
+    /// The schedule for a clip of this many steps, if the model has schedules.
+    pub fn schedule(&self, steps: u32) -> Option<&[f64]> {
+        self.sigmas.get(&steps.to_string()).map(Vec::as_slice)
+    }
+
+    fn check_schedules(&self) -> Result<(), String> {
+        for (key, schedule) in &self.sigmas {
+            let steps: usize = key
+                .parse()
+                .map_err(|_| format!("sigmas key `{key}` is not a number of steps"))?;
+            if schedule.len() != steps + 1 {
+                return Err(format!(
+                    "the sigmas for {steps} steps have {} values; a schedule needs {} values",
+                    schedule.len(),
+                    steps + 1
+                ));
+            }
+        }
+        if !self.sigmas.is_empty() && self.schedule(self.steps).is_none() {
+            return Err(format!("steps = {} has no schedule in sigmas", self.steps));
+        }
+        Ok(())
+    }
+
     /// Can a clip have this many frames, leaving `max_frames` aside?
     pub fn allows_frames(&self, frames: u32) -> bool {
         frames >= self.min_frames
@@ -378,6 +424,9 @@ impl MediaConfig {
                     limits.default_frames, limits.max_frames
                 ));
             }
+            limits
+                .check_schedules()
+                .map_err(|problem| format!("video model `{name}`: {problem}"))?;
             let makes_sound = model.args.iter().any(|arg| arg == "--audio-vae");
             if makes_sound && self.ffmpeg_path.is_none() {
                 return Err(format!(
