@@ -94,6 +94,11 @@ pub(crate) fn build(
             "scales": [2, 4], "devices": devices,
         }));
     }
+    if media.similarity.is_configured() {
+        models.push(json!({
+            "id": media.similarity.name, "type": "similarity", "supports_edit": false,
+        }));
+    }
     if media.mesh.is_configured() && media.is_configured() {
         for generator in Generator::available(&media.mesh) {
             models.push(json!({

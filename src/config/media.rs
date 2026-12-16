@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::background::BackgroundConfig;
 use super::lora::LoraConfig;
 use super::mesh::MeshConfig;
+use super::similarity::SimilarityConfig;
 use super::upscale::UpscaleConfig;
 
 /// Settings for the media endpoints.
@@ -37,6 +38,8 @@ pub struct MediaConfig {
     pub sfx: SfxConfig,
     /// Background removal (`[media.background]`).
     pub background: BackgroundConfig,
+    /// How alike pictures look (`[media.similarity]`).
+    pub similarity: SimilarityConfig,
     /// Upscaling (`[media.upscale]`).
     pub upscale: UpscaleConfig,
     /// Style LoRAs (`[media.lora]`).
@@ -408,6 +411,7 @@ impl Default for MediaConfig {
             speech: SpeechConfig::default(),
             sfx: SfxConfig::default(),
             background: BackgroundConfig::default(),
+            similarity: SimilarityConfig::default(),
             upscale: UpscaleConfig::default(),
             lora: LoraConfig::default(),
             mesh: MeshConfig::default(),

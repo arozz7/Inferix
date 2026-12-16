@@ -13,8 +13,8 @@ Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
                         → sd-server (7434)         images and video, borrowing the GPUs
                         → sound worker (7435)      sound effects, borrowing the NVIDIA GPU
                         → sherpa-onnx              speech, on the CPU (one run per request)
-                        → trellis-cli, Python,     3D, upscaling, background removal (one run per request)
-                          sd-cli
+                        → trellis-cli, Python,     3D, upscaling, background removal, similarity
+                          sd-cli                   (one run per request)
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
@@ -49,6 +49,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Upscaling with Real-ESRGAN (`/v1/images/upscale`), on the CPU or the GPU, keeping transparency
 - Style LoRAs by name, per request
 - 3D models from a picture or a prompt (`/v1/3d/generations`): textured `.glb` props for Godot, with TRELLIS.2 or TripoSR
+- Picture similarity with DINOv3 (`/v1/images/similarity`), on the CPU: does this edit still look like my character?
 - Tileable textures for games: `"tileable": true` on a generation
 - Transparent pictures: background removal on the CPU, and sprites generated already cut out
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
@@ -364,6 +365,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
 | `POST` | `/v1/images/background-removal` | A transparent PNG of a picture's subject; CPU (see [Transparent pictures](#transparent-pictures)) |
 | `POST` | `/v1/images/upscale` | A picture at 2x or 4x its size; CPU or GPU (see [Upscaling](#upscaling)) |
+| `POST` | `/v1/images/similarity` | How alike pictures look to a reference picture; CPU (see [Picture similarity](#picture-similarity)) |
 | `POST` | `/v1/3d/generations` | Start a 3D job from a picture or a prompt (202); follow it at `/v1/3d/jobs/{id}`, fetch the `.glb` at `.../content`, stop it at `.../cancel` (see [3D models](#3d-models)) |
 | `POST` | `/v1/video/generations` | Start a video job (202); follow it at `/v1/video/jobs/{id}`, fetch the WebM at `.../content`, stop it at `.../cancel` (see [Video](#video)) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
@@ -702,6 +704,58 @@ curl http://127.0.0.1:7432/v1/images/edits \
   closer to what was there when lowered.
 - Leave some room around the thing to change; the model draws to fit the mask.
 - A transparent sprite stays as it was outside the mask, alpha included.
+
+## Picture similarity
+
+![A knight compared with an edited version of itself, a pixel-art knight, a mage and a potion, each with its similarity](docs/images/similarity.jpg)
+
+`POST /v1/images/similarity` says how much pictures look like a reference picture, with
+[DINOv3](https://github.com/facebookresearch/dinov3). It runs on the CPU in about a second, so
+chat stays up and nothing waits for the GPU.
+
+```bash
+curl http://127.0.0.1:7432/v1/images/similarity \
+  -F image=@knight.png -F candidate=@edit1.png -F candidate=@edit2.png
+```
+
+```json
+{"model": "dinov3-vits16", "data": [{"index": 0, "similarity": 0.88},
+                                    {"index": 1, "similarity": 0.43}]}
+```
+
+Send one `image` and 1 to 32 of `candidate`, each a PNG, JPEG or WebP, 64 MB in all. Scores come
+back in the order the candidates were sent. They run from -1 to 1; what counts as close enough
+is for the caller to decide. As a guide, measured on game art:
+
+| Compared with a picture of a knight, or of a chest | Similarity |
+|---|---|
+| The same knight with its background removed | 0.99 |
+| The same knight, partly repainted | 0.84 to 0.88 |
+| The chest's 3D model, seen from three-quarters | 0.78 |
+| A pixel-art knight | 0.61 |
+| The chest's 3D model, seen from the front or the back | 0.58 |
+| A realistic knight | 0.43 |
+| An armchair, against the chest | 0.32 |
+| A mage, against the knight | 0.21 |
+| A potion bottle, against the knight | 0.11 |
+
+It compares what is in the pictures more than how they are drawn, so it is not a measure of art
+style, and it cannot search by text.
+
+### Setup
+
+In a Python environment with `onnxruntime`, `numpy` and `pillow` (the one for background
+removal will do), and with `model.onnx` and `model.onnx_data` from the `onnx` folder of
+[onnx-community/dinov3-vits16-pretrain-lvd1689m-ONNX](https://huggingface.co/onnx-community/dinov3-vits16-pretrain-lvd1689m-ONNX)
+together in one folder (86 MB). DINOv3 has
+[its own licence](https://ai.meta.com/resources/models-and-libraries/dinov3-license/).
+
+```toml
+[media.similarity]
+python = "path/to/venv/python"
+model  = "path/to/dinov3-vits16/model.onnx"
+# script = "scripts/media/similarity.py"   # the default, relative to where Inferix runs
+```
 
 ## 3D models
 
@@ -1158,7 +1212,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `3d`, `upscale`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,

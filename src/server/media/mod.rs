@@ -46,6 +46,10 @@ pub(crate) mod sfx;
 pub(crate) mod sfx_process;
 #[cfg(test)]
 mod sfx_tests;
+pub(crate) mod similarity;
+pub(crate) mod similarity_process;
+#[cfg(test)]
+mod similarity_tests;
 pub(crate) mod slot;
 #[cfg(test)]
 mod slot_tests;

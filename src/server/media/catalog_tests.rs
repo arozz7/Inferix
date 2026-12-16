@@ -230,3 +230,20 @@ fn video_models_are_listed_with_their_limits_and_no_paths() {
     );
     assert!(!catalog.to_string().contains("secret"));
 }
+
+#[test]
+fn picture_similarity_is_listed_by_its_name() {
+    let media = MediaConfig {
+        similarity: crate::config::SimilarityConfig {
+            python: Some("python".into()),
+            model: Some("model.onnx".into()),
+            ..crate::config::SimilarityConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    assert_eq!(
+        build(&media, None, None)["available_models"],
+        json!([{"id": "dinov3-vits16", "type": "similarity", "supports_edit": false}])
+    );
+}
