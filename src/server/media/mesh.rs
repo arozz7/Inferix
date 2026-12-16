@@ -216,6 +216,10 @@ fn options(
     if !TEXTURES.contains(&options.texture) {
         return Err(invalid("`texture` must be 0, 512, 1024 or 2048"));
     }
+    // Without a texture, trellis-cli skips its cleanup and writes millions of triangles.
+    if generator == Generator::Trellis && options.texture == 0 {
+        return Err(invalid("`texture` can only be 0 with the `triposr` model"));
+    }
     if let Some(name) = fields.keys().next() {
         return Err(invalid(format!(
             "unknown field `{name}`; send `image` or `prompt`, and optionally `model`, `seed`, \

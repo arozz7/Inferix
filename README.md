@@ -13,7 +13,8 @@ Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
                         → sd-server (7434)         images and video, borrowing the GPUs
                         → sound worker (7435)      sound effects, borrowing the NVIDIA GPU
                         → sherpa-onnx              speech, on the CPU (one run per request)
-                        → Python and sd-cli        3D, upscaling, background removal (one run per request)
+                        → trellis-cli, Python,     3D, upscaling, background removal (one run per request)
+                          sd-cli
 ```
 
 Inferix is a **process manager + API translator + metrics layer**:
@@ -742,7 +743,7 @@ The request is a multipart form with one of `image` and `prompt`, and any of the
 | `model` | `trellis2` | or `triposr` |
 | `seed` | random | seeds the picture drawn from a prompt, and TRELLIS.2 |
 | `triangles` | 15000 | 1000 to 300000 for TRELLIS.2, 500 to 200000 for TripoSR. A target: the result is close to it |
-| `texture` | 1024 | side of the baked texture: 512, 1024 or 2048; 0 bakes no texture image |
+| `texture` | 1024 | side of the baked texture: 512, 1024 or 2048. TripoSR also takes 0, which colours the vertices instead |
 | `height` | 1.0 | height of the model in metres |
 | `resolution` | 256 | TripoSR only, 128 to 512: the grid the surface is found on |
 | `threshold` | 25 | TripoSR only, 1 to 100: lower fills thin parts out, higher trims them |
@@ -764,6 +765,8 @@ or build it:
 ```bash
 git clone --recursive https://github.com/pwilkin/trellis.cpp.git
 git -C trellis.cpp checkout 6b9d57fb   # the commit tested
+git -C trellis.cpp submodule update --init --recursive
+# on Windows, add -DGGML_OPENMP=OFF
 cmake -S trellis.cpp -B trellis.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
 cmake --build trellis.cpp/build --target trellis-cli
 ```

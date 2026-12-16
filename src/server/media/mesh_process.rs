@@ -176,16 +176,11 @@ impl Maker {
                     // PNG textures: every engine and viewer reads them.
                     .args(["--webp", "off"])
                     .arg("--seed")
-                    .arg(seed.to_string());
-                if options.texture == 0 {
-                    command.arg("--no-texture");
-                } else {
-                    command
-                        .arg("--faces")
-                        .arg(options.triangles.to_string())
-                        .arg("--atlas")
-                        .arg(options.texture.to_string());
-                }
+                    .arg(seed.to_string())
+                    .arg("--faces")
+                    .arg(options.triangles.to_string())
+                    .arg("--atlas")
+                    .arg(options.texture.to_string());
             }
             Self::TripoSr {
                 script,

@@ -185,14 +185,9 @@ fn trellis_is_told_the_triangles_the_texture_size_and_to_stay_on_the_gpu() {
 }
 
 #[test]
-fn no_texture_is_asked_for_by_name() {
-    let options = MeshOptions {
-        texture: 0,
-        ..MeshOptions::default()
-    };
-    let arguments = trellis_arguments(&options);
-    assert!(arguments.contains(&"--no-texture".to_string()));
-    assert!(!arguments.contains(&"--atlas".to_string()));
+fn a_model_without_a_texture_is_for_triposr_only() {
+    let refused = asked(form(0, &[("texture", "0")]));
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("triposr")));
 }
 
 #[derive(Default)]
