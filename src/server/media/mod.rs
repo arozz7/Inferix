@@ -18,6 +18,9 @@ pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
 mod kokoro_voices;
+pub(crate) mod masks;
+#[cfg(test)]
+mod masks_tests;
 pub(crate) mod media_process;
 mod png_clean;
 #[cfg(test)]

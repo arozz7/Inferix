@@ -598,6 +598,25 @@ model  = "C:/models/birefnet-lite/model.onnx"
 # timeout_secs = 120
 ```
 
+## Editing part of a picture
+
+`/v1/images/edits` takes a `mask`, to change one area and leave the rest alone:
+
+```bash
+curl http://127.0.0.1:7432/v1/images/edits \
+  -F image=@knight.png -F mask=@helmet-mask.png \
+  -F "prompt=a golden crown on the knight's helmet"
+```
+
+- The mask works as in the OpenAI API: a PNG the size of the picture, **transparent where the
+  picture should change** and opaque where it should not. Half-transparent pixels blend.
+- The result has the size of the picture (so `size` is refused), and **every pixel outside
+  the mask is exactly as it was sent**: Inferix pastes the model's work into the original.
+- Describe what should be in the area. `strength` (0.1 to 1, default 1) holds the result
+  closer to what was there when lowered.
+- Leave some room around the thing to change; the model draws to fit the mask.
+- A transparent sprite stays as it was outside the mask, alpha included.
+
 ## Video
 
 `POST /v1/video/generations` makes a short clip (image-to-video, or from a prompt alone)

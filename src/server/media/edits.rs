@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 use super::cutout::flatten;
 use super::images::{build, invalid, parse_size, ImageJob, ImageRequest, Rejected, SIDES};
+use super::masks::PasteBack;
 use crate::config::MediaConfig;
 
 /// Most reference pictures in one request.
@@ -41,11 +42,12 @@ pub(crate) fn prepare_edit(
         return Err(Rejected::NotConfigured);
     }
     let mut images = Vec::new();
+    let mut masks = Vec::new();
     let mut fields = HashMap::new();
     for (name, content) in parts {
         match name.as_str() {
             "image" | "image[]" => images.push(content),
-            "mask" => return Err(invalid("`mask` is not supported yet")),
+            "mask" => masks.push(content),
             _ => {
                 let value = String::from_utf8(content.to_vec())
                     .map_err(|_| invalid(format!("`{name}` is not text")))?;
@@ -54,12 +56,24 @@ pub(crate) fn prepare_edit(
         }
     }
     check_pictures(&images)?;
+    if masks.len() > 1 {
+        return Err(invalid("send one `mask`"));
+    }
     let mut rotate = rotation(&mut fields)?;
     // The tag turns every picture; `rotate` only the one being edited, the first.
     let images = images
         .into_iter()
         .map(|data| upright(data, std::mem::take(&mut rotate)))
         .collect::<Result<Vec<_>, _>>()?;
+    let paste = match (masks.pop(), images.first()) {
+        (Some(mask), Some(picture)) => Some(PasteBack::new(picture, &mask)?),
+        _ => None,
+    };
+    if paste.is_some() && fields.contains_key("size") {
+        return Err(invalid(
+            "`size` cannot be used with a `mask`: the result has the size of the picture",
+        ));
+    }
     // The models read opaque pictures only.
     let flat = images
         .into_iter()
@@ -71,15 +85,26 @@ pub(crate) fn prepare_edit(
     let size = match fields.remove("size") {
         Some(size) => size,
         None => {
-            let (width, height) = fit(first_size(&images)?);
+            let original = match &paste {
+                Some(paste) => paste.size(),
+                None => first_size(&images)?,
+            };
+            let (width, height) = fit(original);
             format!("{width}x{height}")
         }
     };
-    let start = match number::<f32>(&mut fields, "strength")? {
+    let strength = number::<f32>(&mut fields, "strength")?;
+    // A masked edit always starts from the picture, by default all the way from noise.
+    let strength = strength.or(paste.as_ref().map(|_| 1.0));
+    let start = match strength {
         None => None,
         Some(strength) if STRENGTHS.contains(&strength) => {
             let (width, height) = parse_size(Some(&size))?;
-            Some((strength, starting_picture(&images, width, height)?))
+            let picture = match (&paste, images.first()) {
+                (Some(_), Some(first)) => PasteBack::model_picture(first, width, height)?,
+                _ => starting_picture(&images, width, height)?,
+            };
+            Some((strength, picture))
         }
         Some(_) => return Err(invalid("`strength` must be from 0.1 to 1")),
     };
@@ -104,7 +129,11 @@ pub(crate) fn prepare_edit(
     if let Some((strength, picture)) = start {
         job.body = from_picture_body(&job, strength, &picture, &images);
         job.from_picture = true;
+        if let Some(paste) = &paste {
+            job.body["mask"] = paste.model_mask(job.width, job.height)?.into();
+        }
     }
+    job.paste = paste;
     job.images = images;
     Ok(job)
 }
