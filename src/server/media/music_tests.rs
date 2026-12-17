@@ -51,6 +51,49 @@ impl Drop for Setup {
     }
 }
 
+fn with_clip(body: Value, clips: usize) -> Result<MusicJob, Rejected> {
+    let clip = || super::music_loop::Pcm {
+        rate: 100,
+        channels: 2,
+        samples: vec![1; 30 * 200],
+    };
+    let clips = (0..clips).map(|_| clip()).collect();
+    super::music::prepare_with_clips(body.to_string().as_bytes(), clips, &Setup::all().media, 42)
+}
+
+#[test]
+fn only_ace_step_works_from_a_clip() {
+    for model in ["musicgen", "stable-audio-open"] {
+        let answer = with_clip(json!({"prompt": "a", "model": model, "mode": "extend"}), 1);
+        assert!(
+            matches!(answer, Err(Rejected::Invalid(m)) if m.contains("cannot work from a clip"))
+        );
+    }
+}
+
+#[test]
+fn a_mode_and_a_file_go_together() {
+    assert!(with_clip(json!({"prompt": "a", "mode": "extend"}), 0).is_err());
+    assert!(with_clip(json!({"prompt": "a"}), 1).is_err());
+    assert!(with_clip(json!({"prompt": "a", "strength": 0.5}), 0).is_err());
+}
+
+#[test]
+fn only_a_merge_can_go_without_a_prompt() {
+    assert!(with_clip(json!({"mode": "merge"}), 2).is_ok());
+    assert!(with_clip(json!({"mode": "extend"}), 1).is_err());
+}
+
+#[test]
+fn a_matching_track_can_loop_and_sing_but_an_extension_cannot() {
+    let looped = json!({"prompt": "a", "mode": "match", "loop": true});
+    assert!(with_clip(looped, 1).unwrap().loops);
+    let sung = json!({"prompt": "a", "mode": "match", "lyrics": "la"});
+    assert!(with_clip(sung, 1).is_ok());
+    assert!(with_clip(json!({"prompt": "a", "mode": "extend", "loop": true}), 1).is_err());
+    assert!(with_clip(json!({"prompt": "a", "mode": "extend", "lyrics": "la"}), 1).is_err());
+}
+
 #[test]
 fn nothing_set_up_means_no_music() {
     let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);

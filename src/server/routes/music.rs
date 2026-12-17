@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{FromRequest, Multipart, Path, Request, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -15,11 +15,12 @@ use futures::FutureExt;
 use serde_json::{json, Value};
 
 use super::images::{error, random_seed};
+use super::music_upload::read_request;
 use crate::config::SFX_MODEL;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::media_process::music_holder;
-use crate::server::media::music::{prepare, Engine, Format, MusicJob};
+use crate::server::media::music::{prepare, prepare_with_clips, Engine, Format, MusicJob};
 use crate::server::media::music_loop;
 use crate::server::media::music_process::{self, Made};
 use crate::server::media::video_convert::Ffmpeg;
@@ -37,11 +38,33 @@ pub(crate) struct MusicDetails {
     seconds: f64,
     format: Format,
     loops: bool,
+    /// How the job works from the client's clips, if it does.
+    mode: Option<&'static str>,
 }
 
-/// `POST /v1/audio/music`
-pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
-    let job = match prepare(&body, &state.base_config.media, random_seed()) {
+/// `POST /v1/audio/music`: JSON, or a multipart form when there are clips to work from.
+pub async fn create(State(state): State<AppState>, request: Request) -> Response {
+    let media = &state.base_config.media;
+    let content_type = request.headers().get(header::CONTENT_TYPE);
+    let is_form = content_type.is_some_and(|value| {
+        value
+            .as_bytes()
+            .to_ascii_lowercase()
+            .starts_with(b"multipart/form-data")
+    });
+    let prepared = if is_form {
+        let form = Multipart::from_request(request, &()).await;
+        match read_request(form, media).await {
+            Ok((fields, clips)) => prepare_with_clips(&fields, clips, media, random_seed()),
+            Err(rejected) => Err(rejected),
+        }
+    } else {
+        match Bytes::from_request(request, &()).await {
+            Ok(body) => prepare(&body, media, random_seed()),
+            Err(rejection) => return rejection.into_response(),
+        }
+    };
+    let job = match prepared {
         Ok(job) => job,
         Err(Rejected::NotConfigured) => {
             return error(
@@ -60,6 +83,7 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
         seconds: job.seconds,
         format: job.format,
         loops: job.loops,
+        mode: job.clips.as_ref().map(|clips| clips.mode.name()),
     };
     let Ok((id, cancel)) = state.music_jobs.create(details, unix_now()) else {
         return error(
@@ -167,6 +191,7 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "duration_seconds": details.seconds,
         "format": details.format.name(),
         "loop": details.loops,
+        "mode": details.mode,
         "progress": info.progress,
         "error": info.error,
         "poll_url": format!("/v1/audio/music/jobs/{}", info.id),
@@ -301,6 +326,7 @@ mod tests {
                 seconds: 30.0,
                 format: Format::Ogg,
                 loops: false,
+                mode: None,
             },
         }
     }

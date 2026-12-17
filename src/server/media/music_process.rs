@@ -14,7 +14,13 @@ use tokio::process::Command;
 
 use super::child_run;
 use super::music::{Engine, MusicJob};
+use super::music_clip::{ClipWork, Task};
+use super::music_loop;
 use crate::config::MusicConfig;
+
+/// The files a job's clips are handed to `ace-synth` as, in the job's folder.
+const SOURCE_FILE: &str = "source.wav";
+const REFERENCE_FILE: &str = "reference.wav";
 
 /// Every WAV file starts with this.
 const WAV_MAGIC: &[u8] = b"RIFF";
@@ -62,6 +68,23 @@ pub(super) fn request_for_composer(job: &MusicJob, lm: &str) -> Value {
         "seed": job.seed,
         "lm_model": lm,
     })
+}
+
+/// What `ace-synth` is asked for when it works on a source clip, with nothing to compose.
+pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
+    let mut request = match task {
+        Task::Compose => return None,
+        Task::Repaint { start, end } => json!({
+            "task_type": "repaint", "repainting_start": start, "repainting_end": end,
+        }),
+        Task::Cover { strength } => json!({
+            "task_type": "cover", "audio_cover_strength": strength,
+        }),
+    };
+    request["caption"] = json!(job.prompt);
+    request["lyrics"] = json!("[Instrumental]");
+    request["seed"] = json!(job.seed);
+    Some(request)
 }
 
 /// The one file in `folder` with the extension `extension`, leaving aside those named in
@@ -113,28 +136,54 @@ impl Run<'_> {
             command
         };
 
-        stage("composing");
         let request = self.folder.join("request.json");
-        write_json(&request, &request_for_composer(job, &ace.lm)).await?;
-        let composer = program("ace-lm", &request);
-        if !self.finished(composer, "music composer", limit).await? {
-            return Ok(Made::Cancelled);
-        }
-        let composed = single_file_with(self.folder, "json", &["request.json"])
-            .context("the music composer wrote no composition")?;
-        let mut composition: Value = serde_json::from_slice(&tokio::fs::read(&composed).await?)?;
+        let clips = job.clips.as_ref();
+        let direct = clips.and_then(|clips| request_for_clip(job, &clips.task));
+        let (composed, mut composition) = match direct {
+            Some(asked) => (request, asked),
+            None => {
+                stage("composing");
+                write_json(&request, &request_for_composer(job, &ace.lm)).await?;
+                let composer = program("ace-lm", &request);
+                if !self.finished(composer, "music composer", limit).await? {
+                    return Ok(Made::Cancelled);
+                }
+                let composed = single_file_with(self.folder, "json", &["request.json"])
+                    .context("the music composer wrote no composition")?;
+                let composition = serde_json::from_slice(&tokio::fs::read(&composed).await?)?;
+                (composed, composition)
+            }
+        };
         composition["synth_model"] = json!(renderer);
         composition["output_format"] = json!("wav16");
         write_json(&composed, &composition).await?;
 
         stage("rendering");
-        let synth = program("ace-synth", &composed);
+        let mut synth = program("ace-synth", &composed);
+        if let Some(clips) = clips {
+            self.hand_over(clips, &mut synth).await?;
+        }
         if !self.finished(synth, "music renderer", limit).await? {
             return Ok(Made::Cancelled);
         }
-        let track = single_file_with(self.folder, "wav", &[])
+        let track = single_file_with(self.folder, "wav", &[SOURCE_FILE, REFERENCE_FILE])
             .context("the music renderer wrote no track")?;
         read_wav(&track).await
+    }
+
+    /// Write the job's clips into its folder and point `ace-synth` at them.
+    async fn hand_over(&self, clips: &ClipWork, synth: &mut Command) -> Result<()> {
+        let roles = [
+            ("--src-audio", SOURCE_FILE, &clips.source),
+            ("--ref-audio", REFERENCE_FILE, &clips.reference),
+        ];
+        for (flag, name, clip) in roles {
+            let Some(clip) = clip else { continue };
+            let path = self.folder.join(name);
+            tokio::fs::write(&path, music_loop::write(clip)).await?;
+            synth.arg(flag).arg(path);
+        }
+        Ok(())
     }
 
     async fn musicgen(
