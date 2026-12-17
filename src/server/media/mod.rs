@@ -84,6 +84,7 @@ mod speech_text;
 #[cfg(test)]
 mod speech_text_tests;
 mod speech_voices;
+pub(crate) mod temp_sweep;
 pub(crate) mod tileable;
 #[cfg(test)]
 mod tileable_tests;

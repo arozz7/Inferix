@@ -199,7 +199,6 @@ async fn real_ffmpeg_makes_a_theora_clip_from_a_webm() {
         !contains(b"Lavf6") && !contains(b"Lavc6"),
         "ffmpeg's version tags must be gone"
     );
-    std::fs::write(std::env::temp_dir().join("inferix-test.ogv"), &ogv).unwrap();
 }
 
 #[test]

@@ -205,8 +205,27 @@ fn only_wav_and_the_one_model_are_offered() {
     assert!(refusal(json!({"input": "Hi", "model": "tts-1"})).contains("kokoro-82m"));
 }
 
+/// Settings with cloned voices, whose folder is removed when they are dropped.
+struct Cloning(SpeechConfig);
+
+impl std::ops::Deref for Cloning {
+    type Target = SpeechConfig;
+
+    fn deref(&self) -> &SpeechConfig {
+        &self.0
+    }
+}
+
+impl Drop for Cloning {
+    fn drop(&mut self) {
+        if let Some(folder) = &self.0.voices_dir {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
 /// A voices folder with a clip that has a transcript and one that has none.
-fn cloning() -> SpeechConfig {
+fn cloning() -> Cloning {
     let folder = std::env::temp_dir().join(format!("inferix-voices-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("old-woman.wav"), b"RIFF").unwrap();
@@ -216,13 +235,13 @@ fn cloning() -> SpeechConfig {
     )
     .unwrap();
     std::fs::write(folder.join("mute.wav"), b"RIFF").unwrap();
-    SpeechConfig {
+    Cloning(SpeechConfig {
         voices_dir: Some(folder),
         zipvoice_dir: Some("C:/voice/zip".into()),
         zipvoice_vocoder: Some("C:/voice/vocos.onnx".into()),
         pocket_dir: Some("C:/voice/pocket".into()),
         ..speech()
-    }
+    })
 }
 
 fn clone_job(request: Value) -> SpeechJob {
@@ -337,9 +356,10 @@ fn a_clip_name_cannot_reach_outside_the_voices_folder() {
 
 #[test]
 fn a_clone_model_that_is_not_set_up_is_refused_by_name() {
+    let settings = cloning();
     let bare = SpeechConfig {
         zipvoice_dir: None,
-        ..cloning()
+        ..settings.0.clone()
     };
 
     let result = prepare_with(
