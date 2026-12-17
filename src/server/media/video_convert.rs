@@ -137,6 +137,11 @@ impl Ffmpeg {
     }
 
     async fn convert(&self, args: Vec<String>, input: Bytes) -> Result<Bytes> {
+        check_ogg(self.run(args, input).await?).map(Bytes::from)
+    }
+
+    /// Run ffmpeg with `args`, feed it `input`, and return what it writes.
+    pub(super) async fn run(&self, args: Vec<String>, input: Bytes) -> Result<Vec<u8>> {
         let mut child = Command::new(&self.program)
             .args(args)
             .stdin(Stdio::piped())
@@ -162,7 +167,7 @@ impl Ffmpeg {
             let said = String::from_utf8_lossy(&output.stderr);
             bail!("ffmpeg failed ({}): {}", output.status, said.trim());
         }
-        check_ogg(output.stdout).map(Bytes::from)
+        Ok(output.stdout)
     }
 }
 

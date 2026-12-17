@@ -120,6 +120,7 @@ pub(crate) fn build(
             "license": engine.license(), "commercial_use": engine.commercial_use(),
             "min_seconds": seconds.start(), "max_seconds": seconds.end(),
             "lyrics": engine.takes_lyrics(), "output_formats": formats,
+            "modes": engine.modes().iter().map(|mode| mode.name()).collect::<Vec<_>>(),
             "max_loop_seconds": engine.loop_seconds(media).map(|range| *range.end()),
         }));
     }

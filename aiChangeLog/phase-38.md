@@ -729,3 +729,25 @@ it. If Inferix died and left one running, port 7432 stayed taken and Inferix cou
 again. The listener is now bound with `std` and handed to `tokio`.
 
 Files created: `src/server/listener.rs` (with tests). Files modified: `src/server/mod.rs`.
+
+## Music from a clip
+
+`POST /v1/audio/music` takes a multipart form with one or two audio files and a `mode`: `extend`,
+`replace`, `restyle`, `match` or `merge`. All five are ACE-Step tasks (repaint, cover, reference
+audio); no new models or programs.
+
+Files created: `src/server/media/{music_clip,music_clip_tests,music_upload}.rs`,
+`src/server/routes/music_upload.rs`. Files modified: `media/{music,music_process,music_tests,
+video_convert,catalog,mod}.rs`, `routes/{music,mod}.rs`, `README.md`.
+
+Behavior changes: music jobs report `mode` (null without clips) and `/v1/media/models` lists
+`modes`. JSON requests are unchanged.
+
+Verified live: every mode on XL with ogg uploads; extend and restyle on the standard model; wav,
+mp3 and flac uploads; refusals for a playlist, a broken file and an unsupported model.
+
+Assumptions and risks:
+- Uploads are identified by their first bytes and decoded with the format forced and ffmpeg
+  limited to the pipe, so a playlist cannot make it open other files.
+- ACE-Step sometimes writes a near-silent second into a transition. There is no automatic retry.
+- Decoded clips are held in memory while their job waits (about 115 MB for 10 minutes).

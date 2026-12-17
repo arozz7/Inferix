@@ -42,12 +42,16 @@ pub(crate) mod mesh_process;
 #[cfg(test)]
 mod mesh_tests;
 pub(crate) mod music;
+pub(crate) mod music_clip;
+#[cfg(test)]
+mod music_clip_tests;
 pub(crate) mod music_loop;
 #[cfg(test)]
 mod music_loop_tests;
 pub(crate) mod music_process;
 #[cfg(test)]
 mod music_tests;
+pub(crate) mod music_upload;
 mod png_clean;
 #[cfg(test)]
 mod png_clean_tests;

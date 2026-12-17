@@ -1247,6 +1247,48 @@ A loop is instrumental, so `loop` and `lyrics` do not go together. The player ha
 file: in Godot, turn on **Loop** in the Import dock for an `.ogg`, or set **Loop Mode** to
 Forward for a `.wav`.
 
+### Working from a clip
+
+`ace-step-xl` and `ace-step` can also start from music you already have. Send the same request
+as `multipart/form-data`, with the file in `audio` and what to do with it in `mode`:
+
+| `mode` | You send | You get | Its own fields |
+|---|---|---|---|
+| `extend` | a clip | the clip, continued | `duration_seconds`: length of the whole track. Default: 30 s more than the clip |
+| `replace` | a clip | the clip with one part rewritten | `start` and `end`, in seconds, both required |
+| `restyle` | a clip, and optionally a second in `audio2` | the same tune in the style of `prompt`, with the sound of `audio2` if it is sent | `strength`, 0 to 1: how much of the original to keep. Default `0.6` |
+| `match` | a clip | a new tune that sounds like the clip | `duration_seconds`, `lyrics` and `loop`, as for any new track |
+| `merge` | two clips, in `audio` and `audio2` | the first turning into the second, with a transition written between them | none; `prompt` is optional |
+
+```bash
+# Make 30 seconds of village music two minutes long
+curl http://127.0.0.1:7432/v1/audio/music \
+  -F audio=@village.ogg -F mode=extend -F duration_seconds=120 \
+  -F prompt="medieval village music, lute and flute" -F format=ogg
+
+# The flute part from 0:10 to 0:20 again, differently
+curl http://127.0.0.1:7432/v1/audio/music \
+  -F audio=@village.ogg -F mode=replace -F start=10 -F end=20 -F prompt="playful flute solo"
+
+# The village theme turning into the boss fight
+curl http://127.0.0.1:7432/v1/audio/music \
+  -F audio=@village.ogg -F audio2=@boss.ogg -F mode=merge -F format=ogg
+```
+
+The reply and the polling are the same as for any music job, and `model`, `seed` and `format`
+work as usual. A few things to know:
+
+- Clips can be wav, ogg, mp3 or flac, and need `ffmpeg_path` in `[media]`. They are read as 48 kHz
+  stereo.
+- A clip is 5 seconds to 10 minutes (10 seconds or more for `merge`), and a result is at most
+  10 minutes. A request is at most 64 MB, so send long clips as ogg or mp3.
+- `extend` rewrites the last 3 seconds of the clip along with the new music, so that a fade-out
+  does not end up in the middle.
+- `merge` rewrites the last 8 seconds of the first clip and the first 8 of the second, around the
+  transition. The result is as long as the two clips together.
+- Run a mode again for another take. They take 6 to 15 seconds each on an RTX 4070 Ti Super.
+- `/v1/media/models` lists the `modes` of each music model.
+
 ### Borrowing the GPU
 
 Like images, a music job borrows the GPU: the language model stops, and comes back on the first

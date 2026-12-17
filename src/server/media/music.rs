@@ -5,6 +5,8 @@ use std::ops::RangeInclusive;
 use serde::Deserialize;
 
 use super::images::{invalid, Rejected};
+use super::music_clip::{self, ClipOptions, ClipWork, Mode};
+use super::music_loop::Pcm;
 use super::music_loop::EXTRA_SECONDS;
 use crate::config::MediaConfig;
 
@@ -73,6 +75,14 @@ impl Engine {
         (longest > MIN_LOOP_SECONDS).then_some(MIN_LOOP_SECONDS..=longest)
     }
 
+    /// The ways the model can work from clips a client sends.
+    pub(crate) fn modes(self) -> &'static [Mode] {
+        match self {
+            Self::AceXl | Self::Ace => &Mode::ALL,
+            Self::StableAudio | Self::MusicGen => &[],
+        }
+    }
+
     pub(crate) fn takes_lyrics(self) -> bool {
         matches!(self, Self::AceXl | Self::Ace)
     }
@@ -133,6 +143,10 @@ struct MusicRequest {
     format: Format,
     #[serde(default, rename = "loop")]
     loops: bool,
+    mode: Option<Mode>,
+    start: Option<f64>,
+    end: Option<f64>,
+    strength: Option<f64>,
 }
 
 /// A request that has been checked.
@@ -147,6 +161,8 @@ pub(crate) struct MusicJob {
     pub format: Format,
     /// Deliver a seamless loop of `seconds`.
     pub loops: bool,
+    /// The clips to work from, if the client sent any.
+    pub clips: Option<ClipWork>,
 }
 
 impl MusicJob {
@@ -160,10 +176,23 @@ impl MusicJob {
     }
 }
 
-/// Check a request. `random_seed` is used when the client sends none, so that the seed of
-/// every track can be reported.
+/// What a merge is described as when the client does not describe it.
+const MERGE_PROMPT: &str = "smooth musical transition from one piece of music into another";
+
+/// Check a request that came without audio files. `random_seed` is used when the client
+/// sends none, so that the seed of every track can be reported.
 pub(crate) fn prepare(
     body: &[u8],
+    media: &MediaConfig,
+    random_seed: i64,
+) -> Result<MusicJob, Rejected> {
+    prepare_with_clips(body, Vec::new(), media, random_seed)
+}
+
+/// Check a request and the audio files that came with it, already decoded.
+pub(crate) fn prepare_with_clips(
+    body: &[u8],
+    clips: Vec<Pcm>,
     media: &MediaConfig,
     random_seed: i64,
 ) -> Result<MusicJob, Rejected> {
@@ -188,7 +217,53 @@ pub(crate) fn prepare(
             })?,
     };
 
-    let prompt = request.prompt.unwrap_or_default();
+    let plan = match request.mode {
+        Some(mode) => {
+            if !engine.modes().contains(&mode) {
+                return Err(invalid(format!(
+                    "`{}` cannot work from a clip; `mode` needs `ace-step-xl` or `ace-step`",
+                    engine.name()
+                )));
+            }
+            if clips.is_empty() {
+                return Err(invalid(
+                    "`mode` needs an audio file: send the request as multipart/form-data, with \
+                     the file in `audio`",
+                ));
+            }
+            if mode != Mode::Match && (request.loops || request.lyrics.is_some()) {
+                return Err(invalid(format!(
+                    "`loop` and `lyrics` do not go with `mode: {}`",
+                    mode.name()
+                )));
+            }
+            let options = ClipOptions {
+                mode,
+                duration: request.duration_seconds,
+                start: request.start,
+                end: request.end,
+                strength: request.strength,
+            };
+            Some(music_clip::plan(&options, clips).map_err(invalid)?)
+        }
+        None => {
+            if !clips.is_empty() {
+                return Err(invalid(
+                    "say what to do with the audio file in `mode`: extend, replace, restyle, \
+                     match or merge",
+                ));
+            }
+            if request.start.is_some() || request.end.is_some() || request.strength.is_some() {
+                return Err(invalid("`start`, `end` and `strength` go with a `mode`"));
+            }
+            None
+        }
+    };
+
+    let mut prompt = request.prompt.unwrap_or_default();
+    if prompt.trim().is_empty() && request.mode == Some(Mode::Merge) {
+        prompt = MERGE_PROMPT.into();
+    }
     if prompt.trim().is_empty() {
         return Err(invalid("`prompt` is required"));
     }
@@ -226,10 +301,12 @@ pub(crate) fn prepare(
     } else {
         engine.seconds(media)
     };
-    let seconds = request
-        .duration_seconds
+    // Work on a clip has its length from the clip; anything else is asked for.
+    let planned_seconds = plan.as_ref().and_then(|plan| plan.seconds);
+    let seconds = planned_seconds
+        .or(request.duration_seconds)
         .unwrap_or_else(|| DEFAULT_SECONDS.min(*range.end()));
-    if !range.contains(&seconds) {
+    if planned_seconds.is_none() && !range.contains(&seconds) {
         return Err(invalid(format!(
             "`duration_seconds` must be from {} to {} for {} `{}`",
             range.start(),
@@ -259,5 +336,6 @@ pub(crate) fn prepare(
             .unwrap_or(random_seed),
         format: request.format,
         loops: request.loops,
+        clips: plan.map(|plan| plan.work),
     })
 }
