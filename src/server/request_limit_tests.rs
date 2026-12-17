@@ -10,7 +10,10 @@ use super::request_limit::allow_large_requests;
 async fn requests_far_over_two_megabytes_are_accepted() {
     let echo_size = post(|body: Bytes| async move { body.len().to_string() });
     let router: Router = allow_large_requests(Router::new().route("/", echo_size));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    // Bound with std first, so that programs other tests start do not inherit it.
+    let listener = tokio::net::TcpListener::from_std(listener).unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     // A few screenshots, as base64.
