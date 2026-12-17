@@ -48,7 +48,7 @@ pub(crate) async fn make(
         cancel,
     };
     let result = match job.engine {
-        Engine::AceXl => run.ace(config, job, &config.ace.xl, &stage).await,
+        Engine::AceXl => run.ace(config, job, xl_renderer(config, job), &stage).await,
         Engine::Ace => run.ace(config, job, &config.ace.standard, &stage).await,
         Engine::MusicGen => run.musicgen(config, job, &stage).await,
         Engine::StableAudio => Err(anyhow::anyhow!("Stable Audio is not run as a program")),
@@ -57,6 +57,14 @@ pub(crate) async fn make(
         tracing::warn!(%error, "could not remove the music job's folder");
     }
     result
+}
+
+/// The XL model that renders `job`: the turbo one, except for an added instrument.
+fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob) -> &'a str {
+    match job.clips.as_ref().map(|clips| &clips.task) {
+        Some(Task::Layer { .. }) => &config.ace.base,
+        _ => &config.ace.xl,
+    }
 }
 
 /// What `ace-lm` is asked for. It answers with a composition for `ace-synth` to render.
@@ -79,6 +87,11 @@ pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
         }),
         Task::Cover { strength } => json!({
             "task_type": "cover", "audio_cover_strength": strength,
+        }),
+        // The guidance matters: without it the base model hands the clip back unchanged.
+        Task::Layer { instrument } => json!({
+            "task_type": "lego", "track": instrument,
+            "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
         }),
     };
     request["caption"] = json!(job.prompt);

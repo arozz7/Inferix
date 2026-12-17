@@ -20,6 +20,7 @@ fn options(mode: Mode) -> ClipOptions {
         start: None,
         end: None,
         strength: None,
+        instrument: None,
     }
 }
 
@@ -157,6 +158,39 @@ fn merging_lays_the_clips_out_with_a_gap_and_rewrites_across_it() {
     let at = |second: f64| joined.samples[(second * 200.0) as usize];
     assert_eq!(joined.samples.len(), 50 * 200);
     assert_eq!((at(25.9), at(26.0), at(33.9), at(34.0)), (1, 0, 0, 2));
+}
+
+#[test]
+fn adding_an_instrument_writes_it_against_the_whole_clip() {
+    let ask = ClipOptions {
+        instrument: Some("drums".into()),
+        ..options(Mode::Add)
+    };
+    let plan = planned(ask, vec![clip(30.0, 3)]);
+    assert_eq!(
+        plan.work.task,
+        Task::Layer {
+            instrument: "drums"
+        }
+    );
+    assert_eq!(plan.work.source.unwrap().samples[0], 3);
+    assert_eq!(plan.seconds, Some(30.0));
+}
+
+#[test]
+fn the_instrument_has_to_be_one_that_is_known() {
+    for instrument in [None, Some("kazoo".to_string()), Some(String::new())] {
+        let ask = ClipOptions {
+            instrument,
+            ..options(Mode::Add)
+        };
+        assert!(refused(ask, vec![clip(30.0, 1)]).contains("drums, bass"));
+    }
+    let ask = ClipOptions {
+        instrument: Some("drums".into()),
+        ..options(Mode::Extend)
+    };
+    assert!(refused(ask, vec![clip(30.0, 1)]).contains("`instrument`"));
 }
 
 #[test]

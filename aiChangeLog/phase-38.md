@@ -761,3 +761,23 @@ in the temp folder: a voices folder per cloning test, and `inferix-test.ogv`.
 
 Files created: `src/server/media/temp_sweep.rs`. Files modified: `src/server/mod.rs`,
 `src/server/media/{mod,speech_tests,video_convert_tests}.rs`.
+
+## Stems and added instruments
+
+- `POST /v1/audio/stems` splits a track into vocals, drums, bass and other with Demucs (htdemucs),
+  on the CPU, as a job with one download URL per stem.
+- `mode: add` on `POST /v1/audio/music` writes a part for one instrument and returns it alone
+  (ACE-Step's lego task, on the XL base model).
+
+Files created: `scripts/media/stems.py`, `src/server/media/stems_process.rs`,
+`src/server/routes/stems.rs`. Files modified: `src/config/{mod,music}.rs`, `src/server/mod.rs`,
+`src/server/media/{catalog,jobs,mod,music,music_clip,music_clip_tests,music_process,music_tests,
+temp_sweep}.rs`, `src/server/routes/mod.rs`, `README.md`.
+
+Behavior changes: `Jobs` is generic over its result and can hold fewer finished results. New
+config section `[media.music.stems]` and key `media.music.ace.base`.
+
+Assumptions and risks:
+- The base model returns its input unchanged at guidance 1.0; requests use guidance 4.
+- Only drums, bass and strings have been run as added instruments.
+- Demucs runs with `HF_HUB_OFFLINE` and without the implicit Hugging Face token.

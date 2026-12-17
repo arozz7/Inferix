@@ -95,6 +95,31 @@ fn a_matching_track_can_loop_and_sing_but_an_extension_cannot() {
 }
 
 #[test]
+fn an_instrument_can_be_added_only_where_the_base_model_is() {
+    let body = json!({"mode": "add", "instrument": "bass"});
+    let refused = with_clip(body.clone(), 1);
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("not available")));
+
+    let setup = Setup::all();
+    std::fs::write(setup.folder.join(&setup.media.music.ace.base), b"").unwrap();
+    let clip = super::music_loop::Pcm {
+        rate: 100,
+        channels: 2,
+        samples: vec![1; 30 * 200],
+    };
+    let ask = |body: &Value| {
+        let clips = vec![super::music_loop::Pcm {
+            samples: clip.samples.clone(),
+            ..clip
+        }];
+        super::music::prepare_with_clips(body.to_string().as_bytes(), clips, &setup.media, 42)
+    };
+    assert_eq!(ask(&body).unwrap().prompt, "bass part that fits the music");
+    let standard = json!({"mode": "add", "instrument": "bass", "model": "ace-step"});
+    assert!(ask(&standard).is_err());
+}
+
+#[test]
 fn nothing_set_up_means_no_music() {
     let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);
     assert!(matches!(answer, Err(Rejected::NotConfigured)));

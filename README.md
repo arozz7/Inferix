@@ -21,7 +21,7 @@ Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
 Inferix is a **process manager + API translator + metrics layer**:
 it spawns `llama-server`, health-checks it, forwards requests for both APIs,
 and exposes Prometheus metrics + a hot-swap admin API. It also makes game and app assets:
-[images](#image-generation), [video](#video), [3D models](#3d-models), [music](#music),
+[images](#image-generation), [video](#video), [3D models](#3d-models), [music](#music), [stems](#stems),
 [speech](#speech) and [sound effects](#sound-effects).
 
 Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/plan.md`](docs/plan.md).
@@ -57,6 +57,9 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU
 - Cloned voices from a reference clip: ZipVoice and Pocket TTS
 - Music (`/v1/audio/music`): ACE-Step 1.5 XL with optional lyrics, up to 10 minutes, seamless loops, as WAV or Ogg (for Godot); Stable Audio Open and MusicGen for variety
+- Music from music you have: [extend a clip, replace part of it, restyle it, make a new tune that matches it, or merge two clips](#working-from-a-clip) with a written transition
+- [Add an instrument](#adding-an-instrument) to a track (drums, bass, strings and more), returned as a track of its own
+- [Stems](#stems) (`/v1/audio/stems`): split any song into vocals, drums, bass and the rest with Demucs, on the CPU while chat keeps running
 - Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU
 - `/v1/media/models`: models on offer, GPU holder and memory
 - Daily rolling log files with retention cleanup
@@ -316,6 +319,16 @@ default, or `video`), `args` (the `sd-server` arguments that load it) and `accep
 
 Stable Audio Open is offered for music wherever `[media.sfx]` sets it up.
 
+**`[media.music.stems]`** (see [Stems](#stems))
+
+| Key | Default | Description |
+|---|---|---|
+| `python` | unset | Python with `demucs` and `soundfile`. Unset turns stems off |
+| `model_dir` | unset | The `HF_HOME` folder that holds the HTDemucs weights |
+| `script` | `scripts/media/stems.py` | The script that runs it |
+| `threads` | `8` | CPU threads it may use. `0` leaves it to PyTorch |
+| `timeout_secs` | `900` | Longest wait for one track |
+
 **`[media.sfx]`** (see [Sound effects](#sound-effects))
 
 | Setting | Default | Description |
@@ -396,6 +409,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
 | `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
+| `POST` | `/v1/audio/stems` | Split a track into vocals, drums, bass and other (202); follow it at `/v1/audio/stems/jobs/{id}`, fetch each at `.../content/{stem}`, stop it at `.../cancel` (see [Stems](#stems)) |
 | `POST` | `/v1/audio/music` | Start a music job: a track, a song with lyrics or a seamless loop (202); follow it at `/v1/audio/music/jobs/{id}`, fetch the WAV or Ogg at `.../content`, stop it at `.../cancel` (see [Music](#music)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
@@ -1259,6 +1273,7 @@ as `multipart/form-data`, with the file in `audio` and what to do with it in `mo
 | `restyle` | a clip, and optionally a second in `audio2` | the same tune in the style of `prompt`, with the sound of `audio2` if it is sent | `strength`, 0 to 1: how much of the original to keep. Default `0.6` |
 | `match` | a clip | a new tune that sounds like the clip | `duration_seconds`, `lyrics` and `loop`, as for any new track |
 | `merge` | two clips, in `audio` and `audio2` | the first turning into the second, with a transition written between them | none; `prompt` is optional |
+| `add` | a clip | one instrument playing along with the clip, on its own. See [below](#adding-an-instrument) | `instrument`, required; `prompt` is optional |
 
 ```bash
 # Make 30 seconds of village music two minutes long
@@ -1288,6 +1303,24 @@ work as usual. A few things to know:
   transition. The result is as long as the two clips together.
 - Run a mode again for another take. They take 6 to 15 seconds each on an RTX 4070 Ti Super.
 - `/v1/media/models` lists the `modes` of each music model.
+
+### Adding an instrument
+
+`"mode": "add"` writes a part for one more instrument. The result is **that instrument alone**,
+as long as the clip and in time with it, so you can set its volume, mute it or ask for another
+take without touching the original.
+
+```bash
+curl http://127.0.0.1:7432/v1/audio/music \
+  -F audio=@tavern.ogg -F mode=add -F instrument=drums \
+  -F prompt="folk rock drum kit, lively groove" -F format=ogg
+```
+
+`instrument` is one of `drums`, `bass`, `guitar`, `keyboard`, `percussion`, `strings`, `synth`,
+`fx`, `brass` or `woodwinds` (drums, bass and strings are the ones tested so far). It takes about
+12 seconds for a 40-second clip. It is offered on `ace-step-xl`, and needs the XL base model:
+`acestep-v15-xl-base-Q8_0.gguf` (5.3 GB, from the same repository as the other ACE-Step files) in
+`model_dir`.
 
 ### Borrowing the GPU
 
@@ -1322,6 +1355,55 @@ python    = "/path/to/venv/bin/python"
 model_dir = "/path/to/musicgen-stereo-medium"
 # script       = "scripts/media/musicgen.py"
 # timeout_secs = 300
+```
+
+## Stems
+
+`POST /v1/audio/stems` splits a finished track into `vocals`, `drums`, `bass` and `other`, with
+[Demucs](https://github.com/adefossez/demucs) (MIT). It works on any music, not only tracks made
+here. It runs on the CPU, so it does not borrow the GPU and chat keeps running (about 10% slower
+while a track is being split, on the dev machine).
+
+```bash
+curl http://127.0.0.1:7432/v1/audio/stems -F audio=@tavern.ogg -F format=ogg
+# {"id": "stems_...", "status": "queued", "poll_url": "/v1/audio/stems/jobs/stems_...", ...}
+
+curl http://127.0.0.1:7432/v1/audio/stems/jobs/stems_...
+# {"status": "completed", "stems": {"vocals": "/v1/audio/stems/jobs/stems_.../content/vocals", ...}}
+
+curl -o drums.ogg http://127.0.0.1:7432/v1/audio/stems/jobs/stems_.../content/drums
+curl -X POST http://127.0.0.1:7432/v1/audio/stems/jobs/stems_.../cancel
+```
+
+- Send the track as `multipart/form-data` in `audio`: wav, ogg, mp3 or flac, up to 10 minutes and
+  64 MB. `format` is `wav` (the default) or `ogg`.
+- All four stems come back at 48 kHz stereo and the same length, so they play in step.
+- All four are always returned. One that the music has none of is close to silent.
+- A 40-second song takes about 20 seconds. Jobs run one at a time, and the stems of the last two
+  finished jobs are kept.
+
+### Setup
+
+It needs `ffmpeg_path` in `[media]`, and a Python with Demucs:
+
+```bash
+python -m venv stems-venv
+stems-venv/bin/pip install demucs==4.1.0 soundfile          # Windows: stems-venv\Scripts\pip
+HF_HOME=/path/to/stems-models stems-venv/bin/python -c \
+  "from demucs.pretrained import get_model; get_model('htdemucs')"   # downloads 84 MB, once
+```
+
+The download goes through the Hugging Face library, which attaches a saved login token if you
+have one; set `HF_HUB_DISABLE_IMPLICIT_TOKEN=1` for that command if you would rather it did not.
+Inferix itself always runs Demucs offline and without a token.
+
+```toml
+[media.music.stems]
+python    = "/path/to/stems-venv/bin/python"
+model_dir = "/path/to/stems-models"          # the HF_HOME above
+# script       = "scripts/media/stems.py"
+# threads      = 8                           # CPU threads; 0 leaves it to PyTorch
+# timeout_secs = 900
 ```
 
 ## Sound effects
@@ -1408,7 +1490,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `music`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `music`, `stems`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,

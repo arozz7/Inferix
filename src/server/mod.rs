@@ -125,6 +125,9 @@ pub struct AppState {
     pub(crate) video_jobs: Arc<VideoJobs>,
     pub(crate) mesh_jobs: Arc<media::jobs::Jobs<routes::mesh::MeshDetails>>,
     pub(crate) music_jobs: Arc<media::jobs::Jobs<routes::music::MusicDetails>>,
+    /// Tracks being split into stems.
+    pub(crate) stems_jobs:
+        Arc<media::jobs::Jobs<routes::stems::StemsDetails, media::stems_process::StemFiles>>,
 }
 
 impl AppState {
@@ -308,6 +311,16 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/audio/music/jobs/:id/cancel",
             post(routes::music::cancel),
         )
+        .route("/v1/audio/stems", post(routes::stems::create))
+        .route("/v1/audio/stems/jobs/:id", get(routes::stems::status))
+        .route(
+            "/v1/audio/stems/jobs/:id/content/:stem",
+            get(routes::stems::content),
+        )
+        .route(
+            "/v1/audio/stems/jobs/:id/cancel",
+            post(routes::stems::cancel),
+        )
         .route("/v1/media/models", get(routes::media_models::list))
         // ── Observability ─────────────────────────────────────────────────────
         .route("/health", get(routes::metrics::health))
@@ -416,6 +429,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
         video_jobs: Arc::new(VideoJobs::new("vid", VIDEO_KEEP)),
         mesh_jobs: Arc::new(media::jobs::Jobs::new("mesh", VIDEO_KEEP)),
         music_jobs: Arc::new(media::jobs::Jobs::new("music", VIDEO_KEEP)),
+        stems_jobs: Arc::new(media::jobs::Jobs::new("stems", VIDEO_KEEP).holding(2)),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),
