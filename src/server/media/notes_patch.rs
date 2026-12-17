@@ -1,0 +1,214 @@
+//! Puts re-played notes into a recording: what a request for that must look like, and the
+//! splice itself. Outside the edited seconds, and the fades around them, the recording is
+//! left exactly as it was.
+
+use std::ops::Range;
+
+use serde::{Deserialize, Serialize};
+
+use super::music_loop::Pcm;
+
+/// Most notes in one request.
+pub(crate) const MAX_NOTES: usize = 20_000;
+/// The shortest stretch that can be replaced, in seconds.
+const MIN_WINDOW: f64 = 0.1;
+
+/// The recording starts giving way this long before the edited seconds.
+const FADE_IN_FROM: f64 = 0.15;
+/// The notes have taken over this long before the edited seconds.
+const FADE_IN_TO: f64 = 0.03;
+/// The notes start giving way again this long after, which leaves room for them to ring.
+const FADE_OUT_FROM: f64 = 0.13;
+/// The recording is back untouched this long after the edited seconds.
+const FADE_OUT_TO: f64 = 0.25;
+
+/// How far either side of the edit the recording is listened to, to set the notes' level.
+const LEVEL_REACH: f64 = 4.0;
+/// The length of the blocks that levels are measured in, in seconds.
+const BLOCK: f64 = 0.05;
+/// A block quieter than this (about -50 dB) is a rest, and says nothing about the level.
+const SILENT: f64 = 100.0;
+/// The notes are turned up or down by this factor at most (12 dB).
+const MAX_GAIN: f64 = 4.0;
+
+/// One note: when it sounds, in seconds, and its MIDI pitch and velocity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Note {
+    pub start: f64,
+    pub end: f64,
+    pub pitch: u8,
+    #[serde(default = "default_velocity")]
+    pub velocity: u8,
+}
+
+fn default_velocity() -> u8 {
+    100
+}
+
+/// The instruments that have a name, with their General MIDI program numbers.
+const INSTRUMENTS: [(&str, u8); 20] = [
+    ("piano", 0),
+    ("electric-piano", 4),
+    ("harpsichord", 6),
+    ("glockenspiel", 9),
+    ("music-box", 10),
+    ("vibraphone", 11),
+    ("marimba", 12),
+    ("bells", 14),
+    ("organ", 19),
+    ("guitar", 24),
+    ("electric-guitar", 27),
+    ("bass", 32),
+    ("electric-bass", 33),
+    ("violin", 40),
+    ("cello", 42),
+    ("strings", 48),
+    ("trumpet", 56),
+    ("sax", 65),
+    ("flute", 73),
+    ("synth", 80),
+];
+
+/// The General MIDI program for `instrument`, which is a name or the number itself. The
+/// error is for the client.
+pub(crate) fn program_for(instrument: &str) -> Result<u8, String> {
+    if let Some((_, program)) = INSTRUMENTS.iter().find(|(name, _)| *name == instrument) {
+        return Ok(*program);
+    }
+    match instrument.parse::<u8>() {
+        Ok(program) if program < 128 => Ok(program),
+        _ => {
+            let names: Vec<_> = INSTRUMENTS.iter().map(|(name, _)| *name).collect();
+            Err(format!(
+                "`instrument` must be a General MIDI program from 0 to 127, or one of: {}",
+                names.join(", ")
+            ))
+        }
+    }
+}
+
+/// The notes in `json`, checked. The error is for the client.
+pub(crate) fn parse_notes(json: &[u8]) -> Result<Vec<Note>, String> {
+    let notes: Vec<Note> = serde_json::from_slice(json)
+        .map_err(|e| format!("`notes` must be a JSON list of {{start, end, pitch}}: {e}"))?;
+    if notes.len() > MAX_NOTES {
+        return Err(format!("`notes` may hold at most {MAX_NOTES} notes"));
+    }
+    for (index, note) in notes.iter().enumerate() {
+        let timed = note.start >= 0.0 && note.end > note.start && note.end.is_finite();
+        if !timed {
+            return Err(format!(
+                "note {index}: `start` must be 0 or more and `end` after it, in seconds"
+            ));
+        }
+        if note.pitch > 127 || !(1..=127).contains(&note.velocity) {
+            return Err(format!(
+                "note {index}: `pitch` must be from 0 to 127 and `velocity` from 1 to 127"
+            ));
+        }
+    }
+    Ok(notes)
+}
+
+/// The seconds of a recording that are to be replaced.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Window {
+    start: f64,
+    end: f64,
+}
+
+impl Window {
+    /// The stretch from `start` to `end` of a recording `length` seconds long. The error is
+    /// for the client.
+    pub(crate) fn new(start: f64, end: f64, length: f64) -> Result<Self, String> {
+        let inside = start >= 0.0 && end <= length && end - start >= MIN_WINDOW;
+        if !inside {
+            return Err(format!(
+                "`start` and `end` must lie inside the recording, which is {length:.1} seconds \
+                 long, at least {MIN_WINDOW} seconds apart"
+            ));
+        }
+        Ok(Self { start, end })
+    }
+
+    /// Those of `notes` that can be heard in the window or its fades. One that began
+    /// earlier and is still sounding is among them.
+    pub(crate) fn audible(&self, notes: Vec<Note>) -> Vec<Note> {
+        let (from, to) = (self.start - FADE_IN_FROM, self.end + FADE_OUT_TO);
+        notes
+            .into_iter()
+            .filter(|note| note.end > from && note.start < to)
+            .collect()
+    }
+
+    /// How much of the result at `time` is the played notes, from 0 to 1.
+    fn weight(&self, time: f64) -> f64 {
+        let rising = (time - (self.start - FADE_IN_FROM)) / (FADE_IN_FROM - FADE_IN_TO);
+        let falling = ((self.end + FADE_OUT_TO) - time) / (FADE_OUT_TO - FADE_OUT_FROM);
+        rising.min(falling).clamp(0.0, 1.0)
+    }
+}
+
+/// `recording` with `played` in place of it during `window`. `played` is the notes, rendered
+/// at the recording's rate and length.
+pub(crate) fn splice(recording: &Pcm, played: &Pcm, window: Window) -> Pcm {
+    let channels = usize::from(recording.channels);
+    let rate = f64::from(recording.rate);
+    let frames = recording.samples.len() / channels;
+    let frame_at = |seconds: f64| ((seconds * rate).max(0.0) as usize).min(frames);
+    let gain = gain_for(recording, played, window);
+
+    let mut samples = recording.samples.clone();
+    let touched = frame_at(window.start - FADE_IN_FROM)..frame_at(window.end + FADE_OUT_TO + BLOCK);
+    for frame in touched {
+        let weight = window.weight(frame as f64 / rate);
+        if weight == 0.0 {
+            continue;
+        }
+        let first = frame * channels;
+        let this_frame = &mut samples[first..first + channels];
+        for (index, sample) in (first..).zip(this_frame) {
+            let note = f64::from(played.samples.get(index).copied().unwrap_or(0)) * gain;
+            let mixed = f64::from(*sample) * (1.0 - weight) + note * weight;
+            *sample = mixed
+                .round()
+                .clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
+        }
+    }
+    Pcm {
+        rate: recording.rate,
+        channels: recording.channels,
+        samples,
+    }
+}
+
+/// How much to turn `played` up or down so that it sits where the recording does.
+///
+/// Measured around the edit and not only inside it: the edit may put notes where there was
+/// a rest, or take every note away.
+fn gain_for(recording: &Pcm, played: &Pcm, window: Window) -> f64 {
+    let per_second = f64::from(recording.rate) * f64::from(recording.channels);
+    let at = |seconds: f64| (seconds.max(0.0) * per_second) as usize;
+    let around = at(window.start - LEVEL_REACH)..at(window.end + LEVEL_REACH);
+    let there = loudness(recording, around).or_else(|| loudness(recording, 0..usize::MAX));
+    match (there, loudness(played, 0..usize::MAX)) {
+        (Some(there), Some(notes)) => (there / notes).clamp(1.0 / MAX_GAIN, MAX_GAIN),
+        _ => 1.0,
+    }
+}
+
+/// The RMS of the blocks in `range` of `audio` that are not rests. `None` if all are.
+fn loudness(audio: &Pcm, range: Range<usize>) -> Option<f64> {
+    let end = range.end.min(audio.samples.len());
+    let samples = audio.samples.get(range.start.min(end)..end)?;
+    let block = ((f64::from(audio.rate) * BLOCK) as usize).max(1) * usize::from(audio.channels);
+    let (mut energy, mut counted) = (0.0, 0usize);
+    for chunk in samples.chunks(block) {
+        let sum: f64 = chunk.iter().map(|&s| f64::from(s).powi(2)).sum();
+        if (sum / chunk.len() as f64).sqrt() > SILENT {
+            energy += sum;
+            counted += chunk.len();
+        }
+    }
+    (counted > 0).then(|| (energy / counted as f64).sqrt())
+}

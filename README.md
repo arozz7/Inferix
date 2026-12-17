@@ -21,7 +21,7 @@ Client (7432) → Inferix → llama-server (7433)      chat, on the GPUs
 Inferix is a **process manager + API translator + metrics layer**:
 it spawns `llama-server`, health-checks it, forwards requests for both APIs,
 and exposes Prometheus metrics + a hot-swap admin API. It also makes game and app assets:
-[images](#image-generation), [video](#video), [3D models](#3d-models), [music](#music), [stems](#stems),
+[images](#image-generation), [video](#video), [3D models](#3d-models), [music](#music), [stems](#stems), [notes](#note-by-note-editing),
 [speech](#speech) and [sound effects](#sound-effects).
 
 Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/plan.md`](docs/plan.md).
@@ -60,6 +60,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Music from music you have: [extend a clip, replace part of it, restyle it, make a new tune that matches it, or merge two clips](#working-from-a-clip) with a written transition
 - [Add an instrument](#adding-an-instrument) to a track (drums, bass, strings and more), returned as a track of its own
 - [Stems](#stems) (`/v1/audio/stems`): split any song into vocals, drums, bass and the rest with Demucs, on the CPU while chat keeps running
+- [Note-by-note editing](#note-by-note-editing) (`/v1/audio/midi`, `/v1/audio/notes`): get the notes of a melody or bass line as JSON or MIDI, change some, and have only those bars replaced in the recording
 - Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU
 - `/v1/media/models`: models on offer, GPU holder and memory
 - Daily rolling log files with retention cleanup
@@ -319,6 +320,15 @@ default, or `video`), `args` (the `sd-server` arguments that load it) and `accep
 
 Stable Audio Open is offered for music wherever `[media.sfx]` sets it up.
 
+**`[media.music.notes]`** (see [Note-by-note editing](#note-by-note-editing))
+
+| Key | Default | Description |
+|---|---|---|
+| `python` | unset | Python with `basic-pitch` and `tinysoundfont`. Unset turns note editing off |
+| `soundfont` | unset | The General MIDI SoundFont (`.sf2`) that plays edited notes |
+| `script` | `scripts/media/notes.py` | The script that runs both |
+| `timeout_secs` | `300` | Longest wait for one request |
+
 **`[media.music.stems]`** (see [Stems](#stems))
 
 | Key | Default | Description |
@@ -410,6 +420,8 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
 | `POST` | `/v1/audio/stems` | Split a track into vocals, drums, bass and other (202); follow it at `/v1/audio/stems/jobs/{id}`, fetch each at `.../content/{stem}`, stop it at `.../cancel` (see [Stems](#stems)) |
+| `POST` | `/v1/audio/midi` | The notes in a melody or bass line, as JSON or a MIDI file (see [Note-by-note editing](#note-by-note-editing)) |
+| `POST` | `/v1/audio/notes` | A recording with some of its bars replaced by edited notes (see [Note-by-note editing](#note-by-note-editing)) |
 | `POST` | `/v1/audio/music` | Start a music job: a track, a song with lyrics or a seamless loop (202); follow it at `/v1/audio/music/jobs/{id}`, fetch the WAV or Ogg at `.../content`, stop it at `.../cancel` (see [Music](#music)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
@@ -1406,6 +1418,87 @@ model_dir = "/path/to/stems-models"          # the HF_HOME above
 # timeout_secs = 900
 ```
 
+## Note-by-note editing
+
+Two endpoints that together let an app put a piano roll on a recording. `/v1/audio/midi` hears
+the notes, with [Basic Pitch](https://github.com/spotify/basic-pitch); `/v1/audio/notes` takes
+the notes back after they have been edited and plays the changed bars into the recording, with a
+SoundFont. Both run on the CPU and answer directly, in seconds: there is no job to poll.
+
+**1. Get the notes.**
+
+```bash
+curl http://127.0.0.1:7432/v1/audio/midi -F audio=@bass.ogg -F part=bass
+# {"notes": [{"start": 0.52, "end": 1.01, "pitch": 40, "velocity": 71}, ...], ...}
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `audio` | required | wav, ogg, mp3 or flac, up to 10 minutes and 64 MB |
+| `part` | `melody` | `melody` or `bass`: one note at a time, in that register. `all`: everything heard, chords included |
+| `format` | `json` | `json`, or `mid` for a MIDI file of the same notes |
+
+Times are in seconds from the start of the file. `pitch` is a MIDI note number (60 is middle C)
+and `velocity` is 1 to 127.
+
+**2. Change them**, in your app.
+
+**3. Put them back.** Send the same audio, the notes, and the seconds you edited:
+
+```bash
+curl -o bass-edited.wav http://127.0.0.1:7432/v1/audio/notes \
+  -F audio=@bass.wav -F "notes=<edited.json" -F instrument=bass -F start=10 -F end=18
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `audio` | required | The recording the notes came from |
+| `notes` | required | JSON list of `{start, end, pitch, velocity}`, in seconds from the start of the file. `velocity` is optional. The whole list can be sent: only notes that sound in the edited seconds are used. Up to 20,000 |
+| `instrument` | required | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth` |
+| `start`, `end` | required | The seconds to replace |
+| `format` | `wav` | `wav` or `ogg` |
+
+The reply is the audio itself: the same length as what was sent, at 48 kHz stereo. From 0.15 s
+before `start` it fades over to the played notes, and by 0.25 s after `end` it is the recording
+again. With a 48 kHz 16-bit wav in and wav out, every sample outside that stretch is identical
+to the upload. The notes are set to the level of the music around them.
+
+What works well:
+
+- **Send one instrument.** Everything in the file is replaced during the edited seconds, so use a
+  [stem](#stems) or a track from [`mode: add`](#adding-an-instrument), and mix it back in your app.
+  A bass stem is ideal. The `other` stem may hold several instruments.
+- **Keep `start` and `end` tight** around the notes that changed. A note that was not heard in
+  step 1 is missing from the replaced seconds.
+- **Clean notes transcribe best:** piano, bass, guitar, bells. Vibrato (flute, violin) is often
+  heard as the same note several times over, and singing cannot be played back by a SoundFont.
+
+### Setup
+
+It needs `ffmpeg_path` in `[media]`, a General MIDI SoundFont and a Python with Basic Pitch.
+Basic Pitch pins old versions of its dependencies, so on Python 3.12 install them first and it
+without them:
+
+```bash
+python -m venv notes-venv                                   # Windows: notes-venv\Scripts\pip
+notes-venv/bin/pip install onnxruntime librosa pretty_midi mir_eval "resampy==0.4.3" \
+  scikit-learn scipy soundfile tinysoundfont "setuptools<70"
+notes-venv/bin/pip install --no-deps basic-pitch==0.4.0
+```
+
+Tested with [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) (32 MB). Its samples
+end up in the audio you get back: its license allows commercial music, and its author notes that
+they cannot be certain where every sample originally came from. Basic Pitch is Apache 2.0 and
+tinysoundfont is MIT.
+
+```toml
+[media.music.notes]
+python    = "/path/to/notes-venv/bin/python"
+soundfont = "/path/to/GeneralUser-GS.sf2"
+# script       = "scripts/media/notes.py"
+# timeout_secs = 300
+```
+
 ## Sound effects
 
 `POST /v1/audio/sfx` makes a sound effect from a text description with
@@ -1490,7 +1583,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `music`, `stems`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,

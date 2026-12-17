@@ -1,0 +1,300 @@
+//! Note-by-note editing: `POST /v1/audio/midi` hears the notes in a track, and
+//! `POST /v1/audio/notes` plays edited notes back into it. Both run on the CPU and answer
+//! within seconds, so neither is a job.
+
+use std::collections::HashMap;
+
+use anyhow::Result;
+use axum::body::Bytes;
+use axum::extract::multipart::MultipartRejection;
+use axum::extract::{Multipart, State};
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use serde_json::json;
+
+use super::images::{error, read_parts};
+use crate::config::{MediaConfig, NotesConfig};
+use crate::server::media::music::Format;
+use crate::server::media::music_clip::MAX_SECONDS;
+use crate::server::media::music_loop::{self, Pcm};
+use crate::server::media::music_upload::decode;
+use crate::server::media::notes_patch::{parse_notes, program_for, splice, Note, Window};
+use crate::server::media::notes_process::{self, LICENSE, MODEL, PARTS};
+use crate::server::media::video_convert::Ffmpeg;
+use crate::server::AppState;
+
+type Form = Result<Multipart, MultipartRejection>;
+
+/// `POST /v1/audio/midi`: a track in `audio`; optionally `part` and `format`.
+pub async fn transcribe(State(state): State<AppState>, form: Form) -> Response {
+    let Some((config, ffmpeg)) = set_up(&state.base_config.media) else {
+        return not_configured();
+    };
+    let request = match read_transcription(form, &ffmpeg).await {
+        Ok(request) => request,
+        Err(message) => return invalid(&message),
+    };
+    tracing::info!(part = %request.part, "midi request");
+    // On its own task, so that its folder is cleared away even if the client goes.
+    let work = tokio::spawn(async move {
+        let heard = notes_process::transcribe(&config, &request.track, &request.part).await?;
+        anyhow::Ok((heard, request))
+    });
+    let (heard, request) = match work.await.map_err(anyhow::Error::from).and_then(|r| r) {
+        Ok(done) => done,
+        Err(e) => return failed(&e),
+    };
+    if request.as_midi {
+        return file("audio/midi", "notes.mid", heard.midi);
+    }
+    Json(json!({
+        "object": "audio.midi",
+        "model": MODEL,
+        "license": LICENSE,
+        "part": request.part,
+        "duration_seconds": seconds_of(&request.track),
+        "notes": heard.notes,
+    }))
+    .into_response()
+}
+
+/// `POST /v1/audio/notes`: a track in `audio`, with `notes`, `instrument`, `start` and `end`;
+/// optionally `format`.
+pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
+    let Some((config, ffmpeg)) = set_up(&state.base_config.media) else {
+        return not_configured();
+    };
+    let request = match read_replay(form, &ffmpeg).await {
+        Ok(request) => request,
+        Err(message) => return invalid(&message),
+    };
+    tracing::info!(
+        program = request.program,
+        notes = request.notes.len(),
+        "notes request"
+    );
+    let format = request.format;
+    let work = tokio::spawn(patched(config, ffmpeg, request));
+    match work.await.map_err(anyhow::Error::from).and_then(|r| r) {
+        Ok(audio) => file(
+            format.content_type(),
+            &format!("edited.{}", format.name()),
+            audio,
+        ),
+        Err(e) => failed(&e),
+    }
+}
+
+async fn patched(config: NotesConfig, ffmpeg: Ffmpeg, request: Replay) -> Result<Bytes> {
+    let Replay {
+        track,
+        notes,
+        program,
+        window,
+        format,
+    } = request;
+    let played = notes_process::render(&config, &track, program, window, notes).await?;
+    let edited =
+        tokio::task::spawn_blocking(move || music_loop::write(&splice(&track, &played, window)))
+            .await?;
+    match format {
+        Format::Wav => Ok(edited.into()),
+        Format::Ogg => ffmpeg.to_ogg_audio(edited.into()).await,
+    }
+}
+
+struct Transcription {
+    track: Pcm,
+    part: String,
+    as_midi: bool,
+}
+
+struct Replay {
+    track: Pcm,
+    notes: Vec<Note>,
+    program: u8,
+    window: Window,
+    format: Format,
+}
+
+async fn read_transcription(form: Form, ffmpeg: &Ffmpeg) -> Result<Transcription, String> {
+    let mut fields = Fields::read(form, &["audio", "part", "format"]).await?;
+    let part = fields.text("part")?.unwrap_or_else(|| "melody".into());
+    if !PARTS.contains(&part.as_str()) {
+        return Err(format!("`part` must be one of: {}", PARTS.join(", ")));
+    }
+    let as_midi = match fields.text("format")?.as_deref() {
+        None | Some("json") => false,
+        Some("mid") => true,
+        Some(_) => return Err("`format` must be json or mid".into()),
+    };
+    Ok(Transcription {
+        track: fields.track(ffmpeg).await?,
+        part,
+        as_midi,
+    })
+}
+
+async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
+    let mut fields = Fields::read(
+        form,
+        &["audio", "notes", "instrument", "start", "end", "format"],
+    )
+    .await?;
+    let notes = fields.required("notes")?;
+    let notes = parse_notes(notes.as_bytes())?;
+    let program = program_for(&fields.required("instrument")?)?;
+    let (start, end) = (fields.seconds("start")?, fields.seconds("end")?);
+    let format = match fields.text("format")?.as_deref() {
+        None | Some("wav") => Format::Wav,
+        Some("ogg") => Format::Ogg,
+        Some(_) => return Err("`format` must be wav or ogg".into()),
+    };
+    let track = fields.track(ffmpeg).await?;
+    Ok(Replay {
+        window: Window::new(start, end, seconds_of(&track))?,
+        track,
+        notes,
+        program,
+        format,
+    })
+}
+
+/// The parts of a form, by name.
+struct Fields(HashMap<String, Bytes>);
+
+impl Fields {
+    async fn read(form: Form, known: &[&str]) -> Result<Self, String> {
+        Self::from_parts(read_parts(form).await?, known)
+    }
+
+    fn from_parts(parts: Vec<(String, Bytes)>, known: &[&str]) -> Result<Self, String> {
+        let mut fields = HashMap::new();
+        for (name, content) in parts {
+            if !known.contains(&name.as_str()) {
+                return Err(format!(
+                    "unknown field `{name}`; the fields are: {}",
+                    known.join(", ")
+                ));
+            }
+            if fields.insert(name.clone(), content).is_some() {
+                return Err(format!("`{name}` was sent twice"));
+            }
+        }
+        Ok(Self(fields))
+    }
+
+    fn text(&mut self, name: &str) -> Result<Option<String>, String> {
+        let Some(content) = self.0.remove(name) else {
+            return Ok(None);
+        };
+        match String::from_utf8(content.to_vec()) {
+            Ok(text) => Ok(Some(text)),
+            Err(_) => Err(format!("`{name}` is not text")),
+        }
+    }
+
+    fn required(&mut self, name: &str) -> Result<String, String> {
+        self.text(name)?
+            .ok_or_else(|| format!("`{name}` is required"))
+    }
+
+    fn seconds(&mut self, name: &str) -> Result<f64, String> {
+        let text = self.required(name)?;
+        text.trim()
+            .parse()
+            .map_err(|_| format!("`{name}` must be a number of seconds"))
+    }
+
+    async fn track(&mut self, ffmpeg: &Ffmpeg) -> Result<Pcm, String> {
+        let file = self
+            .0
+            .remove("audio")
+            .ok_or("send the track as a file, in `audio`")?;
+        let track = decode(ffmpeg, file).await?;
+        if seconds_of(&track) > MAX_SECONDS {
+            return Err(format!("a track may be at most {MAX_SECONDS} seconds long"));
+        }
+        Ok(track)
+    }
+}
+
+fn set_up(media: &MediaConfig) -> Option<(NotesConfig, Ffmpeg)> {
+    let notes = &media.music.notes;
+    notes
+        .is_configured()
+        .then(|| Some((notes.clone(), Ffmpeg::from_config(media)?)))
+        .flatten()
+}
+
+fn seconds_of(track: &Pcm) -> f64 {
+    (track.samples.len() / usize::from(track.channels)) as f64 / f64::from(track.rate)
+}
+
+fn not_configured() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "invalid_request_error",
+        "note-by-note editing is not configured on this server",
+    )
+}
+
+fn invalid(message: &str) -> Response {
+    error(StatusCode::BAD_REQUEST, "invalid_request_error", message)
+}
+
+fn failed(e: &anyhow::Error) -> Response {
+    tracing::error!(error = %format!("{e:#}"), "notes request failed");
+    error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "api_error",
+        "working with the notes failed; see the server log",
+    )
+}
+
+fn file(content_type: &str, name: &str, content: Bytes) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, content_type.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
+        content,
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fields(parts: &[(&str, &str)]) -> Result<Fields, String> {
+        let parts = parts
+            .iter()
+            .map(|(name, value)| (name.to_string(), Bytes::from(value.to_string())))
+            .collect();
+        Fields::from_parts(parts, &["audio", "start"])
+    }
+
+    #[test]
+    fn an_unknown_or_repeated_field_is_refused() {
+        assert!(fields(&[("prompt", "x")]).is_err());
+        assert!(fields(&[("start", "1"), ("start", "2")]).is_err());
+    }
+
+    #[test]
+    fn seconds_have_to_be_a_number() {
+        assert_eq!(
+            fields(&[("start", "2.5")]).unwrap().seconds("start"),
+            Ok(2.5)
+        );
+        assert!(fields(&[("start", "soon")])
+            .unwrap()
+            .seconds("start")
+            .is_err());
+        assert!(fields(&[]).unwrap().seconds("start").is_err());
+    }
+}

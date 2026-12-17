@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::kokoro_voices::offered;
+use super::notes_process;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
 use super::stems_process;
@@ -129,6 +130,13 @@ pub(crate) fn build(
         models.push(json!({
             "id": stems_process::MODEL, "type": "stems", "supports_edit": false,
             "license": stems_process::LICENSE, "stems": stems_process::STEMS,
+            "output_formats": ["wav", "ogg"],
+        }));
+    }
+    if media.music.notes.is_configured() && media.ffmpeg_path.is_some() {
+        models.push(json!({
+            "id": notes_process::MODEL, "type": "notes", "supports_edit": true,
+            "license": notes_process::LICENSE, "parts": notes_process::PARTS,
             "output_formats": ["wav", "ogg"],
         }));
     }

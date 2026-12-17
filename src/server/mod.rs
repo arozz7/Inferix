@@ -311,6 +311,8 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/audio/music/jobs/:id/cancel",
             post(routes::music::cancel),
         )
+        .route("/v1/audio/midi", post(routes::notes::transcribe))
+        .route("/v1/audio/notes", post(routes::notes::replay))
         .route("/v1/audio/stems", post(routes::stems::create))
         .route("/v1/audio/stems/jobs/:id", get(routes::stems::status))
         .route(

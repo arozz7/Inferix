@@ -781,3 +781,22 @@ Assumptions and risks:
 - The base model returns its input unchanged at guidance 1.0; requests use guidance 4.
 - Only drums, bass and strings have been run as added instruments.
 - Demucs runs with `HF_HUB_OFFLINE` and without the implicit Hugging Face token.
+
+## Note-by-note editing
+
+- `POST /v1/audio/midi` returns the notes of a track (Basic Pitch), as JSON or a MIDI file.
+- `POST /v1/audio/notes` renders edited notes with a SoundFont and splices them into the recording
+  for the seconds named, leaving the rest of it untouched.
+
+Files created: `scripts/media/notes.py`, `src/server/media/{notes_patch,notes_patch_tests,
+notes_process}.rs`, `src/server/routes/notes.rs`. Files modified: `src/config/{mod,music}.rs`,
+`src/server/mod.rs`, `src/server/media/{catalog,mod,music_loop,temp_sweep}.rs`,
+`src/server/routes/mod.rs`, `README.md`. New config section `[media.music.notes]`.
+
+Verified live on a piano stem and a bass stem, including a sample-by-sample comparison outside
+the edited seconds.
+
+Assumptions and risks:
+- Restyling the edited track instead of splicing was tried and rejected: it kept 19% of the new notes.
+- Everything in the uploaded file is replaced during the edited seconds, so it should hold one instrument.
+- librosa's numba cache is kept in `inferix-numba` in the temp folder.
