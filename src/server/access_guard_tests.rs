@@ -25,7 +25,10 @@ async fn start() -> (String, Arc<AtomicUsize>) {
         .route("/v1/chat/completions", route.clone())
         .route("/v1/messages", route);
     let router = guard(router, AccessPolicy::new(&ServerConfig::default()));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    // Bound with std first, so that programs other tests start do not inherit it.
+    let listener = tokio::net::TcpListener::from_std(listener).unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
         serve_with_peers(listener, router, std::future::pending())

@@ -57,7 +57,7 @@ pub enum ProcessState {
 /// routed unpredictably between them. Bailing here turns that silent,
 /// hard-to-diagnose failure mode into an immediate, clear error instead.
 pub(super) async fn check_port_available(port: u16) -> Result<()> {
-    match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+    match claim(port) {
         Ok(listener) => {
             drop(listener);
             Ok(())
@@ -70,6 +70,14 @@ pub(super) async fn check_port_available(port: u16) -> Result<()> {
             )
         }
     }
+}
+
+/// Bind `port` for a moment, to learn whether it is free.
+///
+/// This must be a `std` socket. On Windows a `tokio` socket is inherited by every program
+/// started while it is open, and such a program keeps the port taken after we close it.
+fn claim(port: u16) -> std::io::Result<std::net::TcpListener> {
+    std::net::TcpListener::bind(("127.0.0.1", port))
 }
 
 // ── LlamaProcess ─────────────────────────────────────────────────────────────
@@ -339,20 +347,44 @@ mod tests {
     async fn check_port_available_succeeds_on_free_port() {
         // Bind port 0 to let the OS hand back a free ephemeral port, then
         // release it immediately so the check has something free to find.
-        let probe = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .unwrap();
+        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = probe.local_addr().unwrap().port();
         drop(probe);
 
         assert!(check_port_available(port).await.is_ok());
     }
 
+    /// A program that runs until it is killed, or for half a minute.
+    fn long_running() -> std::process::Child {
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("ping", &["-n", "30", "127.0.0.1"])
+        } else {
+            ("sleep", &["30"])
+        };
+        std::process::Command::new(program)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_program_started_during_a_port_check_does_not_keep_the_port() {
+        let claimed = claim(0).unwrap();
+        let port = claimed.local_addr().unwrap().port();
+        let mut child = long_running();
+        drop(claimed);
+
+        let after = check_port_available(port).await;
+
+        child.kill().unwrap();
+        child.wait().unwrap();
+        after.unwrap();
+    }
+
     #[tokio::test]
     async fn check_port_available_fails_when_port_held() {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .unwrap();
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
 
         let err = check_port_available(port).await.unwrap_err();
@@ -370,8 +402,15 @@ mod tests {
         let Ok(port) = std::env::var(HOLD_PORT_VAR) else {
             return;
         };
-        let _listener =
-            std::net::TcpListener::bind(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
+        let port: u16 = port.parse().unwrap();
+        // The test learns that the port is taken by trying to bind it, so for a moment
+        // it may be the one holding the port.
+        let _listener = loop {
+            match std::net::TcpListener::bind(("127.0.0.1", port)) {
+                Ok(listener) => break listener,
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
         std::thread::sleep(Duration::from_secs(60));
     }
 

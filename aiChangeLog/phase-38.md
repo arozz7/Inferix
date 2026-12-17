@@ -704,3 +704,20 @@ Assumptions and risks:
   from 8 s in, and the 4 s after the cut are blended into its start at equal power. ACE-Step up to
   580 s, Stable Audio Open up to 27 s, not MusicGen, not with lyrics. Judged by ear on one
   30-second ambient track before it was built.
+
+## Fix: flaky port tests
+
+Tests that close a port and then expect it to be free failed at random. On Windows a socket made
+by `tokio` is inheritable, so a program started by another test while such a socket was open kept
+its port taken. Reproduced 40 of 40 times; a `std` socket, 0 of 40.
+
+A second, smaller cause: the kill test waits for its helper program to take a port by trying to
+bind that port, so the helper's own bind could fail. The helper now retries. With both fixed the
+suite passed 60 of 60 parallel runs.
+
+Files modified: `src/server/llama_process.rs`, `src/server/media/child_server_tests.rs`,
+`src/server/{access_guard_tests,request_limit_tests}.rs`.
+
+Behavior changes: `check_port_available` probes with a `std` socket. Before, a media program
+started during the check could make the next llama-server or sd-server start fail with
+"port is already in use".
