@@ -700,4 +700,7 @@ Assumptions and risks:
   made to do it again. The retry is aimed at that; the cause is unknown.
 - Stable Audio's worker cannot be interrupted, so cancelling it discards the clip afterwards.
 - Finished tracks are kept in memory like other job results; 10 minutes of WAV is 115 MB.
-- Seamless looping is not part of this.
+- `"loop": true` returns a seamless loop (`music_loop.rs`): 20 s more is generated, the loop is cut
+  from 8 s in, and the 4 s after the cut are blended into its start at equal power. ACE-Step up to
+  580 s, Stable Audio Open up to 27 s, not MusicGen, not with lyrics. Judged by ear on one
+  30-second ambient track before it was built.

@@ -5,6 +5,7 @@ use std::ops::RangeInclusive;
 use serde::Deserialize;
 
 use super::images::{invalid, Rejected};
+use super::music_loop::EXTRA_SECONDS;
 use crate::config::MediaConfig;
 
 /// Longest prompt, in characters.
@@ -12,6 +13,8 @@ const MAX_PROMPT: usize = 500;
 /// Longest lyrics, in characters.
 const MAX_LYRICS: usize = 4096;
 const DEFAULT_SECONDS: f64 = 30.0;
+/// The shortest loop, in seconds. Much less and the blend would be most of it.
+const MIN_LOOP_SECONDS: f64 = 10.0;
 
 /// The models that make music, in the order they are offered: the first one that is set
 /// up is used when a request names none.
@@ -61,6 +64,13 @@ impl Engine {
             Self::StableAudio => 1.0..=media.sfx.max_seconds,
             Self::MusicGen => 1.0..=30.0,
         }
+    }
+
+    /// How long a loop may be, in seconds, if the model can make one. A loop is cut from a
+    /// longer track, which has to fit in what the model can generate.
+    pub(crate) fn loop_seconds(self, media: &MediaConfig) -> Option<RangeInclusive<f64>> {
+        let longest = self.seconds(media).end() - EXTRA_SECONDS;
+        (longest > MIN_LOOP_SECONDS).then_some(MIN_LOOP_SECONDS..=longest)
     }
 
     pub(crate) fn takes_lyrics(self) -> bool {
@@ -121,6 +131,8 @@ struct MusicRequest {
     model: Option<String>,
     #[serde(default)]
     format: Format,
+    #[serde(default, rename = "loop")]
+    loops: bool,
 }
 
 /// A request that has been checked.
@@ -133,6 +145,19 @@ pub(crate) struct MusicJob {
     pub seconds: f64,
     pub seed: i64,
     pub format: Format,
+    /// Deliver a seamless loop of `seconds`.
+    pub loops: bool,
+}
+
+impl MusicJob {
+    /// How many seconds the model is asked for.
+    pub(crate) fn generated_seconds(&self) -> f64 {
+        if self.loops {
+            self.seconds + EXTRA_SECONDS
+        } else {
+            self.seconds
+        }
+    }
 }
 
 /// Check a request. `random_seed` is used when the client sends none, so that the seed of
@@ -186,15 +211,34 @@ pub(crate) fn prepare(
             )));
         }
     }
-    let range = engine.seconds(media);
+    let range = if request.loops {
+        if lyrics.is_some() {
+            return Err(invalid(
+                "`loop` is for instrumental music; leave out `lyrics`",
+            ));
+        }
+        engine.loop_seconds(media).ok_or_else(|| {
+            invalid(format!(
+                "`{}` cannot make a track long enough to cut a loop from",
+                engine.name()
+            ))
+        })?
+    } else {
+        engine.seconds(media)
+    };
     let seconds = request
         .duration_seconds
         .unwrap_or_else(|| DEFAULT_SECONDS.min(*range.end()));
     if !range.contains(&seconds) {
         return Err(invalid(format!(
-            "`duration_seconds` must be from {} to {} for `{}`",
+            "`duration_seconds` must be from {} to {} for {} `{}`",
             range.start(),
             range.end(),
+            if request.loops {
+                "a loop from"
+            } else {
+                "a track from"
+            },
             engine.name()
         )));
     }
@@ -214,5 +258,6 @@ pub(crate) fn prepare(
             .filter(|seed| *seed >= 0)
             .unwrap_or(random_seed),
         format: request.format,
+        loops: request.loops,
     })
 }

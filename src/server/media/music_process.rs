@@ -58,7 +58,7 @@ pub(super) fn request_for_composer(job: &MusicJob, lm: &str) -> Value {
     json!({
         "caption": job.prompt,
         "lyrics": job.lyrics.as_deref().unwrap_or("[Instrumental]"),
-        "duration": job.seconds,
+        "duration": job.generated_seconds(),
         "seed": job.seed,
         "lm_model": lm,
     })
@@ -153,7 +153,7 @@ impl Run<'_> {
         let request = self.folder.join("request.json");
         let track = self.folder.join("out.wav");
         let asked = json!({
-            "prompt": job.prompt, "duration_seconds": job.seconds, "seed": job.seed,
+            "prompt": job.prompt, "duration_seconds": job.generated_seconds(), "seed": job.seed,
         });
         write_json(&request, &asked).await?;
         // The script is named from the server's folder; the program starts in the job's.

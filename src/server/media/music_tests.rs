@@ -140,8 +140,8 @@ fn ogg_needs_ffmpeg() {
 
 #[test]
 fn a_field_that_does_not_exist_is_not_silently_ignored() {
-    let message = Setup::all().refused(json!({"prompt": "a", "loop": true}));
-    assert!(message.contains("loop"));
+    let message = Setup::all().refused(json!({"prompt": "a", "tempo": 90}));
+    assert!(message.contains("tempo"));
 }
 
 #[test]
@@ -183,4 +183,57 @@ fn music_holds_the_gpu_under_a_name_no_loaded_model_has() {
     ] {
         assert_ne!(holder.name, loaded.name);
     }
+}
+
+#[test]
+fn a_loop_is_cut_from_a_track_twenty_seconds_longer() {
+    let setup = Setup::all();
+    for name in ["ace-step-xl", "ace-step", "stable-audio-open"] {
+        let ask = json!({"prompt": "a", "model": name, "duration_seconds": 20, "loop": true});
+        let job = setup.ask(ask).unwrap();
+        assert_eq!(
+            (job.seconds, job.generated_seconds()),
+            (20.0, 40.0),
+            "{name}"
+        );
+    }
+    let plain = setup.ask(json!({"prompt": "a"})).unwrap();
+    assert_eq!(plain.generated_seconds(), 30.0);
+}
+
+#[test]
+fn a_loop_has_to_fit_in_what_its_model_can_generate() {
+    let setup = Setup::all();
+    for (name, longest) in [
+        ("ace-step-xl", 580),
+        ("ace-step", 580),
+        ("stable-audio-open", 27),
+    ] {
+        let ask = |seconds: i32| json!({"prompt": "a", "model": name, "duration_seconds": seconds, "loop": true});
+        assert!(setup.ask(ask(longest)).is_ok(), "{name}");
+        let message = setup.refused(ask(longest + 1));
+        assert!(
+            message.contains(&format!("to {longest} for a loop")),
+            "{message}"
+        );
+        assert!(setup.refused(ask(9)).contains("from 10"));
+    }
+}
+
+#[test]
+fn a_loop_that_names_no_length_fits_its_model() {
+    let ask = json!({"prompt": "a", "model": "stable-audio-open", "loop": true});
+    assert_eq!(Setup::all().ask(ask).unwrap().seconds, 27.0);
+}
+
+#[test]
+fn musicgen_makes_no_loops() {
+    let ask = json!({"prompt": "a", "model": "musicgen", "loop": true});
+    assert!(Setup::all().refused(ask).contains("long enough"));
+}
+
+#[test]
+fn a_song_is_not_looped() {
+    let ask = json!({"prompt": "a", "lyrics": "la la", "loop": true});
+    assert!(Setup::all().refused(ask).contains("instrumental"));
 }

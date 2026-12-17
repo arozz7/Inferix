@@ -20,6 +20,7 @@ use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::media_process::music_holder;
 use crate::server::media::music::{prepare, Engine, Format, MusicJob};
+use crate::server::media::music_loop;
 use crate::server::media::music_process::{self, Made};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::media::video_wire::JobState;
@@ -35,6 +36,7 @@ pub(crate) struct MusicDetails {
     seed: i64,
     seconds: f64,
     format: Format,
+    loops: bool,
 }
 
 /// `POST /v1/audio/music`
@@ -57,6 +59,7 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
         seed: job.seed,
         seconds: job.seconds,
         format: job.format,
+        loops: job.loops,
     };
     let Ok((id, cancel)) = state.music_jobs.create(details, unix_now()) else {
         return error(
@@ -163,6 +166,7 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "seed": details.seed,
         "duration_seconds": details.seconds,
         "format": details.format.name(),
+        "loop": details.loops,
         "progress": info.progress,
         "error": info.error,
         "poll_url": format!("/v1/audio/music/jobs/{}", info.id),
@@ -196,6 +200,16 @@ async fn make(state: &AppState, id: &str, job: MusicJob, cancel: &Arc<AtomicBool
     let made = match job.engine {
         Engine::StableAudio => with_sound_worker(state, id, &job, cancel).await?,
         _ => as_program(state, id, job.clone(), cancel).await?,
+    };
+    let made = match made {
+        Made::Track(wav) if job.loops => {
+            jobs.progress(id, Some(json!({"stage": "making the loop"})));
+            let seconds = job.seconds;
+            // Ten minutes of audio is a moment's arithmetic, but not one for the async threads.
+            let cut = tokio::task::spawn_blocking(move || music_loop::as_loop(&wav, seconds));
+            Made::Track(cut.await??)
+        }
+        made => made,
     };
     match (made, job.format) {
         (Made::Track(wav), Format::Ogg) => {
@@ -241,7 +255,7 @@ async fn with_sound_worker(
     let body = json!({
         "prompt": job.prompt,
         "negative_prompt": "",
-        "duration_seconds": job.seconds,
+        "duration_seconds": job.generated_seconds(),
         "steps": sfx.default_steps,
         "seed": job.seed,
     });
@@ -286,6 +300,7 @@ mod tests {
                 seed: 9,
                 seconds: 30.0,
                 format: Format::Ogg,
+                loops: false,
             },
         }
     }
