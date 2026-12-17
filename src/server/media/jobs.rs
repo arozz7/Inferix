@@ -49,32 +49,41 @@ pub(crate) enum CancelOutcome {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Full;
 
-struct Entry<D> {
+struct Entry<D, R> {
     info: JobInfo<D>,
-    result: Option<Bytes>,
+    result: Option<R>,
     cancel: Arc<AtomicBool>,
     finished: Option<Instant>,
 }
 
 /// All jobs of one kind.
-pub(crate) struct Jobs<D> {
-    entries: Mutex<HashMap<String, Entry<D>>>,
+pub(crate) struct Jobs<D, R = Bytes> {
+    entries: Mutex<HashMap<String, Entry<D, R>>>,
     keep: Duration,
+    /// How many finished results are held at once.
+    max_results: usize,
     /// What every id starts with.
     prefix: &'static str,
 }
 
-impl<D: Clone> Jobs<D> {
+impl<D: Clone, R: Clone> Jobs<D, R> {
     /// Jobs with ids starting `prefix`, whose results are kept for `keep` after they finish.
     pub(crate) fn new(prefix: &'static str, keep: Duration) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
             keep,
+            max_results: MAX_RESULTS,
             prefix,
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Entry<D>>> {
+    /// Hold at most `count` finished results, for jobs whose results are large.
+    pub(crate) fn holding(mut self, count: usize) -> Self {
+        self.max_results = count;
+        self
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Entry<D, R>>> {
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         let keep = self.keep;
         entries.retain(|_, e| e.finished.is_none_or(|at| at.elapsed() < keep));
@@ -143,7 +152,7 @@ impl<D: Clone> Jobs<D> {
         &self,
         id: &str,
         state: JobState,
-        result: Option<Bytes>,
+        result: Option<R>,
         error: Option<String>,
     ) {
         let mut entries = self.lock();
@@ -154,7 +163,7 @@ impl<D: Clone> Jobs<D> {
         entry.info.error = error;
         entry.result = result;
         entry.finished = Some(Instant::now());
-        drop_oldest_results(&mut entries);
+        drop_oldest_results(&mut entries, self.max_results);
     }
 
     /// What is known about the job.
@@ -163,7 +172,7 @@ impl<D: Clone> Jobs<D> {
     }
 
     /// The file a completed job made.
-    pub(crate) fn result(&self, id: &str) -> Option<Bytes> {
+    pub(crate) fn result(&self, id: &str) -> Option<R> {
         self.lock().get(id).and_then(|e| e.result.clone())
     }
 
@@ -187,17 +196,17 @@ impl<D: Clone> Jobs<D> {
 }
 
 /// Keep the newest `MAX_RESULTS` results; older finished jobs keep their record only.
-fn drop_oldest_results<D>(entries: &mut HashMap<String, Entry<D>>) {
+fn drop_oldest_results<D, R>(entries: &mut HashMap<String, Entry<D, R>>, keep: usize) {
     let mut with_result: Vec<(Instant, String)> = entries
         .iter()
         .filter(|(_, e)| e.result.is_some())
         .filter_map(|(id, e)| Some((e.finished?, id.clone())))
         .collect();
-    if with_result.len() <= MAX_RESULTS {
+    if with_result.len() <= keep {
         return;
     }
     with_result.sort();
-    for (_, id) in &with_result[..with_result.len() - MAX_RESULTS] {
+    for (_, id) in &with_result[..with_result.len() - keep] {
         if let Some(entry) = entries.get_mut(id) {
             entry.result = None;
         }

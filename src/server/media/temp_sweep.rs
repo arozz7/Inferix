@@ -7,11 +7,12 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 /// A job's folder is named one of these and a UUID.
-const JOB_FOLDERS: [&str; 5] = [
+const JOB_FOLDERS: [&str; 6] = [
     "inferix-3d-",
     "inferix-check-",
     "inferix-music-",
     "inferix-similarity-",
+    "inferix-stems-",
     "inferix-upscale-",
 ];
 /// Far longer than any job runs, so that the folders of another Inferix are left alone.

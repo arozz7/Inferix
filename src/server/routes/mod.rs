@@ -12,6 +12,7 @@ pub mod openai;
 pub mod sfx;
 pub mod similarity;
 pub mod speech;
+pub mod stems;
 pub mod upscale;
 pub mod video;
 

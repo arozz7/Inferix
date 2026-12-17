@@ -12,6 +12,7 @@ use tokio::process::Command;
 use super::kokoro_voices::offered;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
+use super::stems_process;
 use crate::config::{MediaConfig, MediaModel};
 
 /// Longest wait for `nvidia-smi`.
@@ -120,8 +121,15 @@ pub(crate) fn build(
             "license": engine.license(), "commercial_use": engine.commercial_use(),
             "min_seconds": seconds.start(), "max_seconds": seconds.end(),
             "lyrics": engine.takes_lyrics(), "output_formats": formats,
-            "modes": engine.modes().iter().map(|mode| mode.name()).collect::<Vec<_>>(),
+            "modes": engine.modes(media).iter().map(|mode| mode.name()).collect::<Vec<_>>(),
             "max_loop_seconds": engine.loop_seconds(media).map(|range| *range.end()),
+        }));
+    }
+    if media.music.stems.is_configured() && media.ffmpeg_path.is_some() {
+        models.push(json!({
+            "id": stems_process::MODEL, "type": "stems", "supports_edit": false,
+            "license": stems_process::LICENSE, "stems": stems_process::STEMS,
+            "output_formats": ["wav", "ogg"],
         }));
     }
     let speech = &media.speech;

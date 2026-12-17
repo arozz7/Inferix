@@ -14,6 +14,43 @@ pub struct MusicConfig {
     pub ace: AceConfig,
     /// MusicGen, whose weights are for non-commercial use only.
     pub musicgen: MusicGenConfig,
+    /// Demucs, which splits a track into stems.
+    pub stems: StemsConfig,
+}
+
+/// Demucs through a Python script, run once for each track, on the CPU.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StemsConfig {
+    /// The Python that has `demucs` and `soundfile`. Unset turns stems off.
+    pub python: Option<PathBuf>,
+    /// Full path of the Hugging Face home folder that holds the HTDemucs weights.
+    pub model_dir: Option<PathBuf>,
+    /// The script that runs it.
+    pub script: PathBuf,
+    /// CPU threads it may use. 0 leaves the choice to PyTorch.
+    pub threads: u32,
+    /// Longest wait for one track.
+    pub timeout_secs: u64,
+}
+
+impl Default for StemsConfig {
+    fn default() -> Self {
+        Self {
+            python: None,
+            model_dir: None,
+            script: PathBuf::from("scripts/media/stems.py"),
+            threads: 8,
+            timeout_secs: 900,
+        }
+    }
+}
+
+impl StemsConfig {
+    /// Is there a Python to run and weights for it?
+    pub fn is_configured(&self) -> bool {
+        self.python.is_some() && self.model_dir.is_some()
+    }
 }
 
 /// ACE-Step 1.5 through `ace-lm` and `ace-synth` from acestep.cpp, each run once for a track.
@@ -32,6 +69,9 @@ pub struct AceConfig {
     pub xl: String,
     /// File name of the standard model that renders. It is offered if the file is there.
     pub standard: String,
+    /// File name of the XL base model, which writes an added instrument. `add` is offered
+    /// if the file is there.
+    pub base: String,
     /// Longest wait for each of the two programs.
     pub timeout_secs: u64,
 }
@@ -45,6 +85,7 @@ impl Default for AceConfig {
             lm: "acestep-5Hz-lm-4B-Q8_0.gguf".into(),
             xl: "acestep-v15-xl-turbo-Q8_0.gguf".into(),
             standard: "acestep-v15-turbo-Q8_0.gguf".into(),
+            base: "acestep-v15-xl-base-Q8_0.gguf".into(),
             timeout_secs: 600,
         }
     }

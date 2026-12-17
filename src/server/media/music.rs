@@ -76,11 +76,15 @@ impl Engine {
     }
 
     /// The ways the model can work from clips a client sends.
-    pub(crate) fn modes(self) -> &'static [Mode] {
-        match self {
-            Self::AceXl | Self::Ace => &Mode::ALL,
-            Self::StableAudio | Self::MusicGen => &[],
-        }
+    pub(crate) fn modes(self, media: &MediaConfig) -> Vec<Mode> {
+        let ace = &media.music.ace;
+        let offered = |mode: &Mode| match self {
+            // Adding an instrument takes the base model, which there is only an XL of.
+            Self::AceXl => *mode != Mode::Add || ace.has(&ace.base),
+            Self::Ace => *mode != Mode::Add,
+            Self::StableAudio | Self::MusicGen => false,
+        };
+        Mode::ALL.into_iter().filter(offered).collect()
     }
 
     pub(crate) fn takes_lyrics(self) -> bool {
@@ -147,6 +151,7 @@ struct MusicRequest {
     start: Option<f64>,
     end: Option<f64>,
     strength: Option<f64>,
+    instrument: Option<String>,
 }
 
 /// A request that has been checked.
@@ -219,9 +224,17 @@ pub(crate) fn prepare_with_clips(
 
     let plan = match request.mode {
         Some(mode) => {
-            if !engine.modes().contains(&mode) {
+            let modes = engine.modes(media);
+            if modes.is_empty() {
                 return Err(invalid(format!(
                     "`{}` cannot work from a clip; `mode` needs `ace-step-xl` or `ace-step`",
+                    engine.name()
+                )));
+            }
+            if !modes.contains(&mode) {
+                return Err(invalid(format!(
+                    "`mode: {}` is not available with `{}`; see `modes` in /v1/media/models",
+                    mode.name(),
                     engine.name()
                 )));
             }
@@ -243,6 +256,7 @@ pub(crate) fn prepare_with_clips(
                 start: request.start,
                 end: request.end,
                 strength: request.strength,
+                instrument: request.instrument.clone(),
             };
             Some(music_clip::plan(&options, clips).map_err(invalid)?)
         }
@@ -250,19 +264,34 @@ pub(crate) fn prepare_with_clips(
             if !clips.is_empty() {
                 return Err(invalid(
                     "say what to do with the audio file in `mode`: extend, replace, restyle, \
-                     match or merge",
+                     match, merge or add",
                 ));
             }
-            if request.start.is_some() || request.end.is_some() || request.strength.is_some() {
-                return Err(invalid("`start`, `end` and `strength` go with a `mode`"));
+            let for_a_clip = [
+                request.start.is_some(),
+                request.end.is_some(),
+                request.strength.is_some(),
+                request.instrument.is_some(),
+            ];
+            if for_a_clip.contains(&true) {
+                return Err(invalid(
+                    "`start`, `end`, `strength` and `instrument` go with a `mode`",
+                ));
             }
             None
         }
     };
 
     let mut prompt = request.prompt.unwrap_or_default();
-    if prompt.trim().is_empty() && request.mode == Some(Mode::Merge) {
-        prompt = MERGE_PROMPT.into();
+    if prompt.trim().is_empty() {
+        // Two modes say enough by themselves.
+        match (request.mode, &request.instrument) {
+            (Some(Mode::Merge), _) => prompt = MERGE_PROMPT.into(),
+            (Some(Mode::Add), Some(instrument)) => {
+                prompt = format!("{instrument} part that fits the music");
+            }
+            _ => {}
+        }
     }
     if prompt.trim().is_empty() {
         return Err(invalid("`prompt` is required"));

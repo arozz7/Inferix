@@ -21,6 +21,19 @@ const MIN_ADDED_SECONDS: f64 = 5.0;
 const DEFAULT_ADDED_SECONDS: f64 = 30.0;
 const MIN_REPLACED_SECONDS: f64 = 1.0;
 const DEFAULT_STRENGTH: f64 = 0.6;
+/// The instruments that can be added to a clip, as ACE-Step names them.
+pub(crate) const INSTRUMENTS: [&str; 10] = [
+    "drums",
+    "bass",
+    "guitar",
+    "keyboard",
+    "percussion",
+    "strings",
+    "synth",
+    "fx",
+    "brass",
+    "woodwinds",
+];
 
 /// Seconds dropped from the end of the first clip and the start of the second.
 const MERGE_TRIM: f64 = 4.0;
@@ -43,15 +56,18 @@ pub(crate) enum Mode {
     Match,
     /// The first clip turning into the second.
     Merge,
+    /// One more instrument for the clip, as a track of its own.
+    Add,
 }
 
 impl Mode {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Extend,
         Self::Replace,
         Self::Restyle,
         Self::Match,
         Self::Merge,
+        Self::Add,
     ];
 
     /// The name clients send as `mode`.
@@ -62,12 +78,13 @@ impl Mode {
             Self::Restyle => "restyle",
             Self::Match => "match",
             Self::Merge => "merge",
+            Self::Add => "add",
         }
     }
 
     fn clips(self) -> std::ops::RangeInclusive<usize> {
         match self {
-            Self::Extend | Self::Replace | Self::Match => 1..=1,
+            Self::Extend | Self::Replace | Self::Match | Self::Add => 1..=1,
             Self::Restyle => 1..=2,
             Self::Merge => 2..=2,
         }
@@ -83,6 +100,8 @@ pub(crate) enum Task {
     Repaint { start: f64, end: f64 },
     /// Render the source again, keeping more of it the higher `strength` is.
     Cover { strength: f64 },
+    /// Write a part for `instrument` that fits the source. The result is that part alone.
+    Layer { instrument: &'static str },
 }
 
 /// The clips of a job, in the roles ACE-Step has for them.
@@ -104,6 +123,7 @@ pub(crate) struct ClipOptions {
     pub start: Option<f64>,
     pub end: Option<f64>,
     pub strength: Option<f64>,
+    pub instrument: Option<String>,
 }
 
 /// A checked request for music from clips.
@@ -175,6 +195,10 @@ pub(crate) fn plan(options: &ClipOptions, clips: Vec<Pcm>) -> Result<Plan, Strin
             (task, Some(joined), None, Some(total))
         }
         (Mode::Merge, None) => return Err("`merge` needs two clips".into()),
+        (Mode::Add, _) => {
+            let task = layer(options.instrument.as_deref())?;
+            (task, Some(first), None, Some(length))
+        }
     };
     Ok(Plan {
         work: ClipWork {
@@ -202,6 +226,11 @@ fn refuse_foreign_options(options: &ClipOptions) -> Result<(), String> {
             options.strength.is_some(),
             mode == Mode::Restyle,
         ),
+        (
+            "instrument",
+            options.instrument.is_some(),
+            mode == Mode::Add,
+        ),
     ];
     match belongs.iter().find(|(_, sent, allowed)| *sent && !allowed) {
         Some((field, ..)) => Err(format!(
@@ -223,6 +252,19 @@ fn extension(length: f64, duration: Option<f64>) -> Result<(Task, f64), String> 
     }
     let start = length - EXTEND_OVERLAP.min(length / 4.0);
     Ok((Task::Repaint { start, end: total }, total))
+}
+
+fn layer(instrument: Option<&str>) -> Result<Task, String> {
+    let known = INSTRUMENTS
+        .into_iter()
+        .find(|known| Some(*known) == instrument);
+    match known {
+        Some(instrument) => Ok(Task::Layer { instrument }),
+        None => Err(format!(
+            "`add` needs `instrument`, one of: {}",
+            INSTRUMENTS.join(", ")
+        )),
+    }
 }
 
 fn replacement(length: f64, start: Option<f64>, end: Option<f64>) -> Result<Task, String> {
