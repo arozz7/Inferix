@@ -201,3 +201,41 @@ async fn real_ffmpeg_makes_a_theora_clip_from_a_webm() {
     );
     std::fs::write(std::env::temp_dir().join("inferix-test.ogv"), &ogv).unwrap();
 }
+
+#[test]
+fn music_is_encoded_as_vorbis_without_video_or_metadata() {
+    let args = super::video_convert::audio_args().join(" ");
+    assert!(args.contains("-c:a libvorbis"));
+    assert!(args.contains("-map_metadata -1"));
+    assert!(!args.contains("theora") && !args.contains("0:v"));
+}
+
+/// How `once_more` ends, and how often it tried, for attempts that fail `failures` times.
+async fn tried(failures: u32) -> (bool, u32) {
+    let calls = std::cell::Cell::new(0);
+    let result = super::video_convert::once_more(|| {
+        calls.set(calls.get() + 1);
+        let fails = calls.get() <= failures;
+        async move {
+            anyhow::ensure!(!fails, "crashed");
+            Ok(())
+        }
+    })
+    .await;
+    (result.is_ok(), calls.get())
+}
+
+#[tokio::test]
+async fn an_encode_that_works_is_not_repeated() {
+    assert_eq!(tried(0).await, (true, 1));
+}
+
+#[tokio::test]
+async fn an_encode_that_crashes_once_is_tried_again() {
+    assert_eq!(tried(1).await, (true, 2));
+}
+
+#[tokio::test]
+async fn an_encode_that_keeps_failing_gives_up_after_two() {
+    assert_eq!(tried(5).await, (false, 2));
+}

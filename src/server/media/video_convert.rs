@@ -79,10 +79,66 @@ impl Ffmpeg {
     }
 }
 
+/// The arguments that turn a WAV on stdin into Ogg Vorbis on stdout, with no metadata.
+pub(super) fn audio_args() -> Vec<String> {
+    [
+        "-v",
+        "error",
+        "-f",
+        "wav",
+        "-i",
+        "pipe:0",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "libvorbis",
+        "-q:a",
+        "6",
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-f",
+        "ogg",
+        "pipe:1",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+/// Run `attempt`, and once more if it fails. ffmpeg's Vorbis encoder has crashed on a track
+/// that it then encoded without trouble, and by then the track has been generated.
+pub(super) async fn once_more<T, F, Fut>(mut attempt: F) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    match attempt().await {
+        Ok(done) => Ok(done),
+        Err(error) => {
+            tracing::warn!(error = %format!("{error:#}"), "ffmpeg failed; trying once more");
+            attempt().await
+        }
+    }
+}
+
 impl Converter for Ffmpeg {
     async fn to_ogv(&self, webm: Bytes) -> Result<Bytes> {
+        self.convert(self.args(), webm).await
+    }
+}
+
+impl Ffmpeg {
+    /// A WAV track as Ogg Vorbis, the music format Godot streams.
+    pub(crate) async fn to_ogg_audio(&self, wav: Bytes) -> Result<Bytes> {
+        once_more(|| self.convert(audio_args(), wav.clone())).await
+    }
+
+    async fn convert(&self, args: Vec<String>, input: Bytes) -> Result<Bytes> {
         let mut child = Command::new(&self.program)
-            .args(self.args())
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -92,7 +148,7 @@ impl Converter for Ffmpeg {
         let mut stdin = child.stdin.take().context("ffmpeg has no input")?;
         // Written on its own task: ffmpeg writes its output while it is still reading.
         let feed = tokio::spawn(async move {
-            let written = stdin.write_all(&webm).await;
+            let written = stdin.write_all(&input).await;
             drop(stdin);
             written
         });

@@ -4,6 +4,7 @@
 pub(crate) mod catalog;
 #[cfg(test)]
 mod catalog_tests;
+mod child_run;
 mod child_server;
 #[cfg(test)]
 mod child_server_tests;
@@ -40,6 +41,13 @@ mod mesh_check_tests;
 pub(crate) mod mesh_process;
 #[cfg(test)]
 mod mesh_tests;
+pub(crate) mod music;
+pub(crate) mod music_loop;
+#[cfg(test)]
+mod music_loop_tests;
+pub(crate) mod music_process;
+#[cfg(test)]
+mod music_tests;
 mod png_clean;
 #[cfg(test)]
 mod png_clean_tests;

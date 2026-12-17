@@ -12,6 +12,18 @@ use crate::config::{MediaConfig, MediaKind, MediaModel};
 pub(crate) enum MediaProcess {
     Image(SdProcess),
     Sound(SfxProcess),
+    /// Nothing: the GPU is held for programs that load their own model and exit.
+    Idle,
+}
+
+/// What holds the GPU while a music program runs. It has a name of its own, so that taking
+/// the GPU for it stops whatever model was loaded before and frees its memory.
+pub(crate) fn music_holder() -> MediaModel {
+    MediaModel {
+        name: "music".to_string(),
+        kind: MediaKind::Music,
+        ..MediaModel::default()
+    }
 }
 
 impl MediaProcess {
@@ -28,6 +40,7 @@ impl MediaProcess {
             MediaKind::Sound => Ok(Self::Sound(
                 SfxProcess::start(&media.sfx, &model.name).await?,
             )),
+            MediaKind::Music => Ok(Self::Idle),
         }
     }
 
@@ -36,6 +49,7 @@ impl MediaProcess {
         match self {
             Self::Image(process) => Ok(process),
             Self::Sound(_) => bail!("the GPU holds the sound effects model, not an image model"),
+            Self::Idle => bail!("the GPU is held for music, not an image model"),
         }
     }
 
@@ -44,6 +58,7 @@ impl MediaProcess {
         match self {
             Self::Sound(process) => Ok(process),
             Self::Image(_) => bail!("the GPU holds an image model, not the sound effects model"),
+            Self::Idle => bail!("the GPU is held for music, not the sound effects model"),
         }
     }
 
@@ -51,6 +66,7 @@ impl MediaProcess {
         match self {
             Self::Image(process) => process.is_alive().await,
             Self::Sound(process) => process.is_alive().await,
+            Self::Idle => true,
         }
     }
 
@@ -59,6 +75,7 @@ impl MediaProcess {
         match self {
             Self::Image(process) => process.kill().await,
             Self::Sound(process) => process.kill().await,
+            Self::Idle => {}
         }
     }
 }

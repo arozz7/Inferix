@@ -8,6 +8,7 @@ mod media;
 mod media_tests;
 mod mesh;
 mod model;
+mod music;
 mod server;
 #[cfg(test)]
 mod server_tests;
@@ -24,15 +25,16 @@ pub use logging::LoggingConfig;
 pub use lora::LoraConfig;
 #[cfg(test)]
 pub use lora::LoraStyle;
-pub use media::{
-    MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, VideoLimits, MOSS_MODEL,
-};
 #[cfg(test)]
-pub use media::{MossConfig, SFX_MODEL};
+pub use media::MossConfig;
+pub use media::{
+    MediaConfig, MediaKind, MediaModel, SfxConfig, SpeechConfig, VideoLimits, MOSS_MODEL, SFX_MODEL,
+};
 pub use mesh::MeshConfig;
 #[cfg(test)]
 pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
+pub use music::MusicConfig;
 pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
 pub use switch::{apply_definition, apply_load_request};

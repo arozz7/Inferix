@@ -128,7 +128,10 @@ fn sound_effects_are_listed_when_configured() {
 
     assert_eq!(
         ids(&build(&media, None, None)),
-        [("stable-audio-open".to_string(), "sfx".to_string())]
+        [
+            ("stable-audio-open".to_string(), "music".to_string()),
+            ("stable-audio-open".to_string(), "sfx".to_string()),
+        ]
     );
 }
 
@@ -190,6 +193,7 @@ fn moss_is_listed_beside_stable_audio_when_both_are_set_up() {
     assert_eq!(
         ids(&build(&media, None, None)),
         [
+            ("stable-audio-open".to_string(), "music".to_string()),
             ("stable-audio-open".to_string(), "sfx".to_string()),
             ("moss-soundeffect-v2".to_string(), "sfx".to_string()),
         ]

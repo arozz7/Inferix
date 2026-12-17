@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::background::BackgroundConfig;
 use super::lora::LoraConfig;
 use super::mesh::MeshConfig;
+use super::music::MusicConfig;
 use super::similarity::SimilarityConfig;
 use super::upscale::UpscaleConfig;
 
@@ -46,6 +47,8 @@ pub struct MediaConfig {
     pub lora: LoraConfig,
     /// 3D models from a picture (`[media.mesh]`).
     pub mesh: MeshConfig,
+    /// Music (`[media.music]`).
+    pub music: MusicConfig,
 }
 
 /// Text to speech: Kokoro, run by `sherpa-onnx-offline-tts` once for each request.
@@ -128,6 +131,8 @@ pub enum MediaKind {
     Sound,
     /// Short clips, from `sd-server`.
     Video,
+    /// Music, from a program run for each track. Nothing stays loaded.
+    Music,
 }
 
 /// The name clients send to ask for Stable Audio Open.
@@ -415,6 +420,7 @@ impl Default for MediaConfig {
             upscale: UpscaleConfig::default(),
             lora: LoraConfig::default(),
             mesh: MeshConfig::default(),
+            music: MusicConfig::default(),
         }
     }
 }
