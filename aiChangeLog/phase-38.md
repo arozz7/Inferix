@@ -721,3 +721,11 @@ Files modified: `src/server/llama_process.rs`, `src/server/media/child_server_te
 Behavior changes: `check_port_available` probes with a `std` socket. Before, a media program
 started during the check could make the next llama-server or sd-server start fail with
 "port is already in use".
+
+## Fix: child processes held the server port
+
+The API listener was bound with `tokio`, so on Windows every program Inferix started inherited
+it. If Inferix died and left one running, port 7432 stayed taken and Inferix could not start
+again. The listener is now bound with `std` and handed to `tokio`.
+
+Files created: `src/server/listener.rs` (with tests). Files modified: `src/server/mod.rs`.
