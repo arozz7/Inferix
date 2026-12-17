@@ -2,6 +2,7 @@
 //! how full the GPU is. Behind `GET /v1/media/models`.
 
 use super::mesh::Generator;
+use super::music::Engine;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -106,6 +107,20 @@ pub(crate) fn build(
                 "output_formats": ["glb"],
             }));
         }
+    }
+    for engine in Engine::available(media) {
+        let seconds = engine.seconds(media);
+        let formats: &[&str] = if media.ffmpeg_path.is_some() {
+            &["wav", "ogg"]
+        } else {
+            &["wav"]
+        };
+        models.push(json!({
+            "id": engine.name(), "type": "music", "supports_edit": false,
+            "license": engine.license(), "commercial_use": engine.commercial_use(),
+            "min_seconds": seconds.start(), "max_seconds": seconds.end(),
+            "lyrics": engine.takes_lyrics(), "output_formats": formats,
+        }));
     }
     let speech = &media.speech;
     let clips = speech

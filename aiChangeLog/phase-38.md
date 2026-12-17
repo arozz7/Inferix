@@ -667,3 +667,37 @@ Assumptions and risks:
 - The renderer reads what the two generators write: indexed triangles with a base colour
   texture. TripoSR without a texture is not checked.
 - The score is taken from the best view, so a good front hides a bad back.
+
+## Part 29: music generation
+
+`POST /v1/audio/music`, as jobs like 3D and video, with four models: ACE-Step 1.5 XL (default)
+and standard through acestep.cpp, Stable Audio Open through the existing sound effects worker,
+and MusicGen through a Python script.
+
+Files created: `src/config/music.rs`, `src/server/media/{music,music_process,child_run}.rs`
+(+ tests), `src/server/routes/music.rs`, `scripts/media/musicgen.py`.
+Files modified: `src/config/{mod,media}.rs`,
+`src/server/media/{mod,media_process,mesh_process,catalog,video_convert}.rs` (+ tests),
+`src/server/{mod.rs,routes/mod.rs}`, `README.md`.
+
+Refactor: moved the generator process runner (`KEPT`, `finished`) from `mesh_process.rs` ->
+`child_run.rs`, shared by 3D and music.
+
+Behavior changes:
+- New routes under `/v1/audio/music`; `/v1/media/models` lists models of type `music` with their
+  license and whether their output may be sold.
+- A music job that runs a program holds the GPU under a name of its own (`MediaKind::Music`), so
+  any loaded image or sound model is unloaded first. Reusing the image holder, as 3D does,
+  would leave image weights beside the music model.
+- A failed Ogg encode is tried once more.
+
+Measured on an RTX 4070 Ti Super, XL: 30 s of music in 11 s, 3 min in 24 s, 10 min in 61 s;
+peak GPU memory 8.2 GB, directly after an image job.
+
+Assumptions and risks:
+- ACE-Step is not reproducible from its seed: the same request twice gave different files.
+- ffmpeg crashed once ("stack smashing detected") encoding a 10-minute track and could not be
+  made to do it again. The retry is aimed at that; the cause is unknown.
+- Stable Audio's worker cannot be interrupted, so cancelling it discards the clip afterwards.
+- Finished tracks are kept in memory like other job results; 10 minutes of WAV is 115 MB.
+- Seamless looping is not part of this.

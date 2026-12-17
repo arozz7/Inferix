@@ -1,0 +1,186 @@
+use std::path::PathBuf;
+
+use serde_json::{json, Value};
+
+use super::images::Rejected;
+use super::media_process::music_holder;
+use super::music::{prepare, Engine, Format, MusicJob};
+use super::music_process::{request_for_composer, single_file_with};
+use crate::config::{MediaConfig, MediaKind, SfxConfig};
+
+/// Settings with all four models set up, in a folder that holds empty weight files.
+struct Setup {
+    media: MediaConfig,
+    folder: PathBuf,
+}
+
+impl Setup {
+    fn all() -> Self {
+        let folder = std::env::temp_dir().join(format!("inferix-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&folder).unwrap();
+        let mut media = MediaConfig::default();
+        let ace = &mut media.music.ace;
+        for file in [&ace.lm, &ace.xl, &ace.standard] {
+            std::fs::write(folder.join(file), b"").unwrap();
+        }
+        ace.bin_dir = Some(folder.clone());
+        ace.model_dir = Some(folder.clone());
+        media.music.musicgen.python = Some("python".into());
+        media.music.musicgen.model_dir = Some("musicgen".into());
+        media.sfx.python = Some("python".into());
+        media.sfx.model_dir = Some("stable".into());
+        media.ffmpeg_path = Some("ffmpeg".into());
+        Self { media, folder }
+    }
+
+    fn ask(&self, body: Value) -> Result<MusicJob, Rejected> {
+        prepare(body.to_string().as_bytes(), &self.media, 42)
+    }
+
+    fn refused(&self, body: Value) -> String {
+        match self.ask(body) {
+            Err(Rejected::Invalid(message)) => message,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+#[test]
+fn nothing_set_up_means_no_music() {
+    let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);
+    assert!(matches!(answer, Err(Rejected::NotConfigured)));
+}
+
+#[test]
+fn a_bare_prompt_gets_thirty_seconds_of_xl_as_wav() {
+    let job = Setup::all().ask(json!({"prompt": "dungeon"})).unwrap();
+    assert_eq!(job.engine, Engine::AceXl);
+    assert_eq!((job.seconds, job.seed, job.format), (30.0, 42, Format::Wav));
+    assert!(job.lyrics.is_none());
+}
+
+#[test]
+fn every_model_can_be_asked_for_by_name() {
+    let setup = Setup::all();
+    for name in ["ace-step-xl", "ace-step", "stable-audio-open", "musicgen"] {
+        let job = setup.ask(json!({"prompt": "a", "model": name})).unwrap();
+        assert_eq!(job.engine.name(), name);
+    }
+}
+
+#[test]
+fn a_model_is_offered_only_when_its_weights_are_there() {
+    let setup = Setup::all();
+    std::fs::remove_file(setup.folder.join(&setup.media.music.ace.xl)).unwrap();
+    let job = setup.ask(json!({"prompt": "a"})).unwrap();
+    assert_eq!(job.engine, Engine::Ace);
+    assert!(setup
+        .refused(json!({"prompt": "a", "model": "ace-step-xl"}))
+        .contains("available: ace-step,"));
+}
+
+#[test]
+fn each_model_has_its_own_longest_track() {
+    let setup = Setup::all();
+    for (name, ok, too_long) in [
+        ("ace-step-xl", 600.0, 601.0),
+        ("ace-step", 600.0, 601.0),
+        ("stable-audio-open", 47.0, 48.0),
+        ("musicgen", 30.0, 31.0),
+    ] {
+        let ask = |seconds: f64| json!({"prompt": "a", "model": name, "duration_seconds": seconds});
+        assert!(setup.ask(ask(ok)).is_ok(), "{name}");
+        assert!(setup.refused(ask(too_long)).contains("duration_seconds"));
+    }
+}
+
+#[test]
+fn ace_step_has_a_shortest_track() {
+    let message = Setup::all().refused(json!({"prompt": "a", "duration_seconds": 5}));
+    assert!(message.contains("from 10"));
+}
+
+#[test]
+fn only_ace_step_sings() {
+    let setup = Setup::all();
+    let words = "[verse] the road goes on";
+    let job = setup.ask(json!({"prompt": "a", "lyrics": words})).unwrap();
+    assert_eq!(job.lyrics.as_deref(), Some(words));
+    for name in ["stable-audio-open", "musicgen"] {
+        let message = setup.refused(json!({"prompt": "a", "model": name, "lyrics": words}));
+        assert!(message.contains("instrumental"));
+    }
+}
+
+#[test]
+fn a_request_needs_a_prompt_of_reasonable_length() {
+    let setup = Setup::all();
+    assert!(setup.refused(json!({"prompt": "  "})).contains("required"));
+    assert!(setup
+        .refused(json!({"prompt": "a".repeat(501)}))
+        .contains("500"));
+    let long = json!({"prompt": "a", "lyrics": "a".repeat(4097)});
+    assert!(setup.refused(long).contains("4096"));
+}
+
+#[test]
+fn ogg_needs_ffmpeg() {
+    let mut setup = Setup::all();
+    let ask = json!({"prompt": "a", "format": "ogg"});
+    assert_eq!(setup.ask(ask.clone()).unwrap().format, Format::Ogg);
+    setup.media.ffmpeg_path = None;
+    assert!(setup.refused(ask).contains("ffmpeg"));
+}
+
+#[test]
+fn a_field_that_does_not_exist_is_not_silently_ignored() {
+    let message = Setup::all().refused(json!({"prompt": "a", "loop": true}));
+    assert!(message.contains("loop"));
+}
+
+#[test]
+fn a_track_without_words_is_asked_for_as_instrumental() {
+    let setup = Setup::all();
+    let job = setup.ask(json!({"prompt": "town", "seed": 7})).unwrap();
+    let request = request_for_composer(&job, "lm.gguf");
+    assert_eq!(
+        request,
+        json!({"caption": "town", "lyrics": "[Instrumental]", "duration": 30.0,
+               "seed": 7, "lm_model": "lm.gguf"})
+    );
+}
+
+#[test]
+fn a_step_must_leave_exactly_one_file() {
+    let setup = Setup::all();
+    let folder = setup.folder.join("step");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("request.json"), b"{}").unwrap();
+    let find = || single_file_with(&folder, "json", &["request.json"]);
+    assert!(find().is_err());
+    std::fs::write(folder.join("request0.json"), b"{}").unwrap();
+    assert_eq!(find().unwrap(), folder.join("request0.json"));
+    std::fs::write(folder.join("request1.json"), b"{}").unwrap();
+    assert!(find().is_err());
+}
+
+#[test]
+fn music_holds_the_gpu_under_a_name_no_loaded_model_has() {
+    // The slot keeps a loaded model only for a job with its name, so this is what gets
+    // an image or sound model off the card before a music program loads its own.
+    let holder = music_holder();
+    assert_eq!(holder.kind, MediaKind::Music);
+    let sfx = SfxConfig::default();
+    for loaded in [
+        sfx.model(crate::config::SFX_MODEL),
+        sfx.model(crate::config::MOSS_MODEL),
+    ] {
+        assert_ne!(holder.name, loaded.name);
+    }
+}

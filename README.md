@@ -55,6 +55,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
 - Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU
 - Cloned voices from a reference clip: ZipVoice and Pocket TTS
+- Music (`/v1/audio/music`): ACE-Step 1.5 XL with optional lyrics, up to 10 minutes, as WAV or Ogg; Stable Audio Open and MusicGen for variety
 - Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU
 - `/v1/media/models`: models on offer, GPU holder and memory
 - Daily rolling log files with retention cleanup
@@ -1160,6 +1161,75 @@ its LibriVox drama clips, CC BY 4.0 for LibriTTS-R and VCTK clips, which also in
 Scottish, Irish and other accents) has 3,713 clips with transcripts. Its card asks that
 clips not be used to impersonate the real readers.
 
+## Music
+
+`POST /v1/audio/music` makes a piece of music from a description, as a job: the reply has a
+`poll_url`, and a finished job has a `content_url` with the track. Four models can do it, each
+set up on its own; a request that names none gets the first one in this table that is set up.
+
+| `model` | Made with | Length | Lyrics | License of the weights | In something you sell? |
+|---|---|---|---|---|---|
+| `ace-step-xl` | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) XL, 48 kHz stereo | 10 s to 10 min | yes | MIT | yes |
+| `ace-step` | ACE-Step 1.5, the standard size | 10 s to 10 min | yes | MIT | yes |
+| `stable-audio-open` | [Stable Audio Open 1.0](https://huggingface.co/stabilityai/stable-audio-open-1.0), 44.1 kHz stereo | 1 to 47 s | no | Stability AI Community License | under its revenue limit |
+| `musicgen` | [MusicGen](https://huggingface.co/facebook/musicgen-stereo-medium), 32 kHz stereo | 1 to 30 s | no | CC BY-NC 4.0 | **no**, personal use only |
+
+Every job repeats its model's `license` and `commercial_use`, and so does `/v1/media/models`.
+Read the licenses themselves before you ship anything.
+
+```bash
+curl http://127.0.0.1:7432/v1/audio/music \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "dark dungeon ambience, low drones, distant choir", "duration_seconds": 60, "format": "ogg"}'
+# {"id": "music_...", "status": "queued", "poll_url": "/v1/audio/music/jobs/music_...", ...}
+
+curl http://127.0.0.1:7432/v1/audio/music/jobs/music_...              # status and stage
+curl -o dungeon.ogg http://127.0.0.1:7432/v1/audio/music/jobs/music_.../content
+curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `prompt` | required | The music: genre, instruments, mood. Up to 500 characters |
+| `lyrics` | none | ACE-Step only: words to sing, with `[verse]` and `[chorus]` marks. Without them the track is instrumental |
+| `duration_seconds` | `30` | See the table above. A track can come out a fraction of a second short |
+| `model` | `ace-step-xl` | See the table above |
+| `seed` | random | Returned with the job. ACE-Step does not give the same track twice for one seed |
+| `format` | `wav` | `wav`, or `ogg` (Ogg Vorbis, what Godot streams; needs `ffmpeg_path`) |
+
+Like images, a music job borrows the GPU: the language model stops, and comes back on the first
+chat request after the quiet period. On an RTX 4070 Ti Super, with XL: 11 seconds for a
+30-second track, 24 seconds for 3 minutes and about a minute for 10 minutes, using about 8 GB.
+MusicGen took 29 seconds for a 15-second track.
+
+### Setup
+
+- **ACE-Step.** Build [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) (CMake, with
+  `-DGGML_CUDA=ON`) and download the GGUF files from
+  [Serveurperso/ACE-Step-1.5-GGUF](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF): the VAE,
+  the text encoder, the 4B LM and one or both turbo models, about 13 GB for both.
+- **MusicGen.** Download `facebook/musicgen-stereo-medium` (4 GB). It runs in the same Python as
+  Stable Audio Open.
+- **Stable Audio Open** needs nothing beyond its [sound effects setup](#sound-effects).
+- **Ogg** needs `ffmpeg_path` in `[media]`, with an ffmpeg that has `libvorbis`.
+
+```toml
+[media.music.ace]
+bin_dir   = "/path/to/acestep.cpp/build/Release"   # ace-lm and ace-synth, with their libraries
+model_dir = "/path/to/ace-step-models"
+# device       = "CUDA0"
+# lm           = "acestep-5Hz-lm-4B-Q8_0.gguf"
+# xl           = "acestep-v15-xl-turbo-Q8_0.gguf"
+# standard     = "acestep-v15-turbo-Q8_0.gguf"
+# timeout_secs = 600
+
+[media.music.musicgen]
+python    = "/path/to/venv/bin/python"
+model_dir = "/path/to/musicgen-stereo-medium"
+# script       = "scripts/media/musicgen.py"
+# timeout_secs = 300
+```
+
 ## Sound effects
 
 `POST /v1/audio/sfx` makes a sound effect from a text description with
@@ -1244,7 +1314,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `music`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,

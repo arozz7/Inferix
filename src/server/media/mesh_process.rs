@@ -5,34 +5,21 @@ use std::fs::File;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use axum::body::Bytes;
 use image::ImageFormat;
 use tokio::process::Command;
-use tokio::time::Instant;
 
+use super::child_run;
 use super::glb;
 use super::mesh::{Generator, MeshOptions};
 use crate::config::MeshConfig;
 
-/// All a generator is given of this process's environment: enough to start and find the
-/// GPU. Nothing else, so that no key or token reaches third-party code this way.
-const KEPT: [&str; 7] = [
-    "SYSTEMROOT",
-    "PATH",
-    "TEMP",
-    "TMP",
-    "HOME",
-    "LD_LIBRARY_PATH",
-    "CUDA_VISIBLE_DEVICES",
-];
 /// Every binary glTF file starts with this.
 const GLB_MAGIC: &[u8] = b"glTF";
-/// How often a running generator is checked for a cancellation.
-const CHECK_EVERY: Duration = Duration::from_millis(500);
 
 /// How a run ended, when it did not fail.
 #[derive(Debug)]
@@ -119,7 +106,7 @@ impl Maker {
             Self::Trellis { limit, .. } => (*limit, true),
             Self::TripoSr { limit, .. } => (*limit, false),
         };
-        if !finished(command, &log, limit, cancel).await? {
+        if !child_run::finished(command, "3D generator", &log, limit, cancel).await? {
             return Ok(Made::Cancelled);
         }
         let model = tokio::fs::read(&output)
@@ -143,16 +130,10 @@ impl Maker {
         options: &MeshOptions,
         seed: i64,
     ) -> Command {
-        let mut command = match self {
-            Self::Trellis { cli, .. } => Command::new(cli),
-            Self::TripoSr { python, .. } => Command::new(python),
-        };
-        command.env_clear();
-        for name in KEPT {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+        let mut command = child_run::command(match self {
+            Self::Trellis { cli, .. } => cli,
+            Self::TripoSr { python, .. } => python,
+        });
         match self {
             Self::Trellis {
                 weights,
@@ -225,39 +206,4 @@ fn as_png(picture: Bytes) -> Result<Bytes> {
     let mut png = Cursor::new(Vec::new());
     image::load_from_memory(&picture)?.write_to(&mut png, ImageFormat::Png)?;
     Ok(png.into_inner().into())
-}
-
-/// Run `command` to its end. `false` if it was stopped because `cancel` was set.
-async fn finished(
-    mut command: Command,
-    log: &Path,
-    limit: Duration,
-    cancel: &AtomicBool,
-) -> Result<bool> {
-    let mut child = command.spawn().context("the 3D generator did not start")?;
-    let deadline = Instant::now() + limit;
-    loop {
-        if let Ok(status) = tokio::time::timeout(CHECK_EVERY, child.wait()).await {
-            let status = status?;
-            if status.success() {
-                return Ok(true);
-            }
-            let said = tokio::fs::read(log).await.unwrap_or_default();
-            let said = String::from_utf8_lossy(&said);
-            let last = said.lines().rev().find(|line| !line.trim().is_empty());
-            tracing::warn!(output = last.unwrap_or(""), "3D generator failed");
-            bail!("the 3D model could not be made ({status}); see the server log");
-        }
-        let cancelled = cancel.load(Ordering::SeqCst);
-        if cancelled || Instant::now() >= deadline {
-            child
-                .kill()
-                .await
-                .context("the 3D generator did not stop")?;
-            if cancelled {
-                return Ok(false);
-            }
-            bail!("the 3D model was not done within {limit:?}");
-        }
-    }
 }
