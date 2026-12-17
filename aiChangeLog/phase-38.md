@@ -751,3 +751,13 @@ Assumptions and risks:
   limited to the pipe, so a playlist cannot make it open other files.
 - ACE-Step sometimes writes a near-silent second into a transition. There is no automatic retry.
 - Decoded clips are held in memory while their job waits (about 115 MB for 10 minutes).
+
+## Temp folder cleanup
+
+A job that is running when Inferix is killed leaves its working folder behind. Inferix now looks
+for such folders at startup and every hour, and removes those older than 6 hours that are named
+exactly like a job's folder (`inferix-<kind>-<uuid>`). Also stopped two tests from leaving files
+in the temp folder: a voices folder per cloning test, and `inferix-test.ogv`.
+
+Files created: `src/server/media/temp_sweep.rs`. Files modified: `src/server/mod.rs`,
+`src/server/media/{mod,speech_tests,video_convert_tests}.rs`.

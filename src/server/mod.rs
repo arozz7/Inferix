@@ -437,6 +437,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
         .with_context(|| format!("failed to bind to {bind_addr}"))?;
 
     info!(addr = %listener.local_addr().unwrap(), "API server listening");
+    media::temp_sweep::spawn();
 
     serve_with_peers(listener, router, async {
         let _ = tokio::signal::ctrl_c().await;
