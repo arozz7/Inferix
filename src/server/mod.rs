@@ -37,6 +37,7 @@ mod anthropic_request_tests;
 mod client_request;
 mod error;
 mod gpu_host;
+mod listener;
 mod llama_args;
 mod llama_output;
 pub mod llama_process;
@@ -431,7 +432,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
     let router = build_router(state);
 
     let bind_addr = format!("{host}:{port}");
-    let listener = tokio::net::TcpListener::bind(&bind_addr)
+    let listener = listener::bind(&bind_addr)
         .await
         .with_context(|| format!("failed to bind to {bind_addr}"))?;
 
