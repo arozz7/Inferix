@@ -34,7 +34,7 @@ pub use mesh::MeshConfig;
 #[cfg(test)]
 pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
-pub use music::{MusicConfig, StemsConfig};
+pub use music::{MusicConfig, NotesConfig, StemsConfig};
 pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
 pub use switch::{apply_definition, apply_load_request};

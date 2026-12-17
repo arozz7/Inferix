@@ -16,6 +16,40 @@ pub struct MusicConfig {
     pub musicgen: MusicGenConfig,
     /// Demucs, which splits a track into stems.
     pub stems: StemsConfig,
+    /// Basic Pitch and a SoundFont, for note-by-note editing.
+    pub notes: NotesConfig,
+}
+
+/// Note-by-note editing, through a Python script run once for each request, on the CPU.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotesConfig {
+    /// The Python that has `basic-pitch` and `tinysoundfont`. Unset turns note editing off.
+    pub python: Option<PathBuf>,
+    /// Full path of the General MIDI SoundFont (`.sf2`) that plays edited notes.
+    pub soundfont: Option<PathBuf>,
+    /// The script that runs both.
+    pub script: PathBuf,
+    /// Longest wait for one request.
+    pub timeout_secs: u64,
+}
+
+impl Default for NotesConfig {
+    fn default() -> Self {
+        Self {
+            python: None,
+            soundfont: None,
+            script: PathBuf::from("scripts/media/notes.py"),
+            timeout_secs: 300,
+        }
+    }
+}
+
+impl NotesConfig {
+    /// Is there a Python to run and a SoundFont for it?
+    pub fn is_configured(&self) -> bool {
+        self.python.is_some() && self.soundfont.is_some()
+    }
 }
 
 /// Demucs through a Python script, run once for each track, on the CPU.

@@ -112,7 +112,7 @@ pub(super) fn read(wav: &[u8]) -> Result<Pcm> {
 }
 
 /// `pcm` as a WAV file.
-pub(super) fn write(pcm: &Pcm) -> Vec<u8> {
+pub(crate) fn write(pcm: &Pcm) -> Vec<u8> {
     let bytes = pcm.samples.len() as u32 * 2;
     let frame = pcm.channels * 2;
     let mut wav = Vec::with_capacity(44 + bytes as usize);

@@ -8,6 +8,7 @@ pub mod metrics;
 pub mod models;
 pub mod music;
 mod music_upload;
+pub mod notes;
 pub mod openai;
 pub mod sfx;
 pub mod similarity;

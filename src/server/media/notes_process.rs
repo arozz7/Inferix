@@ -1,0 +1,162 @@
+//! Runs `scripts/media/notes.py`: Basic Pitch to hear the notes in a track, and a SoundFont
+//! player to play notes back. Both on the CPU, each run in a folder of its own.
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use axum::body::Bytes;
+use serde_json::json;
+use tokio::sync::Semaphore;
+
+use super::child_run;
+use super::music_loop::{self, Pcm};
+use super::notes_patch::{Note, Window};
+use crate::config::NotesConfig;
+
+/// The name of the model that transcribes.
+pub(crate) const MODEL: &str = "basic-pitch";
+/// The license Basic Pitch is released under.
+pub(crate) const LICENSE: &str = "Apache-2.0";
+/// What can be listened for in a track.
+pub(crate) const PARTS: [&str; 3] = ["melody", "bass", "all"];
+
+static ONE_AT_A_TIME: Semaphore = Semaphore::const_new(1);
+
+/// The notes heard in a track, and the same notes as a MIDI file.
+pub(crate) struct Heard {
+    pub notes: Vec<Note>,
+    pub midi: Bytes,
+}
+
+/// Hear the notes of `part` in `track`.
+pub(crate) async fn transcribe(config: &NotesConfig, track: &Pcm, part: &str) -> Result<Heard> {
+    let _turn = ONE_AT_A_TIME.acquire().await?;
+    let folder = JobFolder::new().await?;
+    let input = folder.write("input.wav", music_loop::write(track)).await?;
+    let (out, midi) = (
+        folder.path.join("notes.json"),
+        folder.path.join("notes.mid"),
+    );
+    let args = [
+        "transcribe".into(),
+        "--input".into(),
+        input.display().to_string(),
+        "--part".into(),
+        part.to_string(),
+        "--out".into(),
+        out.display().to_string(),
+        "--midi".into(),
+        midi.display().to_string(),
+    ];
+    run(config, &folder.path, &args).await?;
+    let notes = tokio::fs::read(&out)
+        .await
+        .context("no notes were written")?;
+    Ok(Heard {
+        notes: serde_json::from_slice(&notes).context("the notes could not be read")?,
+        midi: tokio::fs::read(&midi)
+            .await
+            .context("no MIDI file was written")?
+            .into(),
+    })
+}
+
+/// Play `notes` with the General MIDI `program`, as audio of the same shape as `like`.
+pub(crate) async fn render(
+    config: &NotesConfig,
+    like: &Pcm,
+    program: u8,
+    window: Window,
+    notes: Vec<Note>,
+) -> Result<Pcm> {
+    let _turn = ONE_AT_A_TIME.acquire().await?;
+    let folder = JobFolder::new().await?;
+    let request = json!({
+        "rate": like.rate,
+        "frames": like.samples.len() / usize::from(like.channels),
+        "program": program,
+        "notes": window.audible(notes),
+    });
+    let request = folder
+        .write("request.json", serde_json::to_vec(&request)?)
+        .await?;
+    let soundfont = config
+        .soundfont
+        .as_deref()
+        .context("soundfont is not set")?;
+    let out = folder.path.join("notes.wav");
+    let args = [
+        "render".into(),
+        "--request".into(),
+        request.display().to_string(),
+        "--soundfont".into(),
+        std::path::absolute(soundfont)?.display().to_string(),
+        "--out".into(),
+        out.display().to_string(),
+    ];
+    run(config, &folder.path, &args).await?;
+    let wav = tokio::fs::read(&out)
+        .await
+        .context("no audio was written")?;
+    music_loop::read(&wav)
+}
+
+async fn run(config: &NotesConfig, folder: &Path, args: &[String]) -> Result<()> {
+    let python = config.python.as_deref().context("python is not set")?;
+    // The script is named from the server's folder; the program starts in the job's.
+    let script = std::path::absolute(&config.script)?;
+    let log = folder.join("output.log");
+    let said = File::create(&log)?;
+    let mut command = child_run::command(python);
+    command
+        .arg("-I")
+        .arg(script)
+        .args(args)
+        .current_dir(folder)
+        .stdin(Stdio::null())
+        .stdout(said.try_clone()?)
+        .stderr(said)
+        .kill_on_drop(true);
+    let limit = Duration::from_secs(config.timeout_secs);
+    // Nobody cancels these: they are over in seconds.
+    child_run::finished(
+        command,
+        "notes script",
+        &log,
+        limit,
+        &AtomicBool::new(false),
+    )
+    .await?;
+    Ok(())
+}
+
+/// A folder for one run, removed when it is dropped, however the run ended.
+struct JobFolder {
+    path: PathBuf,
+}
+
+impl JobFolder {
+    async fn new() -> Result<Self> {
+        let path = std::env::temp_dir().join(format!("inferix-notes-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir(&path).await?;
+        Ok(Self { path })
+    }
+
+    async fn write(&self, name: &str, content: Vec<u8>) -> Result<PathBuf> {
+        let path = self.path.join(name);
+        tokio::fs::write(&path, content).await?;
+        Ok(path)
+    }
+}
+
+impl Drop for JobFolder {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.path) {
+            tracing::warn!(%error, "could not remove the notes job's folder");
+        }
+    }
+}
