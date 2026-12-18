@@ -9,6 +9,7 @@ mod media_tests;
 mod mesh;
 mod model;
 mod music;
+mod reflection;
 mod server;
 #[cfg(test)]
 mod server_tests;
@@ -36,6 +37,7 @@ pub use mesh::MeshConfig;
 pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use music::{MusicConfig, NotesConfig, StemsConfig};
+pub use reflection::ReflectionConfig;
 pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
 pub use switch::{apply_definition, apply_load_request};

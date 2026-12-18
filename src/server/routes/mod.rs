@@ -10,6 +10,7 @@ pub mod music;
 mod music_upload;
 pub mod notes;
 pub mod openai;
+pub mod reflection;
 pub mod sfx;
 pub mod similarity;
 pub mod speech;
