@@ -766,9 +766,12 @@ Left to right: a plain resize of a 512 pixel picture, Real-ESRGAN, Kandinsky Ima
 curl http://127.0.0.1:7432/v1/images/upscale -F image=@photo.png -F model=kandinsky-imagesr -F scale=4 -F creativity=4
 ```
 
-- It runs on the GPU only, as a job that holds it like an image job; chat waits. A 512 pixel
-  picture at 4x (2048 pixels) takes about 12 seconds on a 16 GB RTX 4070 Ti Super once the
-  weights are loaded, and about a minute with the model switch.
+- It runs on the GPU only, as a job that holds it like an image job; chat waits. Each picture
+  starts the program afresh, which loads 8 GB of weights: a 512 pixel picture at 4x (2048
+  pixels) takes about 30 seconds on a 16 GB RTX 4070 Ti Super, and about a minute when the chat
+  model has to be unloaded first.
+  A 1024 pixel picture at 4x (4096 pixels, an 18 MB PNG) takes about a minute, and the card
+  shows 15 GB in use.
 - `scale` is 2 or 4, and the picture may be up to about 1024x1024.
 - `creativity` is 0 to 8 (default 4). Lower keeps fine text and detail as it was; higher
   invents more. Only for this model.

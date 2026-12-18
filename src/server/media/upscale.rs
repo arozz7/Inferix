@@ -51,6 +51,13 @@ impl Model {
     pub(crate) const ESRGAN_ID: &'static str = "upscaler";
     /// The id of Kandinsky in the model list.
     pub(crate) const KANDINSKY_ID: &'static str = "kandinsky-imagesr";
+
+    fn id(self) -> &'static str {
+        match self {
+            Model::Esrgan => Self::ESRGAN_ID,
+            Model::Kandinsky => Self::KANDINSKY_ID,
+        }
+    }
 }
 
 /// A checked request.
@@ -119,10 +126,20 @@ pub(crate) fn prepare(
 
 /// The model asked for, or else the first one that is set up.
 fn chosen_model(asked: Option<&str>, media: &MediaConfig) -> Result<Model, Rejected> {
-    let kandinsky_ready = media.upscale.kandinsky.is_configured() && media.is_configured();
+    let candidates = [
+        (Model::Esrgan, media.upscale.is_configured()),
+        (
+            Model::Kandinsky,
+            media.upscale.kandinsky.is_configured() && media.is_configured(),
+        ),
+    ];
+    let ready: Vec<Model> = candidates
+        .into_iter()
+        .filter_map(|(model, set_up)| set_up.then_some(model))
+        .collect();
     let model = match asked {
-        None if !media.upscale.is_configured() && kandinsky_ready => Model::Kandinsky,
-        None | Some(Model::ESRGAN_ID) => Model::Esrgan,
+        None => return ready.first().copied().ok_or(Rejected::NotConfigured),
+        Some(Model::ESRGAN_ID) => Model::Esrgan,
         Some(Model::KANDINSKY_ID) => Model::Kandinsky,
         Some(_) => {
             return Err(invalid(format!(
@@ -132,15 +149,18 @@ fn chosen_model(asked: Option<&str>, media: &MediaConfig) -> Result<Model, Rejec
             )))
         }
     };
-    let ready = match model {
-        Model::Esrgan => media.upscale.is_configured(),
-        Model::Kandinsky => kandinsky_ready,
-    };
-    if ready {
-        Ok(model)
-    } else {
-        Err(Rejected::NotConfigured)
+    if ready.contains(&model) {
+        return Ok(model);
     }
+    if ready.is_empty() {
+        return Err(Rejected::NotConfigured);
+    }
+    let names: Vec<&str> = ready.iter().map(|m| m.id()).collect();
+    Err(invalid(format!(
+        "`model` {} is not set up on this server; send {}",
+        model.id(),
+        names.join(" or ")
+    )))
 }
 
 fn chosen_device(

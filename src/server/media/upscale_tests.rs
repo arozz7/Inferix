@@ -182,15 +182,26 @@ fn kandinsky_is_the_default_when_it_is_the_only_one_set_up() {
 }
 
 #[test]
-fn kandinsky_needs_its_settings_and_an_image_model() {
+fn a_model_that_is_not_set_up_is_refused_naming_the_ones_that_are() {
     let mut without = media();
     without.upscale.kandinsky = KandinskyConfig::default();
     let mut no_images = media();
     no_images.models.clear();
     for media in [without, no_images] {
         let refused = prepare(form(&[("model", "kandinsky-imagesr")]), &media);
-        assert!(matches!(refused, Err(Rejected::NotConfigured)));
+        assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("send upscaler")));
     }
+    let mut only = media();
+    only.upscale.sd_cli_path = None;
+    let refused = prepare(form(&[("model", "upscaler")]), &only);
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("kandinsky-imagesr")));
+}
+
+#[test]
+fn asking_for_a_model_when_none_is_set_up_is_not_configured() {
+    let fields = form(&[("model", "kandinsky-imagesr")]);
+    let refused = prepare(fields, &MediaConfig::default());
+    assert!(matches!(refused, Err(Rejected::NotConfigured)));
 }
 
 #[test]

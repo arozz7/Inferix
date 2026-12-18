@@ -851,3 +851,5 @@ Assumptions and risks:
 - Kandinsky's script is third-party Python code. It is run offline, with a cleared environment,
   inside the job's own temp folder, and pinned in the setup to the commit and weights tested.
 - Its peak is about 13 GB, so it fits beside the image server but not beside the chat model.
+- A model that is not set up is refused with a 400 that names the ones that are, as for video.
+- Live: 1024 pixels at 4x in 56 s (15 GB in use on the card), a transparent PNG at 2x in 20 s with its transparency kept.
