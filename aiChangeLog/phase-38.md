@@ -828,3 +828,28 @@ Assumptions and risks:
   so that the model and the tiles fit a 16 GB card beside the system.
 - SeedVR2's program is third-party Python code. It is run offline, with a cleared environment,
   inside the job's own temp folder, and it is pinned in the setup to the commit that was tested.
+
+## Kandinsky ImageSR for pictures
+
+- `POST /v1/images/upscale` takes `model` (`upscaler`, the default, or `kandinsky-imagesr`) and
+  `creativity` (0 to 8, Kandinsky only). Kandinsky runs on the GPU only, holds it like an image
+  job, takes pictures up to about 1024x1024, and answers at the scale asked for (2 or 4).
+- The upscaler trait now takes the scale; `enlarge` brings an answer of another size to the size
+  asked for. A Python command shared by the PyTorch programs moved to `child_run::python`, and
+  video upscaling uses it too.
+
+Files created: `src/server/media/kandinsky_process.rs`. Files modified: `src/config/{mod,upscale}.rs`,
+`src/server/media/{catalog,catalog_tests,child_run,mod,upscale,upscale_process,upscale_tests,
+video_upscale_process}.rs`, `src/server/routes/upscale.rs`, `README.md`.
+New config section `[media.upscale.kandinsky]`; a second `upscale` entry in `/v1/media/models`.
+
+Measured on a 16 GB RTX 4070 Ti Super: 512 to 2048 pixels (4x) in 12 s of model time, 13 GB of
+GPU memory, against 25 to 33 s on the CPU for Real-ESRGAN; on photographs it keeps whiskers, fur
+and brickwork where Real-ESRGAN draws smooth shapes.
+
+Assumptions and risks:
+- Kandinsky's script is third-party Python code. It is run offline, with a cleared environment,
+  inside the job's own temp folder, and pinned in the setup to the commit and weights tested.
+- Its peak is about 13 GB, so it fits beside the image server but not beside the chat model.
+- A model that is not set up is refused with a 400 that names the ones that are, as for video.
+- Live: 1024 pixels at 4x in 56 s (15 GB in use on the card), a transparent PNG at 2x in 20 s with its transparency kept.

@@ -1,9 +1,11 @@
 //! Larger pictures: the request, and what is done round the upscaling model.
 //!
-//! The model reads and writes opaque pictures at four times the size. Transparency is taken
-//! off first, scaled on its own and put back.
+//! The models read and write opaque pictures. Transparency is taken off first, scaled on
+//! its own and put back. Real-ESRGAN always answers at four times the size; Kandinsky
+//! ImageSR answers at the size asked for.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::io::Cursor;
 
 use anyhow::{Context, Result};
@@ -17,6 +19,11 @@ use crate::config::MediaConfig;
 
 /// Largest picture accepted. At four times the size it is 16 times as many pixels.
 const MAX_PIXELS: usize = 1536 * 1536;
+/// Largest picture Kandinsky accepts, as it works in tiles of one megapixel in the answer.
+const KANDINSKY_MAX_PIXELS: usize = 1024 * 1024;
+/// How inventive Kandinsky is, from 0 (faithful) to 8. 4 is the model's own default.
+const MAX_CREATIVITY: u8 = 8;
+const DEFAULT_CREATIVITY: u8 = 4;
 /// How far colour is spread into transparent pixels, so that edges do not pick up whatever
 /// was hidden under them.
 const BLEED: usize = 8;
@@ -30,6 +37,29 @@ pub(crate) enum Device {
     Gpu,
 }
 
+/// Which model enlarges the picture. The ids are the ones in the model list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Model {
+    /// Real-ESRGAN: fast, and kind to drawings.
+    Esrgan,
+    /// Kandinsky ImageSR 2.0: adds real detail to photographs. Needs the GPU.
+    Kandinsky,
+}
+
+impl Model {
+    /// The id of Real-ESRGAN in the model list.
+    pub(crate) const ESRGAN_ID: &'static str = "upscaler";
+    /// The id of Kandinsky in the model list.
+    pub(crate) const KANDINSKY_ID: &'static str = "kandinsky-imagesr";
+
+    fn id(self) -> &'static str {
+        match self {
+            Model::Esrgan => Self::ESRGAN_ID,
+            Model::Kandinsky => Self::KANDINSKY_ID,
+        }
+    }
+}
+
 /// A checked request.
 #[derive(Debug)]
 pub(crate) struct UpscaleJob {
@@ -37,6 +67,9 @@ pub(crate) struct UpscaleJob {
     /// How many times as wide and as tall the answer is: 2 or 4.
     pub scale: u32,
     pub device: Device,
+    pub model: Model,
+    /// Only Kandinsky uses it: 0 to 8.
+    pub creativity: u8,
 }
 
 /// Check the parts of a `/v1/images/upscale` form.
@@ -44,21 +77,18 @@ pub(crate) fn prepare(
     parts: Vec<(String, Bytes)>,
     media: &MediaConfig,
 ) -> Result<UpscaleJob, Rejected> {
-    if !media.upscale.is_configured() {
-        return Err(Rejected::NotConfigured);
-    }
     let mut images = Vec::new();
     let mut fields = HashMap::new();
     for (name, content) in parts {
         match name.as_str() {
             "image" => images.push(content),
-            "scale" | "device" => {
+            "scale" | "device" | "model" | "creativity" => {
                 fields.insert(name, String::from_utf8_lossy(&content).trim().to_string());
             }
             _ => {
                 return Err(invalid(format!(
-                    "unknown field `{name}`; send `image`, `scale` or `device`"
-                )))
+                "unknown field `{name}`; send `image`, `scale`, `device`, `model` or `creativity`"
+            )))
             }
         }
     }
@@ -67,48 +97,126 @@ pub(crate) fn prepare(
         Some("2") => 2,
         Some(_) => return Err(invalid("`scale` must be 2 or 4")),
     };
-    let device = match fields.get("device").map(String::as_str) {
-        None | Some("cpu") => Device::Cpu,
-        Some("gpu") if media.is_configured() => Device::Gpu,
-        Some("gpu") => return Err(invalid("`device` gpu needs an image model to be set up")),
-        Some(_) => return Err(invalid("`device` must be cpu or gpu")),
-    };
+    let model = chosen_model(fields.get("model").map(String::as_str), media)?;
+    let device = chosen_device(fields.get("device").map(String::as_str), model, media)?;
+    let creativity = chosen_creativity(fields.get("creativity").map(String::as_str), model)?;
     if images.len() > 1 {
         return Err(invalid("send one `image` at a time"));
     }
     check_pictures(&images)?;
     let picture = images.pop().ok_or_else(|| invalid("`image` is required"))?;
     let size = imagesize::blob_size(&picture).map_err(|_| invalid("`image` could not be read"))?;
-    if size.width.saturating_mul(size.height) > MAX_PIXELS {
-        return Err(invalid(
-            "`image` is too large to upscale: at most about 1536x1536",
-        ));
+    let (limit, about) = match model {
+        Model::Esrgan => (MAX_PIXELS, "1536x1536"),
+        Model::Kandinsky => (KANDINSKY_MAX_PIXELS, "1024x1024"),
+    };
+    if size.width.saturating_mul(size.height) > limit {
+        return Err(invalid(format!(
+            "`image` is too large to upscale: at most about {about}"
+        )));
     }
     Ok(UpscaleJob {
         picture: upright(picture, 0)?,
         scale,
         device,
+        model,
+        creativity,
     })
 }
 
-/// Makes an opaque PNG four times as wide and as tall, so that tests can stand in for the model.
+/// The model asked for, or else the first one that is set up.
+fn chosen_model(asked: Option<&str>, media: &MediaConfig) -> Result<Model, Rejected> {
+    let candidates = [
+        (Model::Esrgan, media.upscale.is_configured()),
+        (
+            Model::Kandinsky,
+            media.upscale.kandinsky.is_configured() && media.is_configured(),
+        ),
+    ];
+    let ready: Vec<Model> = candidates
+        .into_iter()
+        .filter_map(|(model, set_up)| set_up.then_some(model))
+        .collect();
+    let model = match asked {
+        None => return ready.first().copied().ok_or(Rejected::NotConfigured),
+        Some(Model::ESRGAN_ID) => Model::Esrgan,
+        Some(Model::KANDINSKY_ID) => Model::Kandinsky,
+        Some(_) => {
+            return Err(invalid(format!(
+                "`model` must be {} or {}",
+                Model::ESRGAN_ID,
+                Model::KANDINSKY_ID
+            )))
+        }
+    };
+    if ready.contains(&model) {
+        return Ok(model);
+    }
+    if ready.is_empty() {
+        return Err(Rejected::NotConfigured);
+    }
+    let names: Vec<&str> = ready.iter().map(|m| m.id()).collect();
+    Err(invalid(format!(
+        "`model` {} is not set up on this server; send {}",
+        model.id(),
+        names.join(" or ")
+    )))
+}
+
+fn chosen_device(
+    asked: Option<&str>,
+    model: Model,
+    media: &MediaConfig,
+) -> Result<Device, Rejected> {
+    match (asked, model) {
+        (None | Some("gpu"), Model::Kandinsky) => Ok(Device::Gpu),
+        (Some("cpu"), Model::Kandinsky) => Err(invalid("Kandinsky runs on the gpu only")),
+        (None | Some("cpu"), Model::Esrgan) => Ok(Device::Cpu),
+        (Some("gpu"), Model::Esrgan) if media.is_configured() => Ok(Device::Gpu),
+        (Some("gpu"), Model::Esrgan) => {
+            Err(invalid("`device` gpu needs an image model to be set up"))
+        }
+        (Some(_), _) => Err(invalid("`device` must be cpu or gpu")),
+    }
+}
+
+fn chosen_creativity(asked: Option<&str>, model: Model) -> Result<u8, Rejected> {
+    let Some(asked) = asked else {
+        return Ok(DEFAULT_CREATIVITY);
+    };
+    if model != Model::Kandinsky {
+        return Err(invalid(
+            "`creativity` is only for the kandinsky-imagesr model",
+        ));
+    }
+    match asked.parse::<u8>() {
+        Ok(level) if level <= MAX_CREATIVITY => Ok(level),
+        _ => Err(invalid(format!(
+            "`creativity` must be a whole number from 0 to {MAX_CREATIVITY}"
+        ))),
+    }
+}
+
+/// Enlarges an opaque PNG, so that tests can stand in for the model. The answer is at `scale`
+/// times the size or at four times; `enlarge` brings it to the size asked for.
 pub(crate) trait Upscaler {
-    async fn times_four(&self, png: Bytes) -> Result<Bytes>;
+    fn upscale(&self, png: Bytes, scale: u32) -> impl Future<Output = Result<Bytes>> + Send;
 }
 
 /// `picture` at `scale` times its size, as a PNG, with its transparency if it had any.
-pub(crate) async fn enlarge<U: Upscaler>(
+pub(crate) async fn enlarge<U: Upscaler + Sync>(
     upscaler: &U,
     picture: Bytes,
     scale: u32,
 ) -> Result<Bytes> {
-    let (opaque, alpha) = tokio::task::spawn_blocking(move || split(&picture)).await??;
-    let answer = upscaler.times_four(opaque).await?;
-    tokio::task::spawn_blocking(move || join(&answer, alpha, scale)).await?
+    let (opaque, alpha, size) = tokio::task::spawn_blocking(move || split(&picture)).await??;
+    let answer = upscaler.upscale(opaque, scale).await?;
+    let target = (size.0 * scale, size.1 * scale);
+    tokio::task::spawn_blocking(move || join(&answer, alpha, target)).await?
 }
 
-/// The picture without transparency, as a PNG, and the transparency it had.
-fn split(data: &[u8]) -> Result<(Bytes, Option<GrayImage>)> {
+/// The picture without transparency, as a PNG, the transparency it had, and its size.
+fn split(data: &[u8]) -> Result<(Bytes, Option<GrayImage>, (u32, u32))> {
     let picture = image::load_from_memory(data)
         .context("the picture could not be read")?
         .into_rgba8();
@@ -118,7 +226,8 @@ fn split(data: &[u8]) -> Result<(Bytes, Option<GrayImage>)> {
             Luma([picture.get_pixel(x, y).0[3]])
         })
     });
-    Ok((png(bled(&picture).into())?, alpha))
+    let size = picture.dimensions();
+    Ok((png(bled(&picture).into())?, alpha, size))
 }
 
 /// The colours of `picture`, with those of the visible pixels spread into the invisible ones.
@@ -160,13 +269,13 @@ fn bled(picture: &RgbaImage) -> RgbImage {
     colours
 }
 
-/// The model's answer at the size asked for, with the transparency put back.
-fn join(answer: &[u8], alpha: Option<GrayImage>, scale: u32) -> Result<Bytes> {
+/// The model's answer at `size`, with the transparency put back.
+fn join(answer: &[u8], alpha: Option<GrayImage>, size: (u32, u32)) -> Result<Bytes> {
     let mut picture = image::load_from_memory(answer)
         .context("the upscaled picture could not be read")?
         .into_rgb8();
-    let (width, height) = (picture.width() * scale / 4, picture.height() * scale / 4);
-    if scale != 4 {
+    let (width, height) = size;
+    if picture.dimensions() != size {
         picture = imageops::resize(&picture, width, height, FilterType::Lanczos3);
     }
     let Some(alpha) = alpha else {

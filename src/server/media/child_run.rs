@@ -34,6 +34,28 @@ pub(crate) fn command(program: &Path) -> Command {
     command
 }
 
+/// A command for a Python program that runs in `folder`, the folder of one job. Only the
+/// script and its arguments are left to add.
+pub(crate) fn python(python: &Path, folder: &Path) -> Command {
+    let mut command = command(python);
+    command
+        // The weights are on disk already, and a saved Hugging Face token is not ours to send.
+        .env("HF_HOME", folder)
+        .env("HF_HUB_OFFLINE", "1")
+        .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+        // PyTorch asks for a user name to name its cache folder, and stops without one in
+        // this environment. It is not the real one, and the cache goes with the job.
+        .env("USERNAME", "inferix")
+        .env("TORCHINDUCTOR_CACHE_DIR", folder.join("inductor"))
+        .arg("-I")
+        // The programs print symbols that a Windows console cannot.
+        .args(["-X", "utf8"])
+        .current_dir(folder)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    command
+}
+
 /// Run `command` to its end. `false` if it was stopped because `cancel` was set. `log` is
 /// where the command's output goes, and `what` names the program in errors.
 pub(crate) async fn finished(

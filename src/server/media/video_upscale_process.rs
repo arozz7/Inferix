@@ -359,26 +359,12 @@ fn seedvr2(
     let script = std::path::absolute(code.join("inference_cli.py"))?;
     let weights = std::path::absolute(weights)?;
     let said = File::create(folder.file("output.log"))?;
-    let mut command = child_run::command(python);
+    let mut command = child_run::python(python, &folder.path);
     command
-        // The weights are on disk already, and a saved Hugging Face token is not ours to send.
-        .env("HF_HOME", &folder.path)
-        .env("HF_HUB_OFFLINE", "1")
-        .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
-        // PyTorch asks for a user name to name its cache folder, and stops without one in
-        // this environment. It is not the real one, and the cache goes with the job.
-        .env("USERNAME", "inferix")
-        .env("TORCHINDUCTOR_CACHE_DIR", folder.file("inductor"))
-        .arg("-I")
-        // The program prints symbols that a Windows console cannot.
-        .args(["-X", "utf8"])
         .arg(script)
         .args(upscale_args(config, job, input, output, &weights))
-        .current_dir(&folder.path)
-        .stdin(Stdio::null())
         .stdout(said.try_clone()?)
-        .stderr(said)
-        .kill_on_drop(true);
+        .stderr(said);
     Ok(command)
 }
 

@@ -47,7 +47,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image generation (`/v1/images/generations`), borrowing the GPUs
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
-- Upscaling with Real-ESRGAN (`/v1/images/upscale`), on the CPU or the GPU, keeping transparency
+- Upscaling (`/v1/images/upscale`) with Real-ESRGAN on the CPU or the GPU, or with Kandinsky ImageSR for real detail in photographs, keeping transparency
 - Style LoRAs by name, per request
 - 3D models from a picture or a prompt (`/v1/3d/generations`): textured `.glb` props for Godot, with TRELLIS.2 or TripoSR
 - Picture similarity with DINOv3 (`/v1/images/similarity`), on the CPU: does this edit still look like my character?
@@ -739,6 +739,7 @@ curl http://127.0.0.1:7432/v1/images/upscale -F image=@knight.png -F scale=4 -F 
 - `device` is `cpu` (the default) or `gpu`. On the CPU the chat model stays loaded and a 768
   pixel picture takes about a minute; on the GPU it takes seconds, and chat waits as it does
   for an image job.
+- `model` is `upscaler` (Real-ESRGAN, the default) or [`kandinsky-imagesr`](#kandinsky-imagesr).
 - Transparency is kept.
 
 It needs `sd-cli` from the same stable-diffusion.cpp release and a 4x ESRGAN model, for example
@@ -750,6 +751,60 @@ It needs `sd-cli` from the same stable-diffusion.cpp release and a 4x ESRGAN mod
 sd_cli_path = "path/to/sd-cli"
 model       = "path/to/RealESRGAN_x4plus_anime_6B.pth"
 ```
+
+### Kandinsky ImageSR
+
+Real-ESRGAN, the anime model above, smears fur and brick on photographs into painted shapes.
+`-F model=kandinsky-imagesr` uses [Kandinsky ImageSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0)
+(MIT) instead, which draws real whiskers, fur and brickwork:
+
+![A cat's chin at 4x: a plain resize, Real-ESRGAN and Kandinsky ImageSR side by side](docs/images/upscale-kandinsky.jpg)
+
+Left to right: a plain resize of a 512 pixel picture, Real-ESRGAN, Kandinsky ImageSR.
+
+```bash
+curl http://127.0.0.1:7432/v1/images/upscale -F image=@photo.png -F model=kandinsky-imagesr -F scale=4 -F creativity=4
+```
+
+- It runs on the GPU only, as a job that holds it like an image job; chat waits. Each picture
+  starts the program afresh, which loads 8 GB of weights: a 512 pixel picture at 4x (2048
+  pixels) takes about 30 seconds on a 16 GB RTX 4070 Ti Super, and about a minute when the chat
+  model has to be unloaded first.
+  A 1024 pixel picture at 4x (4096 pixels, an 18 MB PNG) takes about a minute, and the card
+  shows 15 GB in use.
+- `scale` is 2 or 4, and the picture may be up to about 1024x1024.
+- `creativity` is 0 to 8 (default 4). Lower keeps fine text and detail as it was; higher
+  invents more. Only for this model.
+- Transparency is kept.
+
+It is a PyTorch program, set up once (the weights are 8 GB; each file's SHA-256 is below):
+
+```bash
+git clone https://github.com/kandinskylab/kandinsky-image-sr.git kandinsky-sr
+git -C kandinsky-sr checkout b5dafdcd81e578ac5549dd6a79b641987a8eaf03   # what this was tested with
+python -m venv kandinsky-venv
+kandinsky-venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+kandinsky-venv/bin/pip install ./kandinsky-sr                     # Windows: kandinsky-venv\Scripts\pip
+```
+
+Weights, from `kandinskylab/Kandinsky-ImageSR-2.0` at `44f95143faaac940723baba66e82ad01e8f0cba7`,
+into a folder that keeps their layout (`model_index.json`, `transformer/`, `vae/`, and the
+`config.json` beside each file):
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `transformer/diffusion_pytorch_model.safetensors` | 7.9 GB | `ec04f8d456b197bb0281d0ea7bb263f096d4ba3899233fa5c2ff8aceea8796af` |
+| `vae/diffusion_pytorch_model.safetensors` | 168 MB | `f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3` |
+
+```toml
+[media.upscale.kandinsky]
+python    = "/path/to/kandinsky-venv/bin/python"
+code_dir  = "/path/to/kandinsky-sr"
+model_dir = "/path/to/imagesr-bf16"
+# timeout_secs = 600
+```
+
+It also needs an image model to be set up, as it takes the GPU the way an image job does.
 
 ## Editing part of a picture
 
@@ -1687,7 +1742,7 @@ The worker's tests run without a GPU:
 
 - `type` is `image`, `video`, `video-upscale`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
-  use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
+  use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
   `default_size`, `default_frames`, `fps`, `output_formats`, and `steps` with its `default`
   and either a `max` or the `choices`).

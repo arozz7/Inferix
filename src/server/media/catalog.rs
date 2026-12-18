@@ -14,6 +14,7 @@ use super::notes_process;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
 use super::stems_process;
+use super::upscale::Model as ImageUpscale;
 use super::video_upscale::{self, Model as UpscaleModel};
 use crate::config::{MediaConfig, MediaModel};
 
@@ -94,7 +95,7 @@ pub(crate) fn build(
             devices.push("gpu");
         }
         models.push(json!({
-            "id": "upscaler", "type": "upscale", "supports_edit": false,
+            "id": ImageUpscale::ESRGAN_ID, "type": "upscale", "supports_edit": false,
             "scales": [2, 4], "devices": devices,
         }));
     }
@@ -107,6 +108,13 @@ pub(crate) fn build(
                 "max_resolution": video_upscale::MAX_RESOLUTION,
             }));
         }
+    }
+    if media.upscale.kandinsky.is_configured() && media.is_configured() {
+        models.push(json!({
+            "id": ImageUpscale::KANDINSKY_ID, "type": "upscale", "supports_edit": false,
+            "license": "MIT", "scales": [2, 4], "devices": ["gpu"],
+            "creativity": {"min": 0, "max": 8, "default": 4},
+        }));
     }
     if media.similarity.is_configured() {
         models.push(json!({

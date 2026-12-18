@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 
 use super::images::{error, read_parts};
 use crate::server::media::images::Rejected;
-use crate::server::media::upscale::{enlarge, prepare, Device, UpscaleJob};
+use crate::server::media::kandinsky_process::Kandinsky;
+use crate::server::media::upscale::{enlarge, prepare, Device, Model, UpscaleJob, Upscaler};
 use crate::server::media::upscale_process::Esrgan;
 use crate::server::AppState;
 
@@ -52,7 +53,7 @@ pub async fn create(
             )
         }
     };
-    tracing::info!(scale = job.scale, device = ?job.device, "upscale request");
+    tracing::info!(scale = job.scale, device = ?job.device, model = ?job.model, "upscale request");
 
     // On its own task: a client that gives up must not leave the GPU half switched.
     match tokio::spawn(run(state, job)).await {
@@ -72,24 +73,23 @@ pub async fn create(
 
 async fn run(state: AppState, job: UpscaleJob) -> Result<Value> {
     let media = &state.base_config.media;
-    let upscaler =
-        Esrgan::from_config(&media.upscale, job.device).context("upscaling is not set up")?;
     let UpscaleJob {
         picture,
         scale,
         device,
+        model,
+        creativity,
     } = job;
-    let result: Bytes = match device {
-        Device::Cpu => enlarge(&upscaler, picture, scale).await?,
-        Device::Gpu => {
-            // Holding the GPU as an image job does keeps chat and other jobs off it.
-            let model = media.find(None).context("no image model is set up")?;
-            state
-                .gpu
-                .run(&state, model, |_server| {
-                    async move { enlarge(&upscaler, picture, scale).await }.boxed()
-                })
-                .await?
+    let result = match model {
+        Model::Esrgan => {
+            let upscaler =
+                Esrgan::from_config(&media.upscale, device).context("upscaling is not set up")?;
+            enlarged_on(&state, upscaler, picture, scale, device).await?
+        }
+        Model::Kandinsky => {
+            let upscaler = Kandinsky::from_config(&media.upscale.kandinsky, creativity)
+                .context("Kandinsky is not set up")?;
+            enlarged_on(&state, upscaler, picture, scale, device).await?
         }
     };
     let size = imagesize::blob_size(&result).ok();
@@ -104,4 +104,34 @@ async fn run(state: AppState, job: UpscaleJob) -> Result<Value> {
             "height": size.as_ref().map(|s| s.height),
         }],
     }))
+}
+
+/// `picture` enlarged on `device`. On the GPU the job holds it as an image job does, which
+/// keeps chat and other jobs off it.
+async fn enlarged_on<U>(
+    state: &AppState,
+    upscaler: U,
+    picture: Bytes,
+    scale: u32,
+    device: Device,
+) -> Result<Bytes>
+where
+    U: Upscaler + Send + Sync + 'static,
+{
+    match device {
+        Device::Cpu => enlarge(&upscaler, picture, scale).await,
+        Device::Gpu => {
+            let model = state
+                .base_config
+                .media
+                .find(None)
+                .context("no image model is set up")?;
+            state
+                .gpu
+                .run(state, model, |_server| {
+                    async move { enlarge(&upscaler, picture, scale).await }.boxed()
+                })
+                .await
+        }
+    }
 }
