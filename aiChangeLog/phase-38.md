@@ -800,3 +800,31 @@ Assumptions and risks:
 - Restyling the edited track instead of splicing was tried and rejected: it kept 19% of the new notes.
 - Everything in the uploaded file is replaced during the edited seconds, so it should hold one instrument.
 - librosa's numba cache is kept in `inferix-numba` in the temp folder.
+
+## Video upscaling
+
+- `POST /v1/video/upscale` takes a clip (mp4, webm or ogv) and makes it sharper and larger with
+  SeedVR2 (3B or 7B, Q4 GGUF), as a job on the GPU. `GET /v1/video/upscale/jobs/:id`,
+  `.../content` and `POST .../cancel` follow it, as for the other jobs.
+- `ffmpeg` turns the upload into H.264 (read as the kind of file it was found to be, from disk
+  only), the length and size are checked, SeedVR2's `inference_cli.py` is run offline with a
+  cleared environment, and `ffmpeg` writes the result as webm or ogv with the upload's sound.
+
+Files created: `src/config/video_upscale.rs`, `src/server/media/{video_upscale,
+video_upscale_tests,video_upscale_process}.rs`, `src/server/routes/video_upscale.rs`.
+Files modified: `src/config/{mod,media}.rs`, `src/server/mod.rs`,
+`src/server/media/{catalog,mod,temp_sweep}.rs`, `src/server/routes/mod.rs`, `README.md`.
+New config section `[media.video_upscale]`; a new model type `video-upscale` in
+`/v1/media/models`; a new temp folder prefix `inferix-restore-`.
+
+Measured on a 16 GB RTX 4070 Ti Super: 124 frames 864x480 to 1728x960 in 229 s (3B) and 285 s
+(7B); sharpness 43 (3B) and 25 (7B) against 4 for a plain resize; frame-to-frame brightness
+change equal to the source's. A full BiRefNet was compared with the lite model already used for
+background removal and was no better, so it was not added.
+
+Assumptions and risks:
+- A 15-second clip takes about 11 minutes, and the language model is unloaded for that time.
+- Clips are capped at 1280x720 and the result at 1080 on the short side and 1920 on the long side,
+  so that the model and the tiles fit a 16 GB card beside the system.
+- SeedVR2's program is third-party Python code. It is run offline, with a cleared environment,
+  inside the job's own temp folder, and it is pinned in the setup to the commit that was tested.

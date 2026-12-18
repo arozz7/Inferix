@@ -17,6 +17,7 @@ mod switch;
 #[cfg(test)]
 mod switch_tests;
 mod upscale;
+mod video_upscale;
 
 pub use backend::BackendConfig;
 pub use background::BackgroundConfig;
@@ -39,6 +40,7 @@ pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
 pub use switch::{apply_definition, apply_load_request};
 pub use upscale::UpscaleConfig;
+pub use video_upscale::VideoUpscaleConfig;
 
 use std::path::Path;
 
