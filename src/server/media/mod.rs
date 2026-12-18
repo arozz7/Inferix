@@ -25,6 +25,7 @@ pub(crate) mod images;
 #[cfg(test)]
 mod images_tests;
 pub(crate) mod jobs;
+pub(crate) mod kandinsky_process;
 mod kokoro_voices;
 mod loras;
 #[cfg(test)]

@@ -6,8 +6,8 @@ use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 
 use super::images::Rejected;
-use super::upscale::{enlarge, prepare, Device, Upscaler};
-use crate::config::{MediaConfig, MediaModel, UpscaleConfig};
+use super::upscale::{enlarge, prepare, Device, Model, Upscaler};
+use crate::config::{KandinskyConfig, MediaConfig, MediaModel, UpscaleConfig};
 
 fn png(picture: DynamicImage) -> Bytes {
     let mut out = Cursor::new(Vec::new());
@@ -19,7 +19,7 @@ fn png(picture: DynamicImage) -> Bytes {
 struct Fake;
 
 impl Upscaler for Fake {
-    async fn times_four(&self, data: Bytes) -> Result<Bytes> {
+    async fn upscale(&self, data: Bytes, _scale: u32) -> Result<Bytes> {
         let picture = image::load_from_memory(&data)?;
         assert!(
             !picture.color().has_alpha(),
@@ -28,6 +28,21 @@ impl Upscaler for Fake {
         let big = picture.resize_exact(
             picture.width() * 4,
             picture.height() * 4,
+            FilterType::Nearest,
+        );
+        Ok(png(big))
+    }
+}
+
+/// Stands in for Kandinsky: it answers at the size asked for.
+struct Native;
+
+impl Upscaler for Native {
+    async fn upscale(&self, data: Bytes, scale: u32) -> Result<Bytes> {
+        let picture = image::load_from_memory(&data)?;
+        let big = picture.resize_exact(
+            picture.width() * scale,
+            picture.height() * scale,
             FilterType::Nearest,
         );
         Ok(png(big))
@@ -61,6 +76,17 @@ async fn a_picture_comes_back_four_times_the_size() {
 async fn twice_the_size_can_be_asked_for() {
     let out = enlarged(sprite(), 2).await;
     assert_eq!((out.width(), out.height()), (32, 16));
+}
+
+#[tokio::test]
+async fn a_model_that_answers_at_the_size_asked_for_is_taken_as_it_is() {
+    for scale in [2, 4] {
+        let out = enlarge(&Native, sprite(), scale).await.unwrap();
+        let out = image::load_from_memory(&out).unwrap().into_rgba8();
+        assert_eq!(out.dimensions(), (16 * scale, 8 * scale));
+        assert_eq!(out.get_pixel(scale, scale).0, [200, 30, 30, 255]);
+        assert_eq!(out.get_pixel(15 * scale, scale).0[3], 0);
+    }
 }
 
 #[tokio::test]
@@ -101,6 +127,12 @@ fn media() -> MediaConfig {
         upscale: UpscaleConfig {
             sd_cli_path: Some("sd-cli".into()),
             model: Some("x4.pth".into()),
+            kandinsky: KandinskyConfig {
+                python: Some("python".into()),
+                code_dir: Some("code".into()),
+                model_dir: Some("weights".into()),
+                ..KandinskyConfig::default()
+            },
             ..UpscaleConfig::default()
         },
         ..MediaConfig::default()
@@ -128,8 +160,76 @@ fn scale_and_device_can_be_chosen() {
 }
 
 #[test]
+fn kandinsky_runs_on_the_gpu_at_the_models_own_creativity() {
+    let job = prepare(form(&[("model", "kandinsky-imagesr")]), &media()).unwrap();
+    assert_eq!(
+        (job.model, job.device, job.scale, job.creativity),
+        (Model::Kandinsky, Device::Gpu, 4, 4)
+    );
+}
+
+#[test]
+fn creativity_can_be_chosen_for_kandinsky() {
+    let fields = [("model", "kandinsky-imagesr"), ("creativity", "0")];
+    assert_eq!(prepare(form(&fields), &media()).unwrap().creativity, 0);
+}
+
+#[test]
+fn kandinsky_is_the_default_when_it_is_the_only_one_set_up() {
+    let mut only = media();
+    only.upscale.sd_cli_path = None;
+    assert_eq!(prepare(form(&[]), &only).unwrap().model, Model::Kandinsky);
+}
+
+#[test]
+fn kandinsky_needs_its_settings_and_an_image_model() {
+    let mut without = media();
+    without.upscale.kandinsky = KandinskyConfig::default();
+    let mut no_images = media();
+    no_images.models.clear();
+    for media in [without, no_images] {
+        let refused = prepare(form(&[("model", "kandinsky-imagesr")]), &media);
+        assert!(matches!(refused, Err(Rejected::NotConfigured)));
+    }
+}
+
+#[test]
+fn kandinsky_is_not_run_on_the_processor_and_takes_smaller_pictures() {
+    let on_cpu = form(&[("model", "kandinsky-imagesr"), ("device", "cpu")]);
+    assert!(matches!(
+        prepare(on_cpu, &media()),
+        Err(Rejected::Invalid(_))
+    ));
+    let big = png(RgbaImage::new(1100, 1100).into());
+    let parts = vec![
+        ("image".into(), big),
+        ("model".into(), Bytes::from("kandinsky-imagesr")),
+    ];
+    let refused = prepare(parts, &media());
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("1024x1024")));
+}
+
+#[test]
 fn wrong_fields_are_refused() {
-    for fields in [[("scale", "3")], [("device", "tpu")], [("model", "x")]] {
+    let wrong = [
+        [("scale", "3")],
+        [("device", "tpu")],
+        [("model", "x")],
+        [("creativity", "4")],
+        [("seed", "1")],
+    ];
+    for fields in wrong {
+        assert!(matches!(
+            prepare(form(&fields), &media()),
+            Err(Rejected::Invalid(_))
+        ));
+    }
+}
+
+#[test]
+fn creativity_outside_zero_to_eight_is_refused() {
+    for level in ["9", "-1", "high"] {
+        let fields = [("model", "kandinsky-imagesr"), ("creativity", level)];
         assert!(matches!(
             prepare(form(&fields), &media()),
             Err(Rejected::Invalid(_))

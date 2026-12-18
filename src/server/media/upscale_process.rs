@@ -74,7 +74,8 @@ impl Esrgan {
 }
 
 impl Upscaler for Esrgan {
-    async fn times_four(&self, png: Bytes) -> Result<Bytes> {
+    /// Always four times the size, whatever `scale` is.
+    async fn upscale(&self, png: Bytes, _scale: u32) -> Result<Bytes> {
         let _turn = ONE_AT_A_TIME.acquire().await?;
         let folder = std::env::temp_dir().join(format!("inferix-upscale-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir(&folder).await?;

@@ -1,7 +1,9 @@
 use serde_json::{json, Value};
 
 use super::catalog::{build, parse_smi, GpuMemory};
-use crate::config::{MediaConfig, MediaKind, MediaModel, MossConfig, SfxConfig, SpeechConfig};
+use crate::config::{
+    KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, SfxConfig, SpeechConfig,
+};
 
 fn images() -> MediaConfig {
     MediaConfig {
@@ -52,6 +54,24 @@ fn image_models_can_edit() {
         catalog["available_models"],
         json!([{"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true}])
     );
+}
+
+#[test]
+fn kandinsky_is_listed_as_an_upscaler_that_needs_the_gpu() {
+    let mut media = images();
+    media.upscale.kandinsky = KandinskyConfig {
+        python: Some("python".into()),
+        code_dir: Some("code".into()),
+        model_dir: Some("weights".into()),
+        ..KandinskyConfig::default()
+    };
+    let catalog = build(&media, None, None);
+
+    let listed = ids(&catalog);
+    assert!(listed.contains(&("kandinsky-imagesr".into(), "upscale".into())));
+    let entry = &catalog["available_models"][1];
+    assert_eq!(entry["devices"], json!(["gpu"]));
+    assert_eq!(entry["creativity"]["default"], 4);
 }
 
 #[test]
