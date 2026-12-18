@@ -109,6 +109,10 @@ pub(crate) mod video_run;
 mod video_run_tests;
 #[cfg(test)]
 mod video_tests;
+pub(crate) mod video_upscale;
+pub(crate) mod video_upscale_process;
+#[cfg(test)]
+mod video_upscale_tests;
 pub(crate) mod video_wire;
 #[cfg(test)]
 mod video_wire_tests;

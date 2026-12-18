@@ -14,6 +14,7 @@ use super::notes_process;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
 use super::stems_process;
+use super::video_upscale::{self, Model as UpscaleModel};
 use crate::config::{MediaConfig, MediaModel};
 
 /// Longest wait for `nvidia-smi`.
@@ -96,6 +97,16 @@ pub(crate) fn build(
             "id": "upscaler", "type": "upscale", "supports_edit": false,
             "scales": [2, 4], "devices": devices,
         }));
+    }
+    if media.is_configured() && media.ffmpeg_path.is_some() {
+        for model in UpscaleModel::available(&media.video_upscale) {
+            models.push(json!({
+                "id": model.name(), "type": "video-upscale", "supports_edit": false,
+                "license": video_upscale::LICENSE, "output_formats": ["webm", "ogv"],
+                "max_seconds": video_upscale::MAX_SECONDS,
+                "max_resolution": video_upscale::MAX_RESOLUTION,
+            }));
+        }
     }
     if media.similarity.is_configured() {
         models.push(json!({

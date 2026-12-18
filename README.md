@@ -54,6 +54,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Tileable textures for games: `"tileable": true` on a generation
 - Transparent pictures: background removal on the CPU, and sprites generated already cut out
 - Video (`/v1/video/generations`): clips from a prompt or a picture, as jobs, in WebM or Ogg Theora (for Godot); LTX-2.5, or MiniMax H3 with stereo sound
+- [Video upscaling](#video-upscaling) (`/v1/video/upscale`): SeedVR2 makes a generated clip sharper and larger, as a job, in WebM or Ogg Theora
 - Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU
 - Cloned voices from a reference clip: ZipVoice and Pocket TTS
 - Music (`/v1/audio/music`): ACE-Step 1.5 XL with optional lyrics, up to 10 minutes, seamless loops, as WAV or Ogg (for Godot); Stable Audio Open and MusicGen for variety
@@ -329,6 +330,17 @@ Stable Audio Open is offered for music wherever `[media.sfx]` sets it up.
 | `script` | `scripts/media/notes.py` | The script that runs both |
 | `timeout_secs` | `300` | Longest wait for one request |
 
+**`[media.video_upscale]`** (see [Video upscaling](#video-upscaling))
+
+| Key | Default | Description |
+|---|---|---|
+| `python` | unset | Python with CUDA PyTorch and SeedVR2's requirements. Unset turns video upscaling off |
+| `code_dir` | unset | The folder with SeedVR2's `inference_cli.py` |
+| `model_dir` | unset | The folder with the weights |
+| `model_3b` | `seedvr2_ema_3b-Q4_K_M.gguf` | The 3B model's file; offered when it is in `model_dir` |
+| `model_7b` | `seedvr2_ema_7b-Q4_K_M.gguf` | The 7B model's file; offered when it is in `model_dir` |
+| `timeout_secs` | `3600` | Longest wait for one clip |
+
 **`[media.music.stems]`** (see [Stems](#stems))
 
 | Key | Default | Description |
@@ -416,6 +428,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/images/similarity` | How alike pictures look to a reference picture; CPU (see [Picture similarity](#picture-similarity)) |
 | `POST` | `/v1/3d/generations` | Start a 3D job from a picture or a prompt (202); follow it at `/v1/3d/jobs/{id}`, fetch the `.glb` at `.../content`, stop it at `.../cancel` (see [3D models](#3d-models)) |
 | `POST` | `/v1/video/generations` | Start a video job (202); follow it at `/v1/video/jobs/{id}`, fetch the WebM at `.../content`, stop it at `.../cancel` (see [Video](#video)) |
+| `POST` | `/v1/video/upscale` | Start a job that makes a clip sharper and larger (202); follow it at `/v1/video/upscale/jobs/{id}`, fetch the clip at `.../content`, stop it at `.../cancel` (see [Video upscaling](#video-upscaling)) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
 | `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
@@ -1124,6 +1137,95 @@ max_pixels     = 414720
   card make clips too, but not the right ones.
 - It is under the same licence as MiniMax H3.
 
+## Video upscaling
+
+`POST /v1/video/upscale` makes a clip sharper and larger with
+[SeedVR2](https://github.com/ByteDance-Seed/SeedVR) (ByteDance Seed, Apache 2.0). Generate
+small and fast, then ship it at full size: a 864x480 clip from MiniMax H3 or a 640x352 one
+from LTX-2.5 comes out with real detail in faces, cloth and edges, not just more pixels. Like
+a video it is a **job**, and the GPU is used the way it is for an image job:
+
+```bash
+# 1. send the clip (202)
+curl http://127.0.0.1:7432/v1/video/upscale -F video=@clip.webm -F resolution=960
+# 2. follow it: status is queued, running, completed, failed or cancelled
+curl http://127.0.0.1:7432/v1/video/upscale/jobs/vup_...
+# 3. when it is completed, fetch the clip
+curl -o clip-960.webm http://127.0.0.1:7432/v1/video/upscale/jobs/vup_.../content
+# stop a job that is waiting or running
+curl -X POST http://127.0.0.1:7432/v1/video/upscale/jobs/vup_.../cancel
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `video` | required | The clip: mp4, webm or ogv (what the file starts with is checked, not its name) |
+| `resolution` | twice the clip's short side, at most 1080 | The short side of the result, in pixels. It has to be larger than the clip's, and the long side of the result may not pass 1920 |
+| `model` | the first one set up | `seedvr2-3b` or `seedvr2-7b` |
+| `format` | `webm` | `webm` or `ogv` (Ogg Theora, for [Godot](#ogg-theora-for-godot)) |
+| `seed` | `42` | The same clip, settings and seed give the same result |
+
+- **Limits:** a clip of 0.5 to 15 seconds, at most 1280x720 (or 720x1280) and at least 64
+  pixels a side. Anything else is refused with a 400 that says what the limit is.
+- **Time:** about two seconds a frame on a 16 GB RTX 4070 Ti Super, about 45 seconds of work
+  for each second of a 24 fps clip. A 124-frame clip, 864x480 to 1728x960, took 229 s with the
+  3B model and 285 s with the 7B. A 25-frame 640x352 clip, to 1280x704, took 30 s. The first
+  job after chat has been running also pays for the model switch.
+- **The language model is unloaded while a job runs**, as for images and video: chat gets 503
+  with `Retry-After` until the quiet period after the last job.
+- **3B or 7B:** on the same clip the 3B is crisper (sharpness measured with the Laplacian
+  variance: 43 against 25 for the 7B, from 4 for a plain resize) and faster; the 7B is softer and a bit
+  more natural. 3B is the default. Both added no flicker: the brightness changed from frame to
+  frame as much as in the source.
+- The sound of the upload is kept. The result carries no metadata, only the encoder name.
+- A job's reply has `status`, `progress` (the stage: `waiting for the GPU`, `upscaling`,
+  `encoding`), `source_size`, `resolution`, `duration_seconds` and, once completed, a
+  `content_url`. At most four jobs may wait or run (429 beyond that). Jobs are kept in memory:
+  a restart forgets them, a finished one is forgotten after an hour, and the newest two
+  clips are kept (410 once removed).
+- An upload is read by `ffmpeg` as the kind of file it was found to be, from disk only (no
+  playlists or links to other files), and what comes out is an H.264 copy that is checked
+  before the GPU is used. SeedVR2's program runs offline, with none of Inferix's own
+  environment, and without a saved Hugging Face token.
+
+### Setup
+
+It needs `ffmpeg_path` (with `libx264`, `libvpx-vp9` and, for `ogv`, `libtheora`), an image
+model in `[[media.models]]` (as for 3D models, it holds the GPU), a checkout of SeedVR2's
+command-line program, a Python with CUDA PyTorch, and the weights:
+
+```bash
+git clone https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler.git seedvr2
+git -C seedvr2 checkout f7362118d67db1045f4374428a0f5c814c7d0b7a   # what this was tested with
+python -m venv seedvr2-venv
+seedvr2-venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+seedvr2-venv/bin/pip install -r seedvr2/requirements.txt           # Windows: seedvr2-venv\Scripts\pip
+```
+
+Weights, into one folder (check each with `sha256sum`; the quantised GGUF files are by
+[cmeka](https://huggingface.co/cmeka/SeedVR2-GGUF), the VAE is from
+[numz](https://huggingface.co/numz/SeedVR2_comfyUI), all Apache 2.0):
+
+| File | Size | Where | SHA-256 |
+|---|---|---|---|
+| `ema_vae_fp16.safetensors` | 501 MB | `numz/SeedVR2_comfyUI` at `09ced71023636e9bc8cdf9cdecfb2625d1e691e8` | `20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1` |
+| `seedvr2_ema_3b-Q4_K_M.gguf` | 2.0 GB | `AInVFX/SeedVR2_comfyUI` at `d815ba1097e3bb6afb121f961545782ae0bbdaa8` | `e665e3909de1a8c88a69c609bca9d43ff5a134647face2ce4497640cc3597f0e` |
+| `seedvr2_ema_7b-Q4_K_M.gguf` | 4.8 GB | `AInVFX/SeedVR2_comfyUI` at `d815ba1097e3bb6afb121f961545782ae0bbdaa8` | `db9cb2ad90ebd40d2e8c29da2b3fc6fd03ba87cd58cbadceccca13ad27162789` |
+
+A model is offered when its file is in the folder, so the 7B can be left out.
+
+```toml
+[media.video_upscale]
+python    = "/path/to/seedvr2-venv/bin/python"
+code_dir  = "/path/to/seedvr2"
+model_dir = "/path/to/seedvr2-weights"
+# model_3b     = "seedvr2_ema_3b-Q4_K_M.gguf"
+# model_7b     = "seedvr2_ema_7b-Q4_K_M.gguf"
+# timeout_secs = 3600
+```
+
+The models' blocks are partly kept in system memory (16 of them for the 3B, 32 for the 7B) and
+the picture is processed in tiles, which is what lets them share a 16 GB card.
+
 ## Speech
 
 `POST /v1/audio/speech` speaks text with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)
@@ -1583,7 +1685,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `video-upscale`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscaler lists its `scales` and `devices`. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,

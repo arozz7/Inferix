@@ -13,6 +13,7 @@
 //! | POST   | `/v1/images/similarity` | Inferix |
 //! | POST   | `/v1/3d/generations` | Inferix |
 //! | POST   | `/v1/video/generations`  | Inferix   |
+//! | POST   | `/v1/video/upscale`      | Inferix   |
 //! | GET    | `/health`                | both      |
 //! | GET    | `/metrics`               | Prometheus|
 //! | GET    | `/v1/admin/stats`        | both      |
@@ -125,6 +126,9 @@ pub struct AppState {
     pub(crate) video_jobs: Arc<VideoJobs>,
     pub(crate) mesh_jobs: Arc<media::jobs::Jobs<routes::mesh::MeshDetails>>,
     pub(crate) music_jobs: Arc<media::jobs::Jobs<routes::music::MusicDetails>>,
+    /// Video clips being made sharper and larger.
+    pub(crate) video_upscale_jobs:
+        Arc<media::jobs::Jobs<routes::video_upscale::VideoUpscaleDetails>>,
     /// Tracks being split into stems.
     pub(crate) stems_jobs:
         Arc<media::jobs::Jobs<routes::stems::StemsDetails, media::stems_process::StemFiles>>,
@@ -296,6 +300,19 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/3d/jobs/:id/content", get(routes::mesh::content))
         .route("/v1/3d/jobs/:id/cancel", post(routes::mesh::cancel))
         .route("/v1/video/generations", post(routes::video::create))
+        .route("/v1/video/upscale", post(routes::video_upscale::create))
+        .route(
+            "/v1/video/upscale/jobs/:id",
+            get(routes::video_upscale::status),
+        )
+        .route(
+            "/v1/video/upscale/jobs/:id/content",
+            get(routes::video_upscale::content),
+        )
+        .route(
+            "/v1/video/upscale/jobs/:id/cancel",
+            post(routes::video_upscale::cancel),
+        )
         .route("/v1/video/jobs/:id", get(routes::video::status))
         .route("/v1/video/jobs/:id/content", get(routes::video::content))
         .route("/v1/video/jobs/:id/cancel", post(routes::video::cancel))
@@ -432,6 +449,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
         mesh_jobs: Arc::new(media::jobs::Jobs::new("mesh", VIDEO_KEEP)),
         music_jobs: Arc::new(media::jobs::Jobs::new("music", VIDEO_KEEP)),
         stems_jobs: Arc::new(media::jobs::Jobs::new("stems", VIDEO_KEEP).holding(2)),
+        video_upscale_jobs: Arc::new(media::jobs::Jobs::new("vup", VIDEO_KEEP).holding(2)),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),

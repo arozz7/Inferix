@@ -12,6 +12,7 @@ use super::mesh::MeshConfig;
 use super::music::MusicConfig;
 use super::similarity::SimilarityConfig;
 use super::upscale::UpscaleConfig;
+use super::video_upscale::VideoUpscaleConfig;
 
 /// Settings for the media endpoints.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,6 +44,8 @@ pub struct MediaConfig {
     pub similarity: SimilarityConfig,
     /// Upscaling (`[media.upscale]`).
     pub upscale: UpscaleConfig,
+    /// Sharper, larger video (`[media.video_upscale]`).
+    pub video_upscale: VideoUpscaleConfig,
     /// Style LoRAs (`[media.lora]`).
     pub lora: LoraConfig,
     /// 3D models from a picture (`[media.mesh]`).
@@ -418,6 +421,7 @@ impl Default for MediaConfig {
             background: BackgroundConfig::default(),
             similarity: SimilarityConfig::default(),
             upscale: UpscaleConfig::default(),
+            video_upscale: VideoUpscaleConfig::default(),
             lora: LoraConfig::default(),
             mesh: MeshConfig::default(),
             music: MusicConfig::default(),
