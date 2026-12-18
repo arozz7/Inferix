@@ -2,7 +2,8 @@ use serde_json::{json, Value};
 
 use super::catalog::{build, parse_smi, GpuMemory};
 use crate::config::{
-    KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, SfxConfig, SpeechConfig,
+    KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, ReflectionConfig, SfxConfig,
+    SpeechConfig,
 };
 
 fn images() -> MediaConfig {
@@ -72,6 +73,23 @@ fn kandinsky_is_listed_as_an_upscaler_that_needs_the_gpu() {
     let entry = &catalog["available_models"][1];
     assert_eq!(entry["devices"], json!(["gpu"]));
     assert_eq!(entry["creativity"]["default"], 4);
+}
+
+#[test]
+fn windowseat_is_listed_when_it_and_an_image_model_are_set_up() {
+    let mut media = images();
+    media.reflection = ReflectionConfig {
+        python: Some("python".into()),
+        code_dir: Some("code".into()),
+        model_dir: Some("weights".into()),
+        ..ReflectionConfig::default()
+    };
+    let catalog = build(&media, None, None);
+
+    assert!(ids(&catalog).contains(&("windowseat".into(), "reflection-removal".into())));
+    assert_eq!(catalog["available_models"][1]["license"], "Apache-2.0");
+    media.models.clear();
+    assert_eq!(build(&media, None, None)["available_models"], json!([]));
 }
 
 #[test]

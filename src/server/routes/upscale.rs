@@ -92,18 +92,23 @@ async fn run(state: AppState, job: UpscaleJob) -> Result<Value> {
             enlarged_on(&state, upscaler, picture, scale, device).await?
         }
     };
-    let size = imagesize::blob_size(&result).ok();
+    Ok(picture_reply(&result))
+}
+
+/// The reply for a picture: when it was made, and the picture with its size.
+pub(super) fn picture_reply(png: &[u8]) -> Value {
+    let size = imagesize::blob_size(png).ok();
     let created = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
-    Ok(json!({
+    json!({
         "created": created,
         "data": [{
-            "b64_json": base64::engine::general_purpose::STANDARD.encode(&result),
+            "b64_json": base64::engine::general_purpose::STANDARD.encode(png),
             "width": size.as_ref().map(|s| s.width),
             "height": size.as_ref().map(|s| s.height),
         }],
-    }))
+    })
 }
 
 /// `picture` enlarged on `device`. On the GPU the job holds it as an image job does, which

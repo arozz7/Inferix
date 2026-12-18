@@ -11,6 +11,7 @@ use tokio::process::Command;
 
 use super::kokoro_voices::offered;
 use super::notes_process;
+use super::reflection;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
 use super::stems_process;
@@ -108,6 +109,12 @@ pub(crate) fn build(
                 "max_resolution": video_upscale::MAX_RESOLUTION,
             }));
         }
+    }
+    if media.reflection.is_configured() && media.is_configured() {
+        models.push(json!({
+            "id": reflection::MODEL_ID, "type": "reflection-removal", "supports_edit": false,
+            "license": reflection::LICENSE,
+        }));
     }
     if media.upscale.kandinsky.is_configured() && media.is_configured() {
         models.push(json!({

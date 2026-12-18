@@ -10,6 +10,7 @@ use super::background::BackgroundConfig;
 use super::lora::LoraConfig;
 use super::mesh::MeshConfig;
 use super::music::MusicConfig;
+use super::reflection::ReflectionConfig;
 use super::similarity::SimilarityConfig;
 use super::upscale::UpscaleConfig;
 use super::video_upscale::VideoUpscaleConfig;
@@ -44,6 +45,8 @@ pub struct MediaConfig {
     pub similarity: SimilarityConfig,
     /// Upscaling (`[media.upscale]`).
     pub upscale: UpscaleConfig,
+    /// Reflection removal (`[media.reflection]`).
+    pub reflection: ReflectionConfig,
     /// Sharper, larger video (`[media.video_upscale]`).
     pub video_upscale: VideoUpscaleConfig,
     /// Style LoRAs (`[media.lora]`).
@@ -421,6 +424,7 @@ impl Default for MediaConfig {
             background: BackgroundConfig::default(),
             similarity: SimilarityConfig::default(),
             upscale: UpscaleConfig::default(),
+            reflection: ReflectionConfig::default(),
             video_upscale: VideoUpscaleConfig::default(),
             lora: LoraConfig::default(),
             mesh: MeshConfig::default(),
