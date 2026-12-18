@@ -57,9 +57,14 @@ pub(crate) mod notes_patch;
 #[cfg(test)]
 mod notes_patch_tests;
 pub(crate) mod notes_process;
+pub(crate) mod picture_program;
 mod png_clean;
 #[cfg(test)]
 mod png_clean_tests;
+pub(crate) mod reflection;
+pub(crate) mod reflection_process;
+#[cfg(test)]
+mod reflection_tests;
 pub(crate) mod sd_process;
 #[cfg(test)]
 mod sd_process_tests;

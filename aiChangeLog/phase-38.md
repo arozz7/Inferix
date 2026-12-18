@@ -853,3 +853,31 @@ Assumptions and risks:
 - Its peak is about 13 GB, so it fits beside the image server but not beside the chat model.
 - A model that is not set up is refused with a 400 that names the ones that are, as for video.
 - Live: 1024 pixels at 4x in 56 s (15 GB in use on the card), a transparent PNG at 2x in 20 s with its transparency kept.
+
+## Reflection removal with WindowSeat
+
+- `POST /v1/images/reflection-removal` takes one opaque photograph (up to about 4096x4096) and
+  returns it without the reflections in glass, as a PNG of the same size. It runs
+  `scripts/media/reflection.py` on the GPU, holding it like an image job.
+- The script loads WindowSeat's code (Apache-2.0, pinned commit), the Qwen-Image-Edit-2509
+  Q4_K_S GGUF and the WindowSeat LoRA, all offline, and moves the transformer's blocks to the
+  card two at a time (diffusers block-level group offloading).
+- `PictureProgram` (`picture_program.rs`) is the one place that runs a Python program on a picture
+  in its own temp folder; Kandinsky uses it too. `picture_reply` is shared by both routes.
+
+Files created: `scripts/media/reflection.py`, `src/config/reflection.rs`,
+`src/server/media/{picture_program,reflection,reflection_process,reflection_tests}.rs`,
+`src/server/routes/reflection.rs`. Files modified: `src/config/{mod,media}.rs`,
+`src/server/{mod}.rs`, `src/server/media/{catalog,catalog_tests,kandinsky_process,mod,
+temp_sweep}.rs`, `src/server/routes/{mod,upscale}.rs`, `README.md`.
+New config section `[media.reflection]`; a model type `reflection-removal` in `/v1/media/models`;
+a new temp folder prefix `inferix-reflection-`.
+
+Measured on a 16 GB RTX 4070 Ti Super with Inferix running: three photographs of 1024 pixels
+took 46 to 56 s through the server; the same run without offloading took about 150 s a tile.
+Peak GPU use was 5 to 12 GB and system memory never fell below 60 GB free.
+
+Assumptions and risks:
+- WindowSeat's script and the diffusers loader are third-party code, run offline with a cleared
+  environment inside the job's temp folder, and pinned in the setup.
+- It was tried on the authors' example photographs; other glass (curved, tinted) may do worse.

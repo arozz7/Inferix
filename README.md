@@ -48,6 +48,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
 - Upscaling (`/v1/images/upscale`) with Real-ESRGAN on the CPU or the GPU, or with Kandinsky ImageSR for real detail in photographs, keeping transparency
+- Reflection removal (`/v1/images/reflection-removal`): glass and window reflections taken out of a photograph, with WindowSeat
 - Style LoRAs by name, per request
 - 3D models from a picture or a prompt (`/v1/3d/generations`): textured `.glb` props for Godot, with TRELLIS.2 or TripoSR
 - Picture similarity with DINOv3 (`/v1/images/similarity`), on the CPU: does this edit still look like my character?
@@ -424,6 +425,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/images/generations` | Make an image; swaps the GPUs to `sd-server` (see [Image Generation](#image-generation)) |
 | `POST` | `/v1/images/edits` | Edit one to four pictures (multipart) |
 | `POST` | `/v1/images/background-removal` | A transparent PNG of a picture's subject; CPU (see [Transparent pictures](#transparent-pictures)) |
+| `POST` | `/v1/images/reflection-removal` | A photograph without the reflections in glass (see [Reflection removal](#reflection-removal)) |
 | `POST` | `/v1/images/upscale` | A picture at 2x or 4x its size; CPU or GPU (see [Upscaling](#upscaling)) |
 | `POST` | `/v1/images/similarity` | How alike pictures look to a reference picture; CPU (see [Picture similarity](#picture-similarity)) |
 | `POST` | `/v1/3d/generations` | Start a 3D job from a picture or a prompt (202); follow it at `/v1/3d/jobs/{id}`, fetch the `.glb` at `.../content`, stop it at `.../cancel` (see [3D models](#3d-models)) |
@@ -802,6 +804,63 @@ python    = "/path/to/kandinsky-venv/bin/python"
 code_dir  = "/path/to/kandinsky-sr"
 model_dir = "/path/to/imagesr-bf16"
 # timeout_secs = 600
+```
+
+It also needs an image model to be set up, as it takes the GPU the way an image job does.
+
+## Reflection removal
+
+`POST /v1/images/reflection-removal` takes the reflections out of a photograph taken through
+glass, such as a shop window, and keeps what is behind it. It uses
+[WindowSeat](https://github.com/huawei-bayerlab/windowseat-reflection-removal), a LoRA on
+Qwen-Image-Edit-2509 (all Apache-2.0):
+
+```bash
+curl http://127.0.0.1:7432/v1/images/reflection-removal -F image=@window.jpg
+```
+
+- The only field is `image`: an opaque PNG, JPEG or WebP, up to about 4096x4096. A picture with
+  transparency is refused. The answer has the size of the picture.
+- It takes the GPU as an image job does, and chat waits. A 1024 pixel photograph takes about 50
+  seconds on a 16 GB RTX 4070 Ti Super, most of it loading the model; the card shows 5 to 12 GB
+  in use and 60 GB of system memory stayed free.
+- The transformer is a 12 GB quantised file whose blocks wait in system memory and are moved to
+  the card two at a time, which is what keeps the GPU's share small. Without that, the same run
+  took 150 seconds a tile on a shared 16 GB card.
+
+It is a PyTorch program, set up once:
+
+```bash
+git clone https://github.com/huawei-bayerlab/windowseat-reflection-removal.git windowseat
+git -C windowseat checkout e5ccbebd583ba53f385092ff5cb02898f1645709   # what this was tested with
+python -m venv windowseat-venv
+windowseat-venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+windowseat-venv/bin/pip install diffusers peft transformers accelerate gguf safetensors imageio pillow numpy tqdm
+```
+
+(Versions it was tested with: torch 2.11, diffusers 0.43, peft 0.22, transformers 5.27.)
+
+Weights, into one folder with this layout (check each with `sha256sum`):
+
+| File | Where | SHA-256 |
+|---|---|---|
+| `Qwen-Image-Edit-2509-Q4_K_S.gguf` (12.2 GB) | `QuantStack/Qwen-Image-Edit-2509-GGUF` at `84a3006979126011422eeeefe0c9485ddf431ef5` | `07e64364812e527e0e39db3770440f76a5ed4732926c54a0a0e7da841cbe0ce6` |
+| `transformer/config.json` | `Qwen/Qwen-Image-Edit-2509` at `d3968ef930e841f4c73640fb8afa3b306a78167e` | `247c94f9b923a7d6b6035ca76d27b556bd0efd1a8c7672f31f037644fcce340e` |
+| `vae/config.json` | the same | `c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65` |
+| `vae/diffusion_pytorch_model.safetensors` (254 MB) | the same | `0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344` |
+| `lora/model_index.json` | `huawei-bayerlab/windowseat-reflection-removal-v1-0` at `c1f59ca02bff68535c976e5e17147b3d9323309e` | `17077a40667717b7eca7d88f7c6bd80d6203429d8c01b87d8304ced036d0592b` |
+| `lora/text_embeddings/state_dict.safetensors` | the same | `7c1ed19a8482752529c3e468d4f5eb933481bea8c00d7a69c8d51dfb2fdd091b` |
+| `lora/transformer_lora/adapter_config.json` | the same | `2d1a6773164943ceb283698321414479e98a696d2911e0058bb9a74f3faca47b` |
+| `lora/transformer_lora/pytorch_lora_weights.safetensors` (1.7 GB) | the same | `2f04225c5be1cac69a5d76faf4c95515d5503210cfee73c0bb1e79309f5a74e9` |
+
+```toml
+[media.reflection]
+python    = "/path/to/windowseat-venv/bin/python"
+code_dir  = "/path/to/windowseat"
+model_dir = "/path/to/windowseat-weights"
+# gguf         = "Qwen-Image-Edit-2509-Q4_K_S.gguf"
+# script       = "scripts/media/reflection.py"
+# timeout_secs = 900
 ```
 
 It also needs an image model to be set up, as it takes the GPU the way an image job does.
@@ -1740,7 +1799,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `video-upscale`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `video-upscale`, `reflection-removal`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
