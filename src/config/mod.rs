@@ -19,6 +19,7 @@ mod switch;
 mod switch_tests;
 mod upscale;
 mod video_upscale;
+mod voice_design;
 
 pub use backend::BackendConfig;
 pub use background::BackgroundConfig;
@@ -43,6 +44,7 @@ pub use similarity::SimilarityConfig;
 pub use switch::{apply_definition, apply_load_request};
 pub use upscale::{KandinskyConfig, UpscaleConfig};
 pub use video_upscale::VideoUpscaleConfig;
+pub use voice_design::VoiceDesignConfig;
 
 use std::path::Path;
 

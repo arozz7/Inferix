@@ -15,6 +15,7 @@
 //! | POST   | `/v1/3d/generations` | Inferix |
 //! | POST   | `/v1/video/generations`  | Inferix   |
 //! | POST   | `/v1/video/upscale`      | Inferix   |
+//! | POST   | `/v1/audio/voices/design` and `/speak` | Inferix |
 //! | GET    | `/health`                | both      |
 //! | GET    | `/metrics`               | Prometheus|
 //! | GET    | `/v1/admin/stats`        | both      |
@@ -130,6 +131,8 @@ pub struct AppState {
     /// Video clips being made sharper and larger.
     pub(crate) video_upscale_jobs:
         Arc<media::jobs::Jobs<routes::video_upscale::VideoUpscaleDetails>>,
+    /// Voices being made and lines being spoken in them.
+    pub(crate) voice_jobs: Arc<media::jobs::Jobs<routes::voice_design::VoiceDetails>>,
     /// Tracks being split into stems.
     pub(crate) stems_jobs:
         Arc<media::jobs::Jobs<routes::stems::StemsDetails, media::stems_process::StemFiles>>,
@@ -322,6 +325,26 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/video/jobs/:id/content", get(routes::video::content))
         .route("/v1/video/jobs/:id/cancel", post(routes::video::cancel))
         .route("/v1/audio/speech", post(routes::speech::create))
+        .route(
+            "/v1/audio/voices/design",
+            post(routes::voice_design::design),
+        )
+        .route(
+            "/v1/audio/voices/speak",
+            post(routes::voice_design::speak_line),
+        )
+        .route(
+            "/v1/audio/voices/jobs/:id",
+            get(routes::voice_design::status),
+        )
+        .route(
+            "/v1/audio/voices/jobs/:id/content",
+            get(routes::voice_design::content),
+        )
+        .route(
+            "/v1/audio/voices/jobs/:id/cancel",
+            post(routes::voice_design::cancel),
+        )
         .route("/v1/audio/sfx", post(routes::sfx::create))
         .route("/v1/audio/music", post(routes::music::create))
         .route("/v1/audio/music/jobs/:id", get(routes::music::status))
@@ -455,6 +478,7 @@ pub async fn serve(config: AppConfig) -> Result<()> {
         music_jobs: Arc::new(media::jobs::Jobs::new("music", VIDEO_KEEP)),
         stems_jobs: Arc::new(media::jobs::Jobs::new("stems", VIDEO_KEEP).holding(2)),
         video_upscale_jobs: Arc::new(media::jobs::Jobs::new("vup", VIDEO_KEEP).holding(2)),
+        voice_jobs: Arc::new(media::jobs::Jobs::new("qtts", VIDEO_KEEP).holding(20)),
         process: Arc::new(RwLock::new(Arc::new(process))),
         base_config: Arc::clone(&config),
         config: Arc::new(RwLock::new(config)),

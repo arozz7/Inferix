@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use super::catalog::{build, parse_smi, GpuMemory};
 use crate::config::{
     KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, ReflectionConfig, SfxConfig,
-    SpeechConfig,
+    SpeechConfig, VoiceDesignConfig,
 };
 
 fn images() -> MediaConfig {
@@ -90,6 +90,25 @@ fn windowseat_is_listed_when_it_and_an_image_model_are_set_up() {
     assert_eq!(catalog["available_models"][1]["license"], "Apache-2.0");
     media.models.clear();
     assert_eq!(build(&media, None, None)["available_models"], json!([]));
+}
+
+#[test]
+fn qwen3_tts_is_listed_with_its_languages_when_set_up() {
+    let mut media = images();
+    media.voice_design = VoiceDesignConfig {
+        python: Some("python".into()),
+        model_dir: Some("weights".into()),
+        ..VoiceDesignConfig::default()
+    };
+    let catalog = build(&media, None, None);
+
+    assert!(ids(&catalog).contains(&("qwen3-tts".into(), "voice-design".into())));
+    let entry = &catalog["available_models"][1];
+    assert!(entry["languages"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("Spanish")));
+    assert_eq!(entry["license"], "Apache-2.0");
 }
 
 #[test]
