@@ -18,6 +18,7 @@ pub mod stems;
 pub mod upscale;
 pub mod video;
 pub mod video_upscale;
+pub mod voice_design;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};

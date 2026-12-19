@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 /// A job's folder is named one of these and a UUID.
-const JOB_FOLDERS: [&str; 9] = [
+const JOB_FOLDERS: [&str; 10] = [
     "inferix-3d-",
     "inferix-check-",
     "inferix-music-",
@@ -17,6 +17,7 @@ const JOB_FOLDERS: [&str; 9] = [
     "inferix-upscale-",
     "inferix-restore-",
     "inferix-reflection-",
+    "inferix-voice-",
 ];
 /// Far longer than any job runs, so that the folders of another Inferix are left alone.
 const ABANDONED_AFTER: Duration = Duration::from_secs(6 * 60 * 60);

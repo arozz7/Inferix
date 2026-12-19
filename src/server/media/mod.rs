@@ -122,3 +122,7 @@ mod video_upscale_tests;
 pub(crate) mod video_wire;
 #[cfg(test)]
 mod video_wire_tests;
+pub(crate) mod voice_design;
+#[cfg(test)]
+mod voice_design_tests;
+pub(crate) mod voice_process;
