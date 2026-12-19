@@ -53,3 +53,27 @@ pub(super) fn find(folder: &Path, name: &str) -> Option<Clip> {
         .filter(|text| !text.is_empty());
     Some(Clip { wav, transcript })
 }
+
+/// The words spoken in the clip `name`, exactly as saved: UTF-8, accents included.
+pub(super) fn raw_transcript(folder: &Path, name: &str) -> Option<String> {
+    if !is_clip_name(name) {
+        return None;
+    }
+    let bytes = std::fs::read(folder.join(format!("{name}.txt"))).ok()?;
+    let text = String::from_utf8_lossy(&bytes).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+/// Save a clip and its words as `name`, if there is no clip of that name.
+pub(super) fn save(folder: &Path, name: &str, wav: &[u8], transcript: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if !is_clip_name(name) {
+        return Err(std::io::Error::other("the clip's name is not plain"));
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(folder.join(format!("{name}.wav")))?;
+    file.write_all(wav)?;
+    std::fs::write(folder.join(format!("{name}.txt")), transcript)
+}

@@ -881,3 +881,31 @@ Assumptions and risks:
 - WindowSeat's script and the diffusers loader are third-party code, run offline with a cleared
   environment inside the job's temp folder, and pinned in the setup.
 - It was tried on the authors' example photographs; other glass (curved, tinted) may do worse.
+
+## Designed voices with Qwen3-TTS
+
+- `POST /v1/audio/voices/design` makes a voice from a description and says a line in it;
+  `POST /v1/audio/voices/speak` says a line in a saved voice. Both are jobs (202), followed at
+  `/v1/audio/voices/jobs/:id`, with `/content` (WAV) and `/cancel`, on the GPU like an image job.
+- `save_as` keeps a designed take as a clip in `[media.speech] voices_dir` (never overwriting),
+  so ZipVoice and Pocket TTS see it too. Languages: Auto, English, Spanish, French, German,
+  Italian, Portuguese, Russian, Chinese, Japanese, Korean.
+- `scripts/media/qwen_tts.py` reads its request from a UTF-8 JSON file in the job's folder, so
+  no text passes a command line, and runs offline with a cleared environment.
+
+Files created: `scripts/media/qwen_tts.py`, `src/config/voice_design.rs`,
+`src/server/media/{voice_design,voice_process,voice_design_tests}.rs`,
+`src/server/routes/voice_design.rs`. Files modified: `src/config/{mod,media}.rs`,
+`src/server/mod.rs`, `src/server/media/{catalog,catalog_tests,mod,speech_voices,temp_sweep}.rs`,
+`src/server/routes/mod.rs`, `README.md`.
+New config section `[media.voice_design]`; a model type `voice-design` in `/v1/media/models`;
+a new temp folder prefix `inferix-voice-`.
+
+Measured on a 16 GB RTX 4070 Ti Super: about 4.4 s to make 1 s of audio (the program waits on
+the CPU, the GPU is about 10 % busy), 4 GB of GPU memory. Live through the server: a design in
+72 s (including the model switch), a Spanish line in the saved voice in 27 s.
+
+Assumptions and risks:
+- Qwen3-TTS's package pins `transformers==4.57.3`, so it has an environment of its own.
+- Only the first four jobs wait or run at once; a client sends longer batches as jobs finish.
+- Only short English and Spanish lines were tried; quality of other languages is not measured.

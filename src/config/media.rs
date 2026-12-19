@@ -14,6 +14,7 @@ use super::reflection::ReflectionConfig;
 use super::similarity::SimilarityConfig;
 use super::upscale::UpscaleConfig;
 use super::video_upscale::VideoUpscaleConfig;
+use super::voice_design::VoiceDesignConfig;
 
 /// Settings for the media endpoints.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +50,8 @@ pub struct MediaConfig {
     pub reflection: ReflectionConfig,
     /// Sharper, larger video (`[media.video_upscale]`).
     pub video_upscale: VideoUpscaleConfig,
+    /// Voices from a description (`[media.voice_design]`).
+    pub voice_design: VoiceDesignConfig,
     /// Style LoRAs (`[media.lora]`).
     pub lora: LoraConfig,
     /// 3D models from a picture (`[media.mesh]`).
@@ -426,6 +429,7 @@ impl Default for MediaConfig {
             upscale: UpscaleConfig::default(),
             reflection: ReflectionConfig::default(),
             video_upscale: VideoUpscaleConfig::default(),
+            voice_design: VoiceDesignConfig::default(),
             lora: LoraConfig::default(),
             mesh: MeshConfig::default(),
             music: MusicConfig::default(),

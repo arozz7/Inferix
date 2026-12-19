@@ -58,6 +58,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - [Video upscaling](#video-upscaling) (`/v1/video/upscale`): SeedVR2 makes a generated clip sharper and larger, as a job, in WebM or Ogg Theora
 - Speech (`/v1/audio/speech`): Kokoro, 49 voices in 8 languages, CPU
 - Cloned voices from a reference clip: ZipVoice and Pocket TTS
+- [Designed voices](#designed-voices) (`/v1/audio/voices/design`): describe a character in words, hear them say a line in English, Spanish and eight more languages, keep the voice and speak new lines in it, as jobs on the GPU (Qwen3-TTS)
 - Music (`/v1/audio/music`): ACE-Step 1.5 XL with optional lyrics, up to 10 minutes, seamless loops, as WAV or Ogg (for Godot); Stable Audio Open and MusicGen for variety
 - Music from music you have: [extend a clip, replace part of it, restyle it, make a new tune that matches it, or merge two clips](#working-from-a-clip) with a written transition
 - [Add an instrument](#adding-an-instrument) to a track (drums, bass, strings and more), returned as a track of its own
@@ -431,6 +432,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/3d/generations` | Start a 3D job from a picture or a prompt (202); follow it at `/v1/3d/jobs/{id}`, fetch the `.glb` at `.../content`, stop it at `.../cancel` (see [3D models](#3d-models)) |
 | `POST` | `/v1/video/generations` | Start a video job (202); follow it at `/v1/video/jobs/{id}`, fetch the WebM at `.../content`, stop it at `.../cancel` (see [Video](#video)) |
 | `POST` | `/v1/video/upscale` | Start a job that makes a clip sharper and larger (202); follow it at `/v1/video/upscale/jobs/{id}`, fetch the clip at `.../content`, stop it at `.../cancel` (see [Video upscaling](#video-upscaling)) |
+| `POST` | `/v1/audio/voices/design`, `/v1/audio/voices/speak` | Start a job that makes a voice from a description, or speaks a line in a saved voice (202); follow it at `/v1/audio/voices/jobs/{id}`, fetch the WAV at `.../content`, stop it at `.../cancel` (see [Designed voices](#designed-voices)) |
 | `POST` | `/v1/audio/speech` | Speak text with Kokoro; returns WAV; CPU only (see [Speech](#speech)) |
 | `GET` | `/v1/media/models` | Media models, voices, which one holds the GPU, GPU memory (see [Media models](#media-models)) |
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
@@ -1428,6 +1430,69 @@ its LibriVox drama clips, CC BY 4.0 for LibriTTS-R and VCTK clips, which also in
 Scottish, Irish and other accents) has 3,713 clips with transcripts. Its card asks that
 clips not be used to impersonate the real readers.
 
+### Designed voices
+
+Kokoro has fixed voices and the cloners need a recording. `POST /v1/audio/voices/design` makes
+a voice from a description, with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache-2.0),
+and says a line in it. Keep the voice with `save_as`, and every later line can be spoken in it
+through `/v1/audio/voices/speak`, in any language the model has:
+
+```bash
+curl http://127.0.0.1:7432/v1/audio/voices/design -H 'Content-Type: application/json' -d '{
+  "description": "Gruff old man in his sixties, deep raspy voice, slow, tired and sarcastic.",
+  "input": "Another storm coming in. Mark my words, the harbour will be empty by morning.",
+  "language": "English", "save_as": "old-sailor"}'
+curl http://127.0.0.1:7432/v1/audio/voices/speak -H 'Content-Type: application/json' -d '{
+  "voice": "old-sailor", "language": "Spanish",
+  "input": "Las redes están rotas otra vez. Aquí ya nadie arregla nada."}'
+curl http://127.0.0.1:7432/v1/audio/voices/jobs/qtts_...            # status
+curl -o line.wav http://127.0.0.1:7432/v1/audio/voices/jobs/qtts_.../content
+```
+
+- Each call answers `202` with a job; poll it, then fetch a WAV. `.../cancel` stops it. At most
+  four jobs wait or run at once (`429` after that), so a batch of lines is sent as they finish.
+- `language` is `Auto` (the default), `English`, `Spanish`, `French`, `German`, `Italian`,
+  `Portuguese`, `Russian`, `Chinese`, `Japanese` or `Korean`. `seed` repeats a take. `input` may
+  be up to 800 characters, and a `description` up to 600.
+- `save_as` keeps the first take as a clip in `voices_dir` (letters, digits, `-` and `_`; an
+  existing name is refused, never overwritten). The clip's words are the `input` of the design
+  call, so make it one short, clear sentence. The clip then also appears under ZipVoice and
+  Pocket TTS, which speak English only.
+- Speech takes about four times as long to make as to play (a 5-second line in about 25
+  seconds on a 16 GB RTX 4070 Ti Super, plus loading the model), and the job takes the GPU as an
+  image job does, so chat waits. It suits batches of game dialogue, not live speech.
+- The model is listed in `/v1/media/models` as `qwen3-tts`, type `voice-design`, with the
+  languages and the saved voices.
+
+Setup, with a Python environment of its own (about 4 GB of GPU memory):
+
+```bash
+git clone https://github.com/QwenLM/Qwen3-TTS.git qwen3-tts-code
+git -C qwen3-tts-code checkout 022e286b98fbec7e1e916cb940cdf532cd9f488e   # what this was tested with
+python -m venv qwen3-tts-venv
+qwen3-tts-venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+qwen3-tts-venv/bin/pip install ./qwen3-tts-code                      # Windows: qwen3-tts-venv\Scripts\pip
+```
+
+Weights, each model in its own folder of one parent folder: `voicedesign-1.7b` from
+`Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` at `5ecdb67327fd37bb2e042aab12ff7391903235d3` and
+`base-1.7b` from `Qwen/Qwen3-TTS-12Hz-1.7B-Base` at `fd4b254389122332181a7c3db7f27e918eec64e3`
+(about 4.5 GB each). Each needs `config.json`, `generation_config.json`, `merges.txt`,
+`preprocessor_config.json`, `tokenizer_config.json`, `vocab.json`, `model.safetensors` and the
+`speech_tokenizer/` folder with its four files. `model.safetensors` is 3,833,402,552 bytes in the
+design model and 3,857,413,744 in the base model.
+
+```toml
+[media.voice_design]
+python    = "/path/to/qwen3-tts-venv/bin/python"
+model_dir = "/path/to/qwen3-tts-models"
+# script       = "scripts/media/qwen_tts.py"
+# timeout_secs = 900
+```
+
+It also needs an image model (it takes the GPU as an image job does), and `voices_dir` from
+`[media.speech]` for `save_as` and `/speak`.
+
 ## Music
 
 `POST /v1/audio/music` makes a piece of music from a description, as a job: the reply has a
@@ -1799,7 +1864,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `video-upscale`, `reflection-removal`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `video-upscale`, `voice-design`, `reflection-removal`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,

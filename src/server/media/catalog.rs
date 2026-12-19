@@ -17,6 +17,7 @@ use super::speech_voices as library;
 use super::stems_process;
 use super::upscale::Model as ImageUpscale;
 use super::video_upscale::{self, Model as UpscaleModel};
+use super::voice_design;
 use crate::config::{MediaConfig, MediaModel};
 
 /// Longest wait for `nvidia-smi`.
@@ -181,6 +182,13 @@ pub(crate) fn build(
     }
     if speech.pocket_ready() {
         models.push(tts(POCKET, json!(clips)));
+    }
+    if media.voice_design.is_configured() && media.is_configured() {
+        models.push(json!({
+            "id": voice_design::MODEL, "type": "voice-design", "supports_edit": false,
+            "license": voice_design::LICENSE, "languages": voice_design::LANGUAGES,
+            "voices": clips, "output_formats": ["wav"],
+        }));
     }
     for id in media.sfx.models() {
         models.push(json!({"id": id, "type": "sfx", "supports_edit": false}));
