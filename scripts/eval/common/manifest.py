@@ -61,6 +61,40 @@ def clean(value: Any, key: str = "") -> Any:
     return _name_only(value) if isinstance(value, str) else value
 
 
+def model_files(entry: Mapping[str, Any]) -> list[Path]:
+    """The model file, its other parts when split (`-00001-of-00002`), and its projector."""
+    main = Path(entry["path"])
+    split = re.match(r"(.*)-\d{5}-of-(\d{5})\.gguf$", main.name)
+    parts = (sorted(main.parent.glob(f"{split.group(1)}-?????-of-{split.group(2)}.gguf"))
+             if split else [main])
+    projector = entry.get("mmproj_path")
+    return parts + ([main.parent / projector] if projector else [])
+
+
+def file_digest(path: Path, cache: Path | None) -> str | None:
+    """sha256 of a file. Large models are hashed once: the result is kept in `cache`
+    (a local JSON file) and reused while the size and modified time stay the same."""
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    try:
+        known = json.loads(cache.read_text(encoding="utf-8")) if cache and cache.is_file() else {}
+    except (OSError, ValueError):
+        known = {}
+    seen = known.get(str(path))
+    if seen and seen["size"] == stat.st_size and seen["mtime_ns"] == stat.st_mtime_ns:
+        return seen["sha256"]
+    hasher = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 24), b""):
+            hasher.update(block)
+    known[str(path)] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+                        "sha256": hasher.hexdigest()}
+    if cache:
+        cache.write_text(json.dumps(known, indent=1), encoding="utf-8")
+    return hasher.hexdigest()
+
+
 def llama_version(binary: str) -> str:
     try:
         run = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=60)
@@ -72,7 +106,8 @@ def llama_version(binary: str) -> str:
 
 def build(stage: str, config: Mapping[str, Any], config_name: str, models: Sequence[str],
           seed: int | None, prompts: Mapping[str, str], extra: Mapping[str, Any],
-          version: Callable[[str], str] = llama_version) -> dict[str, Any]:
+          version: Callable[[str], str] = llama_version,
+          digest: Callable[[Path], str | None] = lambda path: None) -> dict[str, Any]:
     entries = {m["name"]: m for m in config.get("models", [])}
     described = {}
     for name in models:
@@ -82,6 +117,7 @@ def build(stage: str, config: Mapping[str, Any], config_name: str, models: Seque
         described[name] = {
             "file": file.name,
             "size_bytes": file.stat().st_size if file.is_file() else None,
+            "sha256": {f.name: digest(f) for f in model_files(entry)},
             "llama_server": version(binary),
             "entry": clean(entry),
         }

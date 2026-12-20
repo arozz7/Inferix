@@ -5,6 +5,13 @@ short prompts and a small game. They are in `scripts/eval/` and run on Windows. 
 scores are in [model-results.md](model-results.md); how the code is checked is at the
 end of this section.
 
+Before testing, look the model up in [model-registry.md](model-registry.md): it lists
+every model tried, the checksums of the files we ran and what changed upstream since.
+Tuning ideas already tried are in [optimization-history.md](optimization-history.md).
+Test each model on one card and split across both where it fits.
+`python scripts/eval/upstream.py <repo> <file>...` checks local files against Hugging
+Face. Each results folder's `manifest.json` records the model files' sha256.
+
 Run one GPU test at a time, with other GPU programs closed. Coding models here need at
 least a 128K context, and 256K is better.
 
