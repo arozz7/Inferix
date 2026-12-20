@@ -143,6 +143,35 @@ def jobs_report(local: settings.Settings, options: argparse.Namespace) -> int:
     return 0
 
 
+def capabilities_export(local: settings.Settings, options: argparse.Namespace) -> int:
+    import datetime
+    import tomllib
+
+    from common import capabilities
+
+    notes = tomllib.loads(Path(options.notes).read_text(encoding="utf-8"))
+    data = capabilities.build(notes, options.generated or datetime.date.today().isoformat())
+    Path(options.out).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if options.page:
+        Path(options.page).write_text(capabilities.render(data) + "\n", encoding="utf-8")
+    print(f"{len(data['capabilities'])} capabilities written to {options.out}")
+    return 0
+
+
+def _capabilities_commands(stages: Any) -> None:
+    group = stages.add_parser(
+        "capabilities", help="what to use for each capability, for apps and for people")
+    actions = group.add_subparsers(dest="capabilities_action", required=True)
+    export = actions.add_parser(
+        "export", help="write capability-profiles.json (and the page) from the curated notes")
+    export.add_argument("--notes", type=Path, default=settings.EVAL_DIR / "capability-notes.toml")
+    export.add_argument("--out", type=Path, default=Path("capability-profiles.json"),
+                        help="the file to write (keep it next to config.toml)")
+    export.add_argument("--page", type=Path, help="also write the readable page here")
+    export.add_argument("--generated", help="date to record (default: today)")
+    export.set_defaults(action=capabilities_export)
+
+
 def jobs_export(local: settings.Settings, options: argparse.Namespace) -> int:
     import tomllib
 
@@ -312,6 +341,7 @@ def parser() -> argparse.ArgumentParser:
     _jobs_commands(stages, command)
     _pages_commands(stages, command)
     _images_commands(stages, command)
+    _capabilities_commands(stages)
     command(stages, "contamination", contamination,
             "check that a pack run did not read outside material")
     seeded = [command(stages, "prompts", short_prompts, "the four short prompts",

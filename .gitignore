@@ -61,3 +61,6 @@ __pycache__/
 # Model profiles: written by `jobs export`, kept next to config.toml
 model-profiles.json
 scripts/eval/model-notes.local.toml
+
+# Capability profiles: written by `capabilities export`, kept next to config.toml
+capability-profiles.json

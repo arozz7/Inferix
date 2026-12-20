@@ -1,0 +1,94 @@
+# What the tests found, per capability, best first. Order is the rank. `capabilities export`
+# turns this into capability-profiles.json (served by Inferix) and docs/what-to-use.md.
+# Each candidate says what its rank rests on. Model names are `[[media.models]]` names from
+# config.toml. Licence: commercial, conditional, research-personal or unknown.
+# Evidence: docs/model-registry.md (image tests, rounds 1 and 2, edits, text, MOSSFET).
+
+[capability."image.generate"]
+description = "A new picture from words."
+
+[[capability."image.generate".candidates]]
+model = "qwen-image-2.1-turbo"
+licence = "research-personal"
+seconds = 7.8
+basis = "blind round 2, six prompts: good on five (not the sprite sheet)"
+strengths = ["best speed and quality together"]
+caveats = ["Qwen Research License: not for commercial use", "sprite sheet failed"]
+settings = { steps = 8, cfg = 1, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
+model = "qwen-image-2512"
+licence = "commercial"
+seconds = 100
+basis = "blind rounds 1 and 2: first on four of six in round 1; mixed in round 2"
+strengths = ["Apache-2.0", "exact words in pictures"]
+caveats = ["slow", "extra fingers on hands", "portrait slightly fake in round 2"]
+settings = { steps = 30, cfg = 2.5, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
+model = "flux2-klein-mossfet"
+licence = "commercial"
+seconds = 3.1
+basis = "blind round 2: good on landscape, portrait and product; MOSSFET sharper in 9 of 12 pairs"
+strengths = ["fastest", "Apache-2.0"]
+caveats = ["wrong sign text", "extra fingers on hands", "sprite sheet failed"]
+settings = { steps = 4, cfg = 1, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
+model = "ideogram-mossfet"
+licence = "conditional"
+seconds = 12
+basis = "blind round 2: good on landscape, portrait, product and sign text"
+caveats = ["commercial use only below a revenue limit", "extra fingers on hands", "sprite sheet did not follow the prompt"]
+settings = { steps = 12, cfg = 1, size = "1024x1024" }
+
+[capability."image.edit"]
+description = "Change one thing in a picture and keep the rest, from a reference picture."
+
+[[capability."image.edit".candidates]]
+model = "qwen-image-2.1-turbo"
+licence = "research-personal"
+seconds = 11
+basis = "blind edit round 2, nine edits: average score 3.3 of 4"
+strengths = ["best at removing objects", "best at the steam and background edits"]
+caveats = ["Qwen Research License: not for commercial use", "needs the vision file"]
+
+[[capability."image.edit".candidates]]
+model = "flux2-klein-4b"
+licence = "commercial"
+seconds = 5
+basis = "blind edit rounds 1 and 2, nine edits: average score 3.1 of 4"
+strengths = ["fastest", "best at adding an object and at lettering on an object", "Apache-2.0"]
+caveats = ["left some rocks when asked to remove them"]
+
+[[capability."image.edit".candidates]]
+model = "ideogram-4.6-dev"
+licence = "conditional"
+seconds = 15
+basis = "blind edit rounds 1 and 2: average score 2.0 of 4; best only at changing sign words"
+caveats = ["removed nothing when asked", "invented roof did not look real", "its own editing pipeline is not in sd-server"]
+
+[capability."image.text"]
+description = "Pictures that contain exact words (signs, posters, menus)."
+
+[[capability."image.text".candidates]]
+model = "qwen-image-2512"
+licence = "commercial"
+seconds = 100
+basis = "blind text round, four prompts: nailed the chalkboard menu, second on the concert poster"
+strengths = ["spelled every word right", "Apache-2.0"]
+caveats = ["slow"]
+
+[[capability."image.text".candidates]]
+model = "qwen-image-2.1-turbo"
+licence = "research-personal"
+seconds = 8.6
+basis = "blind text round, four prompts: spelled everything right, best concert poster"
+caveats = ["Qwen Research License: not for commercial use"]
+
+[[capability."image.text".candidates]]
+model = "ideogram-4.6-dev"
+licence = "conditional"
+seconds = 12
+basis = "blind text round, four prompts: spelled everything right"
+caveats = ["chalkboard and concert picture looked fake or odd", "commercial use only below a revenue limit"]

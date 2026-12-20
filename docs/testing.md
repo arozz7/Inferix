@@ -220,6 +220,19 @@ change that should not alter the picture (a different VAE, a quant, fewer steps)
 and exact-word text are tested by hand with a reference picture through
 `/v1/images/edits`; see the registry for the sets used.
 
+### 7b. Export what to use for each capability
+
+`scripts/eval/capability-notes.toml` holds the findings for the image, speech, music and
+other capabilities, best first, each with its licence category, time and the test it rests
+on. Edit it when a blind round changes a ranking, then:
+
+```text
+run capabilities export --out capability-profiles.json --page docs/what-to-use.md
+```
+
+The command refuses a capability outside the vocabulary, a licence outside the four
+categories, a candidate without a basis, a model listed twice and any local path.
+
 ### 7. Export model profiles for apps
 
 Inferix can serve what these tests found, so an app can choose a model by task (see
