@@ -622,8 +622,8 @@ loading takes 13 to 200 seconds, so avoid flipping between models per request.
 
 ### Choosing what to use for a capability
 
-`/v1/models/recommend` covers text models. For everything else (making pictures, editing
-them, pictures that contain exact words, and the other media as their tests are added) the
+`/v1/models/recommend` covers text models. For everything else (pictures, video, speech, music,
+sound and 3D models) the
 test harness writes a second file from curated notes, `capability-profiles.json`. Each
 capability lists its models best first, with what the ranking rests on:
 
@@ -643,7 +643,7 @@ GET /v1/recommend?capability=image.edit&licence=commercial,conditional&prefer=sp
 
 | Parameter | Meaning |
 |---|---|
-| `capability` | A name from the file: `image.generate`, `image.edit`, `image.text` today. An unknown name gets 400 with the list. |
+| `capability` | A name from the file: `image.generate`, `image.edit`, `image.text`, `image.upscale`, `image.reflection-removal`, `image.similarity`, `video.generate`, `video.upscale`, `speech.read-aloud`, `audio.music`, `audio.stems`, `audio.notes`, `audio.sound-effect` and `mesh.generate`. An unknown name gets 400 with the list. |
 | `licence` | Keep only these categories, comma separated (see below). Without it nothing is hidden: the app decides. |
 | `prefer` | `quality` (the order of the file, the default) or `speed` (shortest measured time first; models with no time last). |
 | `limit` | 1 to 3. |

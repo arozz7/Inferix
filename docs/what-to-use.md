@@ -39,3 +39,106 @@ Pictures that contain exact words (signs, posters, menus).
 | 2 | qwen-image-2.1-turbo | research-personal | 8.6 s | blind text round, four prompts: spelled everything right, best concert poster | caveat: Qwen Research License: not for commercial use |
 | 3 | ideogram-4.6-dev | conditional | 12 s | blind text round, four prompts: spelled everything right | caveat: chalkboard and concert picture looked fake or odd; caveat: commercial use only below a revenue limit |
 
+## image.upscale
+
+A picture at 2x or 4x its size.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | kandinsky-imagesr | commercial | 30 s | side-by-side on photographs: draws real whiskers, fur and brickwork; one comparison, not a blind round | real detail in photographs; MIT; caveat: GPU only; chat waits; caveat: pictures up to about 1024 px; caveat: a minute when the chat model must be unloaded first |
+| 2 | upscaler | commercial | 60 s | side-by-side on photographs: smears fur and brick into painted shapes; fine for flat or anime art | runs on the CPU while chat stays loaded; seconds on the GPU; caveat: a 768 px picture takes about a minute on the CPU |
+
+Settings tested: kandinsky-imagesr: scale 4, creativity 4; upscaler: scale 4.
+
+## image.reflection-removal
+
+A photograph taken through glass without the reflections.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | windowseat | commercial | 50 s | the only model; tried on window photographs, a 1024 px photograph takes about 50 s, most of it loading | Apache-2.0; caveat: takes the GPU; chat waits |
+
+## video.generate
+
+A clip from a prompt or a picture.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | ltx-2.5 | conditional | 120 s | measured clip times; no blind ranking of the three | about 2 minutes a clip after loading; caveat: LTX-2.x Community License: free below USD 10 million of annual revenue, with use restrictions |
+| 2 | minimax-h3-fast | unknown | 100 s | measured: a 5 s 864x480 clip with sound in about 1 min 40 s at 8 steps; no blind ranking | picture and stereo sound in one pass; caveat: its own licence by default does not cover some countries; read it; caveat: at 4 steps the framing suffers |
+| 3 | minimax-h3 | unknown | 265 s | measured: a 5 s 864x480 clip with sound in about 4 min 25 s at 20 steps; no blind ranking | picture and stereo sound in one pass; caveat: its own licence by default does not cover some countries; read it |
+
+Settings tested: minimax-h3-fast: steps 8; minimax-h3: steps 20.
+
+## video.upscale
+
+A generated clip made sharper and larger.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | seedvr2-3b | commercial | 90 s | measured on one clip: crisper than the 7B (sharpness 43 against 25) and faster; no flicker added | default; Apache-2.0; caveat: about two seconds a frame; caveat: clips of 0.5 to 15 seconds, at most 1280x720 |
+| 2 | seedvr2-7b | commercial | 285 s | measured on the same clip: softer and a bit more natural than the 3B | caveat: slower than the 3B |
+
+## speech.read-aloud
+
+Spoken audio from text.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | kokoro-82m | unknown | not measured | the only built-in voice set that needs no reference clip; 49 voices in 8 languages; not blind ranked | runs on the CPU; 49 voices; caveat: licence not recorded in this repository; check the model card |
+| 2 | pocket-tts | unknown | not measured | clones a voice from a short reference clip; not blind ranked against zipvoice | cloned voices; caveat: needs an exact transcript of the clip; caveat: licence not recorded in this repository |
+| 3 | zipvoice | unknown | not measured | clones a voice from a reference clip; a 7 to 10 s line took 3 to 42 s to speak | cloned voices; caveat: licence not recorded in this repository |
+
+## audio.sound-effect
+
+A short sound effect from a prompt.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | moss-soundeffect-v2 | commercial | not measured | measured only; quality is different from Stable Audio Open and not blind ranked | Apache-2.0; 48 kHz mono; caveat: up to 30 seconds |
+| 2 | stable-audio-open | conditional | 20 s | measured: 16 to 30 s a clip at 100 steps; not blind ranked | caveat: Stability AI Community License: revenue limit; caveat: up to 47 seconds |
+
+## audio.music
+
+A music track from a prompt, with optional lyrics, loops and extension.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | ace-step-xl | commercial | 11 s | measured: 30 s track in 11 s, 3 minutes in 24 s, 10 minutes in about a minute; not blind ranked | MIT; lyrics; loops; extend, replace and match modes |
+| 2 | musicgen | research-personal | 29 s | measured: a 15 s track in 29 s; not blind ranked | caveat: CC BY-NC 4.0 weights: not for something you sell |
+
+Settings tested: ace-step-xl: duration_seconds 30.
+
+## audio.stems
+
+A track split into vocals, drums, bass and the rest.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | htdemucs | commercial | 20 s | the only model; a 40 s song takes about 20 s | MIT |
+
+## audio.notes
+
+A recording turned into notes, edited, and put back.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | basic-pitch | commercial | not measured | the only model; runs on the CPU and answers in seconds | Apache-2.0 |
+
+## mesh.generate
+
+A textured 3D model (.glb) from a picture or a prompt.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | trellis2 | conditional | 180 s | the model to keep: about 3 minutes; no blind ranking against triposr | TRELLIS.2 is MIT-licensed; caveat: its image encoder DINOv3 has its own licence |
+| 2 | triposr | commercial | 20 s | a quick draft in about 20 s; shapes are lumpier and often lean | MIT |
+
+## image.similarity
+
+How alike pictures look to a reference picture.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | dinov3-vits16 | conditional | 1 s | the only model; runs on the CPU in about a second | caveat: DINOv3 has its own licence from Meta; read it |
+
