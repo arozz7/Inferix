@@ -47,7 +47,8 @@ def run_stage(local: settings.Settings, stage: str, name: str, config_name: str,
              "uncommitted_changes": bool(_git(local.repo, "status", "--porcelain")),
              "pi": pi.version(), **(extra or {})}
     manifest.write(results.folder, manifest.build(
-        stage, server.config, config_name, models, seed, prompts, about))
+        stage, server.config, config_name, models, seed, prompts, about,
+        digest=lambda path: manifest.file_digest(path, local.results / "hash-cache.json")))
     inferix.run_models(server, models, check, running)
     return results
 
