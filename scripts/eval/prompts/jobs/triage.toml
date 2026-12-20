@@ -1,0 +1,143 @@
+name = "triage"
+role = "fast sub-agent"
+about = "Yes/no sorting of chat posts. Most posts are noise on purpose, so a model that always says no scores 50% balanced accuracy."
+
+[[cases]]
+id = "post-1"
+batch = "A"
+label = true
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: The exporter crashes with a 500 error when a name has an emoji."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "yes"
+
+[[cases]]
+id = "post-2"
+batch = "A"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Anyone want Thai food for lunch?"]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-3"
+batch = "A"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Deployed v2.4.1 to staging."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-4"
+batch = "A"
+label = true
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Please add SAML SSO support before the renewal."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "yes"
+
+[[cases]]
+id = "post-5"
+batch = "A"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Why do programmers prefer dark mode? Because light attracts bugs."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-6"
+batch = "A"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Standup is moved to 3pm."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-7"
+batch = "A"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Thanks everyone, great demo today!"]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-8"
+batch = "B"
+label = true
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Invoice PDFs print the wrong currency symbol for CAD customers."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "yes"
+
+[[cases]]
+id = "post-9"
+batch = "B"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: The coffee machine is broken again lol."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-10"
+batch = "B"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Released v3.1.0 to production."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-11"
+batch = "B"
+label = true
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Could we add keyboard shortcuts to the editor?"]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "yes"
+
+[[cases]]
+id = "post-12"
+batch = "B"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Who is bringing the cake on Friday?"]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-13"
+batch = "B"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Reminder: timesheets are due tonight."]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+
+[[cases]]
+id = "post-14"
+batch = "B"
+label = false
+turns = ["Is this chat post a genuine bug report or feature request? Answer Yes or No only.\n\nPost: Nice weather today, isn't it?"]
+max_tokens = 4096
+[[cases.checks]]
+type = "first_word"
+expect = "no"

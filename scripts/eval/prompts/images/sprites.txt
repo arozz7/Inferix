@@ -1,0 +1,1 @@
+A four by four grid sprite sheet of a small pixel-art knight walking in four directions, flat plain grey background, the same character in every cell, 16-bit game style.

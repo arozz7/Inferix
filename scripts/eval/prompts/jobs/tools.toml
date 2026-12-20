@@ -1,0 +1,31 @@
+name = "tools"
+role = "coding agent"
+about = "Recovers from a failed tool call by changing the call, using the facts in the error, in the tool-call format."
+
+[[cases]]
+id = "edit-recover-init-db"
+batch = "A"
+tools_json = '''[{"type":"function","function":{"name":"edit_file","description":"Replace old_str with new_str in a file. old_str must match exactly.","parameters":{"type":"object","properties":{"path":{"type":"string"},"old_str":{"type":"string"},"new_str":{"type":"string"}},"required":["path","old_str","new_str"]}}}]'''
+messages_json = '''[
+{"role":"user","content":"Update init_db in src/app.py to accept timeout: int = 30."},
+{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"edit_file","arguments":"{\"path\":\"src/app.py\",\"old_str\":\"def init_db(uri):\",\"new_str\":\"def init_db(uri, timeout: int = 30):\"}"}}]},
+{"role":"tool","tool_call_id":"c1","content":"Error: old_str not found in src/app.py. Nearby lines:\n42: def init_db(uri: str):\n43:     conn = connect(uri)"}
+]'''
+[[cases.checks]]
+type = "tool_call"
+name = "edit_file"
+arguments = { path = { equals = "src/app.py" }, old_str = { contains = "def init_db(uri: str):" }, new_str = { contains = "timeout: int = 30" } }
+
+[[cases]]
+id = "edit-recover-load-cfg"
+batch = "B"
+tools_json = '''[{"type":"function","function":{"name":"edit_file","description":"Replace old_str with new_str in a file. old_str must match exactly.","parameters":{"type":"object","properties":{"path":{"type":"string"},"old_str":{"type":"string"},"new_str":{"type":"string"}},"required":["path","old_str","new_str"]}}}]'''
+messages_json = '''[
+{"role":"user","content":"In lib/config.py make load_cfg take a new keyword argument strict: bool = False."},
+{"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"edit_file","arguments":"{\"path\":\"lib/config.py\",\"old_str\":\"def load_cfg(path):\",\"new_str\":\"def load_cfg(path, strict: bool = False):\"}"}}]},
+{"role":"tool","tool_call_id":"c1","content":"Error: old_str not found in lib/config.py. Nearby lines:\n17: def load_cfg(path: Path) -> dict:\n18:     text = path.read_text()"}
+]'''
+[[cases.checks]]
+type = "tool_call"
+name = "edit_file"
+arguments = { path = { equals = "lib/config.py" }, old_str = { contains = "def load_cfg(path: Path) -> dict:" }, new_str = { contains = "strict: bool = False" } }

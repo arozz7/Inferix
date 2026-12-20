@@ -1,6 +1,8 @@
 """The sweep's steps run against a fake server, without a GPU or a model."""
 from __future__ import annotations
 
+import unittest
+
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -92,3 +94,12 @@ class PiTasksTest(TempTest):
         self.assertEqual([t["correct"] for t in tasks], [True, False])
         self.assertEqual(tasks[0]["tool_runs"], {"write": 1})
         self.assertTrue((self.top / "out" / "pi-task2.jsonl").exists())
+
+
+class ToolScriptModelTest(unittest.TestCase):
+    def test_an_alias_is_asked_for_as_local_and_a_file_name_as_itself(self) -> None:
+        from stages import sweep
+        self.assertEqual(sweep.tool_script_model("Inkling-2-Mini", "O:/m/Inkling-2-Mini.gguf"),
+                         "Inkling-2-Mini")
+        self.assertEqual(sweep.tool_script_model("NemoChonk-cuda", "O:/m/Nemo-Q4-00001.gguf"),
+                         "local")

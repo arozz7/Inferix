@@ -1,0 +1,19 @@
+Build a product landing page in one file, index.html, for an invented product:
+"Ember", a hand-built pour-over coffee kettle with a temperature display. Use only HTML,
+CSS and plain JavaScript. No external fonts, images, scripts or stylesheets; make any
+imagery with CSS or inline SVG.
+
+Requirements:
+1. A hero section with a headline, a short pitch, a call-to-action button and a drawn
+   illustration of the kettle.
+2. A features section with at least four features and simple icons.
+3. A pricing section with three tiers; the middle one highlighted.
+4. Two or three customer testimonials.
+5. An FAQ section whose questions open and close.
+6. An email sign-up form that checks the address and shows a friendly message, without
+   sending anything.
+7. A light and dark theme with a toggle, remembering nothing between visits.
+8. A distinct, polished visual identity: considered colours, type scale and spacing,
+   subtle animation. It must work and look good on a phone (390 px wide) and on a wide
+   desktop screen, with no horizontal scrolling.
+9. No console errors.

@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod anthropic;
 pub mod background;
+pub mod capabilities;
 pub mod images;
 pub mod media_models;
 pub mod mesh;
@@ -10,6 +11,7 @@ pub mod music;
 mod music_upload;
 pub mod notes;
 pub mod openai;
+pub mod profiles;
 pub mod reflection;
 pub mod sfx;
 pub mod similarity;

@@ -37,6 +37,7 @@ mod anthropic_reply_tests;
 mod anthropic_request;
 #[cfg(test)]
 mod anthropic_request_tests;
+pub mod capabilities;
 mod client_request;
 mod error;
 mod gpu_host;
@@ -52,6 +53,7 @@ mod openai_reply_tests;
 mod openai_request;
 #[cfg(test)]
 mod openai_request_tests;
+pub mod profiles;
 pub mod proxy;
 mod relay;
 mod reply_summary;
@@ -286,6 +288,10 @@ pub fn build_router(state: AppState) -> Router {
     let router = Router::new()
         // ── Inference ─────────────────────────────────────────────────────────
         .route("/v1/models", get(routes::models::list_models))
+        .route("/v1/models/profiles", get(routes::profiles::list))
+        .route("/v1/models/recommend", get(routes::profiles::pick))
+        .route("/v1/capabilities", get(routes::capabilities::list))
+        .route("/v1/recommend", get(routes::capabilities::recommend))
         .route(
             "/v1/chat/completions",
             post(routes::openai::chat_completions),

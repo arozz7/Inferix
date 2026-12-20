@@ -1,0 +1,21 @@
+Build a small original game in one file, index.html, using only the HTML canvas and
+plain JavaScript (no libraries, no downloads).
+
+The game: "Lantern Keeper". The player is a lantern carrier in a dark field. The only
+visible area is a circle of light around the player; everything else is dark.
+
+Requirements:
+1. Move with the arrow keys or WASD. The screen is a top-down view of a bounded field.
+2. Fireflies drift around the field. Touching one adds to the score and enlarges the
+   light for a few seconds.
+3. The light slowly shrinks over time. Shadow creatures creep in from the edges and
+   chase the player; touching one ends the game.
+4. A title screen, a game-over screen with the score and the best score this session,
+   and R to restart.
+5. Smooth animation and a pleasing, consistent art style, with all graphics drawn in
+   code. Add simple sound effects made with the Web Audio API, started only after the
+   first key press.
+6. No console errors.
+
+Keep window.gameState updated with score, lightRadius, alive and creatures (the number
+of shadow creatures).

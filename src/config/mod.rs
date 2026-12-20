@@ -9,6 +9,7 @@ mod media_tests;
 mod mesh;
 mod model;
 mod music;
+mod profiles;
 mod reflection;
 mod server;
 #[cfg(test)]
@@ -38,6 +39,7 @@ pub use mesh::MeshConfig;
 pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use music::{MusicConfig, NotesConfig, StemsConfig};
+pub use profiles::ProfilesConfig;
 pub use reflection::ReflectionConfig;
 pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
@@ -81,6 +83,9 @@ pub struct AppConfig {
     /// Image generation. Absent → image requests are refused.
     #[serde(default)]
     pub media: MediaConfig,
+    /// Model profiles served to apps that choose a model.
+    #[serde(default)]
+    pub profiles: ProfilesConfig,
 }
 
 impl AppConfig {

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "generated": "2026-01-01",
+  "capabilities": {
+    "image.generate": {
+      "description": "A new picture from words.",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "example-fast",
+          "licence": "commercial",
+          "basis": "example data",
+          "seconds": 4,
+          "settings": {
+            "steps": 4,
+            "size": "1024x1024"
+          },
+          "strengths": [
+            "fast"
+          ]
+        },
+        {
+          "rank": 2,
+          "model": "example-slow",
+          "licence": "research-personal",
+          "basis": "example data",
+          "seconds": 90,
+          "caveats": [
+            "not for commercial use"
+          ]
+        },
+        {
+          "rank": 3,
+          "model": "example-missing",
+          "licence": "conditional",
+          "basis": "example data",
+          "seconds": 12
+        },
+        {
+          "rank": 4,
+          "model": "example-fourth",
+          "licence": "unknown",
+          "basis": "example data"
+        }
+      ]
+    },
+    "image.edit": {
+      "description": "Change one thing in a picture.",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "example-fast",
+          "licence": "commercial",
+          "basis": "example data",
+          "seconds": 5
+        }
+      ]
+    }
+  }
+}

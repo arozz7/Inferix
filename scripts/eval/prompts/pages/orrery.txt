@@ -1,0 +1,17 @@
+Build an interactive solar-system orrery in one file, index.html, using Three.js.
+
+Load Three.js with exactly this import map:
+{"imports": {"three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+"three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"}}
+
+Requirements:
+1. The Sun and the eight planets, with sizes and orbital periods in sensible relative
+   proportion (you may compress distances so everything fits on screen).
+2. Visible orbit lines, a moon orbiting Earth, and Saturn's rings.
+3. A starfield background. All textures are generated in code.
+4. Mouse orbit controls (OrbitControls from the addons), zoom and pan.
+5. A control panel with a play/pause button and a time-speed slider.
+6. Clicking a planet focuses the camera on it and shows a panel with its name and two
+   facts.
+7. Labels that stay readable and do not clutter the view.
+8. No other files or downloads, and no console errors.

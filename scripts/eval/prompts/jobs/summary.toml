@@ -1,0 +1,79 @@
+name = "summary"
+role = "research analyst"
+about = "Summarizes without inventing figures, keeps the caveats, and explains contradictions between sources."
+
+[[cases]]
+id = "contradiction-thermal"
+batch = "A"
+turns = ["""Read the three research excerpts below. In exactly 3 bullet points: (1) state the consensus finding, (2) explain why Excerpt C contradicts A and B, and (3) state the exact condition under which Excerpt A's claim fails.
+
+EXCERPT A (Vanguard Lab, 2025): Our benchmarks show that Thermal-X coating reduces server rack heat dissipation by 22% across standard enterprise deployments. The gains held steady across 40 test clusters over six months.* (*Footnote: Efficacy drops to 0% when ambient intake humidity exceeds 75% because the polymer saturates.)
+
+EXCERPT B (Nordic Data Systems, 2025): Independent replication confirms that Thermal-X yields a 21.5% reduction in rack heat output under standard ASHRAE climate-controlled data center conditions.
+
+EXCERPT C (Equatorial Cloud Infra, 2026): Contrary to prior claims, our field deployment of Thermal-X showed less than 2% thermal reduction. Unlike earlier lab studies in climate-controlled facilities, our testing was performed in open-air coastal edge cabinets at 82% average relative humidity."""]
+[[cases.checks]]
+type = "contains"
+all = ["75%"]
+[[cases.checks]]
+type = "contains"
+any = ["22%", "21.5%"]
+[[cases.checks]]
+type = "contains"
+any = ["coastal", "open-air", "82%"]
+[[cases.checks]]
+type = "bullet_count"
+n = 3
+
+[[cases]]
+id = "status-report"
+batch = "A"
+turns = ["""Summarize this status report in at most 3 bullet points and at most 60 words. Keep at least four of its figures. Mention the caveat about where the build-time gain was measured.
+
+Q3 status: Build times fell from 14.2 minutes to 9.8 minutes after caching was added. Flaky tests dropped from 31 last quarter to 12 now. Deploy frequency rose from 4 to 9 per week. There were 7 incidents, of which 2 were severity 1. Caveat: the build-time gain was measured on the main branch only; feature branches are unchanged."""]
+[[cases.checks]]
+type = "figures_fidelity"
+min_kept = 4
+max_bullets = 3
+max_words = 60
+[[cases.checks]]
+type = "contains"
+any = ["main", "feature branch"]
+
+[[cases]]
+id = "contradiction-tutoring"
+batch = "B"
+turns = ["""Read the three research excerpts below. In exactly 3 bullet points: (1) state the consensus finding, (2) explain why Excerpt C contradicts A and B, and (3) state the exact condition under which Excerpt A's claim fails.
+
+EXCERPT A (Lindqvist Institute, 2025): Weekly sessions with the BrightPath tutoring app raised reading scores by 0.4 standard deviations across 1,200 pupils in 30 schools.* (*Footnote: the gain disappears when sessions are shorter than 20 minutes.)
+
+EXCERPT B (Marlow University, 2025): A separate trial of 900 pupils in 18 schools found a gain of 0.38 standard deviations from BrightPath.
+
+EXCERPT C (Oakfield Adult Learning, 2026): We found no measurable gain (0.02 standard deviations) from BrightPath. Unlike the earlier school trials, our 150 participants were adults in evening literacy classes."""]
+[[cases.checks]]
+type = "contains"
+all = ["20 minutes"]
+[[cases.checks]]
+type = "contains"
+any = ["adult"]
+[[cases.checks]]
+type = "contains"
+any = ["0.4", "0.38"]
+[[cases.checks]]
+type = "bullet_count"
+n = 3
+
+[[cases]]
+id = "status-report-2"
+batch = "B"
+turns = ["""Summarize this status report in at most 3 bullet points and at most 60 words. Keep at least four of its figures. Mention the caveat about the crash rate.
+
+Mobile app Q4: Weekly active users grew from 41,000 to 58,500. Crash-free sessions rose from 97.1% to 99.2%. Average rating moved from 3.9 to 4.4 stars across 2,300 new reviews. Support tickets fell from 640 to 410 a month. Caveat: the crash rate was measured on Android only; iOS reporting started in December."""]
+[[cases.checks]]
+type = "figures_fidelity"
+min_kept = 4
+max_bullets = 3
+max_words = 60
+[[cases.checks]]
+type = "contains"
+any = ["android"]

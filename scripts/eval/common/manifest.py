@@ -104,13 +104,31 @@ def llama_version(binary: str) -> str:
     return next((line.strip() for line in lines if line.startswith("version")), "unknown")
 
 
+def media_files(entry: Mapping[str, Any]) -> list[Path]:
+    """Files named in a media model's arguments (weights, VAE, text encoder)."""
+    found = (Path(arg) for arg in entry.get("args", []) if isinstance(arg, str)
+             and arg.lower().endswith((".gguf", ".safetensors", ".ckpt", ".bin")))
+    return [path for path in found if path.is_file()]
+
+
+def describe_media(entry: Mapping[str, Any],
+                   digest: Callable[[Path], str | None]) -> dict[str, Any]:
+    """An image or video model: its files by name with checksums, and its settings."""
+    return {"sha256": {path.name: digest(path) for path in media_files(entry)},
+            "entry": clean({k: v for k, v in entry.items() if k != "name"})}
+
+
 def build(stage: str, config: Mapping[str, Any], config_name: str, models: Sequence[str],
           seed: int | None, prompts: Mapping[str, str], extra: Mapping[str, Any],
           version: Callable[[str], str] = llama_version,
           digest: Callable[[Path], str | None] = lambda path: None) -> dict[str, Any]:
     entries = {m["name"]: m for m in config.get("models", [])}
+    media = {m["name"]: m for m in config.get("media", {}).get("models", [])}
     described = {}
     for name in models:
+        if name in media:
+            described[name] = describe_media(media[name], digest)
+            continue
         entry = entries[name]
         file = Path(entry["path"])
         binary = entry.get("binary_path") or config.get("backend", {}).get("binary_path", "")

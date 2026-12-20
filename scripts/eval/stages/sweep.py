@@ -39,6 +39,13 @@ def normal(text: str | None) -> str:
     return (text or "").translate(DASHES).lower()
 
 
+def tool_script_model(name: str, path: str) -> str:
+    """The model name to give the tool script. Inferix tells loaded models apart by file
+    name, so a config entry whose name is not its file's name is asked for as `local`
+    (the model that was just loaded)."""
+    return name if Path(path).stem == name else "local"
+
+
 class Sweep:
     def __init__(self, server: Inferix, results: Results, corpus_root: Path,
                  crates: Sequence[str] | None = None) -> None:
@@ -101,10 +108,11 @@ class Sweep:
 
     def tools(self, model: str) -> None:
         started = time.time()
+        asked = tool_script_model(model, self.server.models[model]["path"])
         script = self.server.repo / "scripts" / "deploy" / "smoke-tools.ps1"
         run = subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
-             "-BaseUrl", self.server.api, "-Model", model],
+             "-BaseUrl", self.server.api, "-Model", asked],
             capture_output=True, text=True, errors="replace", timeout=SCRIPT_LIMIT_S)
         output = (run.stdout + run.stderr).strip()
         self.results.record(model, "tool-script", exit=run.returncode,

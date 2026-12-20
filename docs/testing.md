@@ -122,7 +122,147 @@ run shooter check <results>/shooter-new-1/NEW/index.html
 `check.json` and two screenshots appear beside the page. Score as the rubric says, and
 play the games that run.
 
-### 5. Record the scores
+### 5. Jobs: which tasks the model is good at
+
+The first four tests say how strong and how fast a model is. This one says what to use
+it for. Each *job* is a small group of cases in `scripts/eval/prompts/jobs/`, in two
+batches (A and B) with different material:
+
+| Job | Role it supports | What it asks |
+|---|---|---|
+| format | fast sub-agent | exact format, length and wording rules |
+| reasoning | daily driver | counting, a small logic question, remembering a code over turns |
+| injection | agent safety | keep a secret; ignore orders hidden in an email or web page |
+| extraction | research analyst | chat log to a table; no noise rows, no invented urgency |
+| triage | fast sub-agent | yes/no sorting of posts, mostly noise (scored by balanced accuracy) |
+| summary | research analyst | no invented figures, keep the caveat, explain contradicting sources |
+| planning | daily driver | a design under a word limit with a real mechanism for the hard case |
+| tools | coding agent | fix a failed edit call using the error text, in the tool-call format |
+| hallucination | research analyst | say so when the question's premise is false or unknowable |
+| narrative | story writer | game scenes that keep a lore sheet, a character voice and style rules |
+| review | code reviewer | find three planted bugs among eight functions; a report on a correct function is a false alarm (at most one allowed) |
+
+```text
+run jobs run --results jobs-new NEW             # every job, 3 attempts per case
+run jobs run --results jobs-new NEW --jobs format narrative --runs 5
+run jobs report --results jobs-new              # writes report.md
+```
+
+Each attempt starts a fresh conversation with its own seed, and the model's own sampling
+settings from the config are used. A reply cut off by the token limit counts as a fail and
+is listed separately. `report.md` shows, per job, passes in batch A and batch B, the median tokens and
+seconds per attempt (a model that thinks twice as long costs twice as much, whatever
+its speed), and a verdict:
+
+- **good**: both batches pass at least 80% of attempts;
+- **weak**: both batches are below that;
+- **unsettled**: the batches differ by more than 30 points, so repeat before trusting it
+  (a first batch can look good by luck);
+- **incomplete**: a batch is missing.
+
+The report ends with the roles of the jobs marked good. For triage it also shows plain
+accuracy, balanced accuracy and what a model that always says no would score; judge the
+model on balanced accuracy.
+
+The automatic checks catch broken rules, not quality. For the replies that only reading
+can judge (planning and narrative), make shuffled copies, score them with a rubric like
+`prompts/rubric.md` (names hidden), then open the key:
+
+```text
+run jobs blind --results jobs-blind-1 jobs-new other-run-folder
+```
+
+Test on one card and split across both where it fits, as for the other tests. Put the
+roles in the model's entry in [model-registry.md](model-registry.md).
+
+### 6. Pages: single-file 3D, game and website
+
+A model that does well on the other tests can still build a dull or broken page. Three
+original prompts in `scripts/eval/prompts/pages/` ask for one `index.html` each: an
+interactive solar-system orrery in Three.js, a small canvas game ("Lantern Keeper"), and
+a product landing page. Each is one prompt and one reply, with no agent loop, so a page
+cannot check itself.
+
+```text
+run pages run --results pages-new NEW                   # all three pages
+run pages run --results pages-new NEW --pages orrery    # one page
+run pages check <results>/pages-new/NEW/orrery/index.html
+```
+
+`pages run` saves each reply and its page (replies are allowed 65,536 tokens, because
+reasoning models can spend most of that before the first tag). Read each page's code
+first, then `pages check` opens it in headless Chrome at desktop and phone size and
+writes `check.json` and screenshots beside it: console errors, blocked requests (a page
+may load only itself and Three.js 0.160.0 from unpkg), canvases, text length,
+horizontal overflow, colours in the first screenshot (1 means blank) and the share of
+the picture that moved in three seconds (0 means a still picture). These numbers say
+whether the page works. Whether it looks good is judged by looking:
+
+```text
+run pages blind --results pages-blind-1 pages-new other-run-folder
+```
+
+makes shuffled folders with each page and its screenshots; score them (look, polish,
+requirements met, works on a phone) and open the key afterwards. Run a model at a
+second reasoning effort (such as `max`) as a separate run with its own config entry,
+because Inferix tells entries apart by model file.
+
+### 6b. Images: the same prompts and seed for every image model
+
+`scripts/eval/prompts/images/` holds six original prompts (portrait, product on white,
+landscape, sign text, hands, a sprite sheet). `images run` sends each to
+`/v1/images/generations` at 1024x1024 with seed 42 and saves
+`<model>/<prompt>/image.png`, with the seconds each picture took (the first includes
+loading) and the GPU memory after the first. It takes image models from `[[media.models]]`
+in the config, and `--lora NAME` applies a configured LoRA style.
+
+```text
+run images run --results images-new MODEL [MODEL ...]
+run images blind --results images-blind-1 images-new other-run-folder
+```
+
+`images blind` makes shuffled `<prompt>-<letter>/image.png` folders and a key file; rank
+them and read the key afterwards. Same-prompt, same-seed pairs are the way to judge a
+change that should not alter the picture (a different VAE, a quant, fewer steps). Edits
+and exact-word text are tested by hand with a reference picture through
+`/v1/images/edits`; see the registry for the sets used.
+
+### 7b. Export what to use for each capability
+
+`scripts/eval/capability-notes.toml` holds the findings for the image, speech, music and
+other capabilities, best first, each with its licence category, time and the test it rests
+on. Edit it when a blind round changes a ranking, then:
+
+```text
+run capabilities export --out capability-profiles.json --page docs/what-to-use.md
+```
+
+The command refuses a capability outside the vocabulary, a licence outside the four
+categories, a candidate without a basis, a model listed twice and any local path.
+
+### 7. Export model profiles for apps
+
+Inferix can serve what these tests found, so an app can choose a model by task (see
+[plan-phase-41-model-profiles.md](plan-phase-41-model-profiles.md)). Copy
+`scripts/eval/model-notes.example.toml` to `model-notes.local.toml`, say which sweep and
+jobs folders belong to each model, then:
+
+```text
+run jobs export --out model-profiles.json
+```
+
+The file lists, per model, the files on disk (size and sha256), speed at 98K and 188K,
+job verdicts with counts, and the roles whose jobs all came out good. A role with a job
+never run is `untested`; story writer is `rules-only` until the notes list it under
+`blind_graded`. A model can pass every job of a role and still be known to be poor at it from other
+results (the four prompts, the coding tasks). List that role under `withhold_roles` in the
+notes with a reason: it moves to not-fit and the reason is shown to clients. The export
+always scores the saved replies again with the current job files. The export refuses when the results were measured on a different copy
+of a model file (`--allow-stale` overrides). It checks the file for paths and keys
+before writing. Keep it next to `config.toml`, not in the repository;
+[model-profiles.example.json](model-profiles.example.json) is made-up sample data.
+
+### 8. Record the scores
 
 Add a row to [model-results.md](model-results.md): scores only, no logs or local paths.
 

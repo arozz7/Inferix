@@ -43,7 +43,8 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Idle guard — prevents mid-session model switches
 - Network access with an API key, origin checks
 - A failed model switch starts the previous model again
-- Model evaluation scripts (`scripts/eval`)
+- Model evaluation scripts (`scripts/eval`): speed, recall, jobs, pages and image tests, with blind ranking
+- Measured advice for apps: which text model suits a task (`/v1/models/recommend`) and which model to use for each image, speech or other capability (`/v1/capabilities`, `/v1/recommend`), with licence categories; see [what to use](docs/what-to-use.md)
 - Image generation (`/v1/images/generations`), borrowing the GPUs
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
@@ -418,6 +419,10 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
 | `GET` | `/v1/models` | List available models |
+| `GET` | `/v1/models/profiles` | What the tests found about each model (optional, see [Choosing a model](#choosing-a-model)) |
+| `GET` | `/v1/models/recommend` | Models ranked for a task (optional) |
+| `GET` | `/v1/capabilities` | What this server can do now and the top 3 models for each, with licence, time and settings (optional, see [Choosing what to use](#choosing-what-to-use-for-a-capability)) |
+| `GET` | `/v1/recommend` | `?capability=image.edit` ranks the models for one capability; `?task=code-review` answers as `/v1/models/recommend` (optional) |
 
 ### Media
 
@@ -582,6 +587,93 @@ three times; one that loads for a while and then exits is not retried.
 While an image model holds the GPUs, chat requests get 503 with `Retry-After` until the
 image jobs have been quiet for `quiet_period_secs`.
 
+### Choosing a model
+
+An app or agent can ask Inferix which model suits a task, from measured results rather
+than guesses. The test harness (`scripts/eval`, see [docs/testing.md](docs/testing.md))
+writes `model-profiles.json`; point Inferix at it and keep it next to `config.toml`:
+
+```toml
+[profiles]
+file = "model-profiles.json"   # read on every request: a new export needs no restart
+```
+
+`GET /v1/models/profiles` returns the file with each model's current state:
+`current`, `stale` (a model file's size differs from the tested one), `untested` or
+`not_in_config`, and whether it is loaded. `?model=NAME` returns one. Each profile has
+the speed at 98K and 188K tokens, load time, job verdicts with counts and median
+tokens and seconds, the roles the model is fit, not fit or untested for, the settings
+it was tested with, and caveats. A role is fit only when every one of its jobs came out
+good in both test batches; a role marked `rules_only` was judged by automatic rule
+checks, not by reading.
+
+`GET /v1/models/recommend?task=code-review&context=128000&max_load_s=90&prefer=time`
+ranks the models that qualify. `task` is a word from the file's task table (`agent-coding`,
+`code-review`, `planning`, `reasoning`, `extraction`, `summarize`, `factual-qa`,
+`classify`, `format-strict`, `story`, `safe-with-untrusted-text`); an unknown word gets
+400 with the list. `context` is the window the task needs, `max_load_s` the longest wait
+to load (a loaded model costs 0), and `prefer` is `time` (least time per attempt at the
+role's jobs, thinking included; the default) or `speed` (highest reply tokens per second).
+The reply lists `ranked` models with their figures, `switch_cost_s` and notes, and
+`excluded` models with the reason for each. Without a profile file both routes answer
+`{"configured": false}`.
+
+The results are small samples from one machine: read the counts, the dates and the
+`unsettled` verdicts before relying on a model. Switching evicts the loaded model, and
+loading takes 13 to 200 seconds, so avoid flipping between models per request.
+
+### Choosing what to use for a capability
+
+`/v1/models/recommend` covers text models. For everything else (pictures, video, speech, music,
+sound and 3D models) the
+test harness writes a second file from curated notes, `capability-profiles.json`. Each
+capability lists its models best first, with what the ranking rests on:
+
+```toml
+[profiles]
+capabilities_file = "capability-profiles.json"   # read on every request
+```
+
+`GET /v1/capabilities` lists the capabilities this server can serve **now**: a model that
+is not in `[[media.models]]` is left out, and a capability with no model set up appears
+under `unavailable`. Each capability carries at most the **top 3**. `GET /v1/recommend`
+asks about one:
+
+```text
+GET /v1/recommend?capability=image.edit&licence=commercial,conditional&prefer=speed&limit=2
+```
+
+| Parameter | Meaning |
+|---|---|
+| `capability` | A name from the file: `image.generate`, `image.edit`, `image.text`, `image.upscale`, `image.reflection-removal`, `image.similarity`, `video.generate`, `video.upscale`, `speech.read-aloud`, `audio.music`, `audio.stems`, `audio.notes`, `audio.sound-effect` and `mesh.generate`. An unknown name gets 400 with the list. |
+| `licence` | Keep only these categories, comma separated (see below). Without it nothing is hidden: the app decides. |
+| `prefer` | `quality` (the order of the file, the default) or `speed` (shortest measured time first; models with no time last). |
+| `limit` | 1 to 3. |
+
+```json
+{
+  "configured": true,
+  "capability": "image.edit",
+  "ranked": [
+    {"position": 1, "rank": 2, "model": "flux2-klein-4b", "licence": "commercial", "seconds": 5.0,
+     "basis": "blind edit rounds 1 and 2, nine edits", "strengths": ["fastest"], "caveats": ["..."]}
+  ],
+  "excluded": [{"model": "qwen-image-2.1-turbo", "reason": "licence research-personal is not in commercial, conditional"}]
+}
+```
+
+`position` is the place in this answer; `rank` is the place in the file, whatever order was
+asked for. A model that is not set up is listed in `excluded` with the reason. Licence
+categories: `commercial`; `conditional` (commercial with a condition such as a revenue cap);
+`research-personal` (not for commercial use); `unknown`. Inferix never hides a model over its
+licence; an app filters. Without the file the routes answer `{"configured": false}`.
+
+To change a ranking, edit `scripts/eval/capability-notes.toml` after a blind round and run
+`capabilities export` (see [docs/testing.md](docs/testing.md)); the same command rewrites
+[docs/what-to-use.md](docs/what-to-use.md), the human version of this data. The model names
+in the notes must be the names in `[[media.models]]`. Rankings rest on one person's blind
+picks, a few prompts per kind and one picture each: every entry states its basis.
+
 ---
 
 ## Image Generation
@@ -611,6 +703,26 @@ waits for the chat reply in progress, then swaps. Chat requests get 503 with
 starts the language model again. Expect the first image to take a few minutes when the
 model files are not yet in memory, and give the client a long time limit. If the first
 job on a newly loaded model fails, the language model is started again straight away.
+
+### Choosing an image model
+
+[docs/what-to-use.md](docs/what-to-use.md) ranks the models we tested for generation,
+editing and exact-word text, with times and licences. Short version, on a 16 GB card with
+48 GB of total video memory and weights streamed from RAM:
+
+- **Fast and commercial:** Flux 2 Klein 4B (Apache-2.0), 3 to 5 s a picture and an edit.
+- **Best exact words in pictures, commercial:** Qwen-Image 2512 (Apache-2.0), 90 to 120 s.
+- **Fast and best overall, personal use only:** Qwen-Image 2.1 Turbo (Qwen Research License:
+  research and personal use), 8 s a picture and 11 s an edit.
+- **Sharper pictures from the two FLUX.2-latent models:** swap the VAE for MOSSFET
+  (`--vae mossfet_v2_pruned.safetensors` in the model's `args`). It was sharper in 9 of 12
+  blind pairs and costs no time; it does not work with Qwen-Image.
+- **Editing with Qwen-Image 2.1:** add `--llm_vision` (the Qwen3-VL projector) to the model's
+  `args`; a model without it takes no reference picture. The Turbo model also needs
+  `--sigmas qwen-image-2.1-turbo`.
+
+A sprite sheet in one picture failed on every model tested; generate frames and assemble
+them, or use a pixel-art LoRA per frame.
 
 ### Editing
 
@@ -729,6 +841,11 @@ Convert a downloaded LoRA first. Most are published with diffusers' layer names,
 ```bash
 python scripts/media/convert_lora.py downloaded.safetensors converted.safetensors
 ```
+
+That script is for FLUX.2 LoRAs. A Qwen-Image LoRA (such as the Lightning step-distilled ones)
+needs only its tensor names prefixed with `diffusion_model.`, a change to the file's header;
+without it Inferix refuses the file with HTTP 400. A step-distilled LoRA is used with its
+own model entry (`--cfg-scale 1` and 4 or 8 `--steps`).
 
 ## Upscaling
 
