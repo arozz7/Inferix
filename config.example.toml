@@ -188,3 +188,9 @@ request_timeout_secs = 900
 # temperature      = 0.6
 # top_k            = 0
 # extra_flags      = ["--n-cpu-moe", "20"]
+
+# Measured advice for apps (optional). Both files are written by the test harness in
+# scripts/eval and are read on every request, so a new export needs no restart.
+# [profiles]
+# file              = "model-profiles.json"        # `jobs export`: GET /v1/models/profiles and /v1/models/recommend
+# capabilities_file = "capability-profiles.json"   # `capabilities export`: GET /v1/capabilities and /v1/recommend

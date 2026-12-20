@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod anthropic;
 pub mod background;
+pub mod capabilities;
 pub mod images;
 pub mod media_models;
 pub mod mesh;

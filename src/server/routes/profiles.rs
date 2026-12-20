@@ -30,10 +30,10 @@ pub struct ProfilesParams {
 /// Query of `GET /v1/models/recommend`.
 #[derive(Debug, Deserialize)]
 pub struct RecommendParams {
-    task: Option<String>,
-    context: Option<u32>,
-    max_load_s: Option<f64>,
-    prefer: Option<String>,
+    pub(super) task: Option<String>,
+    pub(super) context: Option<u32>,
+    pub(super) max_load_s: Option<f64>,
+    pub(super) prefer: Option<String>,
 }
 
 fn not_configured() -> Response {
