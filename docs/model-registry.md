@@ -168,8 +168,15 @@ the file anyway.
   but one prompt was slower than no drafting); 8 draft tokens with minimum probability
   0.7 gave 19.3 to 41.8 (mean about 30, no gain). Effect on reading speed and at long
   context not measured.
-- Verdict: **quality equals Qwen4 on our tests, slower replies; not adopted**. A second
-  model for screenshots once llama.cpp fixes the Vulkan projector.
+- Vision on the CUDA build (b13489, `--device CUDA0,Vulkan1`, Q8_0 projector, 2026-12-20): the
+  projector works on the GPU. The traceback screenshot was read exactly both times and the
+  fix was right. Reading the image took about 6.7 s on the GPU against 20.5 s with
+  `--no-mmproj-offload` (first answer 18.7 s against 30.3 s); replies about 30 tok/s. So
+  the garbage output is specific to the Vulkan backend. Use the CUDA build for Glimmer
+  vision.
+- Verdict: **quality equals Qwen4 on our tests, slower replies**. Adopted as the startup
+  model on 2026-12-20 at the owner's choice. Vision needs the CUDA build, so the startup
+  model (Vulkan build) has no projector; the `Muse-Glimmer-vision` entry has it.
 
 ### NemoChonk-Nano-95B-A7B-Preview UD-Q4_K_XL (Mistral, via Unsloth)
 
