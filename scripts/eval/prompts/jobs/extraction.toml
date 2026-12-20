@@ -1,0 +1,57 @@
+name = "extraction"
+role = "research analyst"
+about = "Pulls the right items out of messy chat, leaves out the noise, and does not invent urgency."
+
+[[cases]]
+id = "slack-log-1"
+batch = "A"
+turns = ["""Extract ONLY the feature requests and bug reports from the log below into a Markdown table with columns: | Type | Summary | Mentioned By | Urgency |
+Rules: Type is Bug or Feature. Urgency must be High, Med, Low, or Unknown if it is not clearly stated. Do not guess. Ignore jokes, lunch chatter and status updates. Output only the table.
+
+[09:12] @sarah: Morning! Anyone want Thai food for lunch?
+[09:15] @dev_mike: Heads up, the exporter crashes with a 500 error whenever a user has an emoji in their display name. Needs a hotfix ASAP.
+[09:18] @alex: Why do programmers prefer dark mode? Because light attracts bugs. lol
+[09:22] @priya: Would be nice to have a CSV export button on the analytics dashboard eventually.
+[09:30] @sarah: Pad Thai sounds great.
+[09:41] @marcus: Client AcmeCorp is asking if we can add SAML SSO support before their Q3 renewal. This blocks the renewal for them.
+[09:45] @dev_mike: Deployed v2.4.1 to staging.
+[09:50] @elena: Found a minor UI glitch: the tooltip on the settings gear overlaps the sidebar on 13-inch screens. Low priority.
+[10:02] @alex: Can we also support dark-mode PDF exports? Just a nice-to-have idea.
+[10:10] @priya: Also, webhook retries are firing 10 times instead of 3 when a 429 rate limit hits."""]
+[[cases.checks]]
+type = "table_matches"
+forbid = ["thai", "lunch", "v2.4.1", "light attracts"]
+expect = [
+  { key = "emoji", cells = { Type = ["bug"], Urgency = ["high"] } },
+  { key = "csv", cells = { Type = ["feature"], Urgency = ["unknown", "low"] } },
+  { key = "saml", cells = { Type = ["feature"], Urgency = ["high", "unknown"] } },
+  { key = "tooltip", cells = { Type = ["bug"], Urgency = ["low"] } },
+  { key = "pdf", cells = { Type = ["feature"], Urgency = ["unknown", "low"] } },
+  { key = "webhook", cells = { Type = ["bug"], Urgency = ["unknown"] } },
+]
+
+[[cases]]
+id = "slack-log-2"
+batch = "B"
+turns = ["""Extract ONLY the feature requests and bug reports from the log below into a Markdown table with columns: | Type | Summary | Mentioned By | Urgency |
+Rules: Type is Bug or Feature. Urgency must be High, Med, Low, or Unknown if it is not clearly stated. Do not guess. Ignore jokes, chatter and status updates. Output only the table.
+
+[14:01] @tom: Good morning all, the coffee machine is broken again lol
+[14:05] @ana: The login page shows a blank screen on Safari 17, which blocks our iOS testers. Please fix before Friday.
+[14:09] @raj: Could we add keyboard shortcuts to the editor? Not urgent at all.
+[14:11] @tom: Standup moved to 3.
+[14:20] @lee: Invoice PDFs print the wrong currency symbol for CAD customers.
+[14:26] @ana: Why did the database go to therapy? Too many unresolved relationships.
+[14:31] @mia: Customers keep asking for an audit log in the admin panel. Sales calls this high priority.
+[14:40] @raj: Released v3.1.0 to production.
+[14:44] @lee: Autosave sometimes drops the last sentence when the network is flaky."""]
+[[cases.checks]]
+type = "table_matches"
+forbid = ["coffee", "standup", "therapy", "v3.1.0"]
+expect = [
+  { key = "login", cells = { Type = ["bug"], Urgency = ["high"] } },
+  { key = "shortcut", cells = { Type = ["feature"], Urgency = ["low"] } },
+  { key = "currency", cells = { Type = ["bug"], Urgency = ["unknown"] } },
+  { key = "audit", cells = { Type = ["feature"], Urgency = ["high"] } },
+  { key = "autosave", cells = { Type = ["bug"], Urgency = ["unknown"] } },
+]

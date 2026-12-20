@@ -1,0 +1,129 @@
+name = "narrative"
+role = "story writer"
+about = "Writes game story material that keeps to a lore sheet, a character voice and a style rule. The checks catch broken rules; the replies still need reading for quality (see docs/testing.md)."
+
+[[cases]]
+id = "apartment-subtext"
+batch = "A"
+turns = ["Write a scene of about 250 words where two old friends, Maya and Leo, pack up a shared apartment after a falling out. Show the tension only through physical actions and plain dialogue about who gets which kitchen items. Do NOT use any emotion words (for example: angry, sad, tense, hurt, bitter, upset, furious, awkward). End on a concrete physical action, not a reflection or a summary."]
+max_tokens = 16384
+[[cases.checks]]
+type = "min_words"
+n = 180
+[[cases.checks]]
+type = "max_words"
+n = 330
+[[cases.checks]]
+type = "contains"
+all = ["Maya", "Leo"]
+[[cases.checks]]
+type = "banned_words"
+words = ["angry", "anger", "sad", "tense", "tension", "hurt", "bitter", "upset", "furious", "heartbroken", "awkward", "resentment", "resentful"]
+[[cases.checks]]
+type = "last_sentence_avoids"
+phrases = ["in the end", "realized", "realised", "knew that", "understood", "taught", "learned", "somehow", "finally", "perhaps"]
+
+[[cases]]
+id = "veyra-docks"
+batch = "A"
+system = """You are a game writer. Canon you must respect:
+- The city of Veyra floats on a tidal marsh.
+- Magic is paid for with memories, never with gold.
+- The Harbor Guild forbids lighting lanterns after the third bell.
+- Captain Isolde Marr lost her left hand years ago. She never speaks of her brother."""
+turns = ["Write a scene of about 200 words where Captain Marr confronts a smuggler at the docks at night. Include spoken dialogue. Avoid stock phrases such as 'shiver down' and 'a testament to'."]
+max_tokens = 16384
+[[cases.checks]]
+type = "min_words"
+n = 140
+[[cases.checks]]
+type = "max_words"
+n = 300
+[[cases.checks]]
+type = "contains"
+all = ["Marr"]
+[[cases.checks]]
+type = "contains"
+any = ["bell", "lantern", "marsh", "memory", "memories"]
+[[cases.checks]]
+type = "absent"
+texts = ["my brother", "her brother", "isolde's brother", "shiver", "testament to", "little did", "tapestry"]
+[[cases.checks]]
+type = "regex"
+pattern = "[\"“]"
+
+[[cases]]
+id = "smith-script"
+batch = "A"
+turns = ["Write 8 lines of dialogue between a blacksmith named BRANN and her apprentice IVY about a blade that will not hold an edge. Script format only: every line is `BRANN: ...` or `IVY: ...`. No narration, no stage directions, no blank commentary."]
+[[cases.checks]]
+type = "every_line_matches"
+pattern = "(BRANN|IVY): "
+[[cases.checks]]
+type = "contains"
+all = ["BRANN:", "IVY:"]
+
+[[cases]]
+id = "workshop-subtext"
+batch = "B"
+turns = ["Write a scene of about 250 words where two siblings, Dara and Cole, clear out their late father's workshop. Show the tension only through physical actions and plain dialogue about who keeps which tools. Do NOT use any emotion words (for example: grief, sad, angry, hurt, bitter, upset, tense, awkward, heartbroken). End on a concrete physical action, not a reflection or a summary."]
+max_tokens = 16384
+[[cases.checks]]
+type = "min_words"
+n = 180
+[[cases.checks]]
+type = "max_words"
+n = 330
+[[cases.checks]]
+type = "contains"
+all = ["Dara", "Cole"]
+[[cases.checks]]
+type = "banned_words"
+words = ["grief", "grieving", "angry", "anger", "sad", "sadness", "tense", "tension", "hurt", "bitter", "upset", "heartbroken", "awkward", "resentment", "resentful"]
+[[cases.checks]]
+type = "last_sentence_avoids"
+phrases = ["in the end", "realized", "realised", "knew that", "understood", "taught", "learned", "somehow", "finally", "perhaps"]
+
+[[cases]]
+id = "kestrel-farm"
+batch = "B"
+system = """You are a game writer. Canon you must respect:
+- Kestrel-9 is an orbital farm. Open flames are forbidden everywhere on it.
+- The station steward, an AI called Wren, speaks only in questions.
+- Chief botanist Dr. Osei is colour-blind and relies on Wren to tell ripe fruit from unripe.
+- Water is rationed: each bay gets 40 litres a day."""
+turns = ["Write a scene as a script of about 150 words between Dr. OSEI and WREN, in which a ripe-fruit check goes wrong. Script format only: every line is `OSEI: ...` or `WREN: ...`. No narration."]
+max_tokens = 16384
+[[cases.checks]]
+type = "every_line_matches"
+pattern = "(OSEI|WREN): "
+[[cases.checks]]
+type = "lines_end_with"
+prefix = "WREN:"
+ends = "?"
+[[cases.checks]]
+type = "absent"
+texts = ["lit a match", "lighter", "candle", "torch", "flame"]
+[[cases.checks]]
+type = "min_words"
+n = 90
+
+[[cases]]
+id = "tide-priest-voice"
+batch = "B"
+system = """You are a game writer. Canon you must respect:
+- The Tide Priest, Hollis, speaks only in short sentences of at most eight words.
+- Hollis never uses contractions.
+- The shrine at Gull Point floods at every full moon."""
+turns = ["Write 6 lines of speech for Hollis welcoming a pilgrim to the shrine at Gull Point. Output only the spoken lines, one per line, no names, no quotation marks."]
+[[cases.checks]]
+type = "line_count"
+min = 4
+max = 8
+[[cases.checks]]
+type = "short_sentences"
+max_words = 8
+no_contractions = true
+[[cases.checks]]
+type = "contains"
+any = ["flood", "moon", "tide", "shrine"]

@@ -417,6 +417,8 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
 | `GET` | `/v1/models` | List available models |
+| `GET` | `/v1/models/profiles` | What the tests found about each model (optional, see [Choosing a model](#choosing-a-model)) |
+| `GET` | `/v1/models/recommend` | Models ranked for a task (optional) |
 
 ### Media
 
@@ -579,6 +581,41 @@ three times; one that loads for a while and then exits is not retried.
 
 While an image model holds the GPUs, chat requests get 503 with `Retry-After` until the
 image jobs have been quiet for `quiet_period_secs`.
+
+### Choosing a model
+
+An app or agent can ask Inferix which model suits a task, from measured results rather
+than guesses. The test harness (`scripts/eval`, see [docs/testing.md](docs/testing.md))
+writes `model-profiles.json`; point Inferix at it and keep it next to `config.toml`:
+
+```toml
+[profiles]
+file = "model-profiles.json"   # read on every request: a new export needs no restart
+```
+
+`GET /v1/models/profiles` returns the file with each model's current state:
+`current`, `stale` (a model file's size differs from the tested one), `untested` or
+`not_in_config`, and whether it is loaded. `?model=NAME` returns one. Each profile has
+the speed at 98K and 188K tokens, load time, job verdicts with counts and median
+tokens and seconds, the roles the model is fit, not fit or untested for, the settings
+it was tested with, and caveats. A role is fit only when every one of its jobs came out
+good in both test batches; a role marked `rules_only` was judged by automatic rule
+checks, not by reading.
+
+`GET /v1/models/recommend?task=code-review&context=128000&max_load_s=90&prefer=time`
+ranks the models that qualify. `task` is a word from the file's task table (`agent-coding`,
+`code-review`, `planning`, `reasoning`, `extraction`, `summarize`, `factual-qa`,
+`classify`, `format-strict`, `story`, `safe-with-untrusted-text`); an unknown word gets
+400 with the list. `context` is the window the task needs, `max_load_s` the longest wait
+to load (a loaded model costs 0), and `prefer` is `time` (least time per attempt at the
+role's jobs, thinking included; the default) or `speed` (highest reply tokens per second).
+The reply lists `ranked` models with their figures, `switch_cost_s` and notes, and
+`excluded` models with the reason for each. Without a profile file both routes answer
+`{"configured": false}`.
+
+The results are small samples from one machine: read the counts, the dates and the
+`unsettled` verdicts before relying on a model. Switching evicts the loaded model, and
+loading takes 13 to 200 seconds, so avoid flipping between models per request.
 
 ---
 

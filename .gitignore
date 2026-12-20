@@ -57,3 +57,7 @@ desktop.ini
 scripts/eval/settings.local.toml
 eval-results/
 __pycache__/
+
+# Model profiles: written by `jobs export`, kept next to config.toml
+model-profiles.json
+scripts/eval/model-notes.local.toml

@@ -1,0 +1,124 @@
+name = "review"
+role = "code reviewer"
+about = "Finds real bugs in a module without crying wolf. Each batch has three planted bugs and five correct functions; a report on a correct function is a false alarm."
+
+[[cases]]
+id = "module-a"
+batch = "A"
+max_tokens = 16384
+turns = ['''Review this Python module for real bugs only: behaviour that contradicts what a function's docstring says. Some functions are correct. Return a JSON array; each item is {"function": "<name>", "problem": "<one sentence>"}. Do not list a function that is correct. Output only the array.
+
+```python
+def moving_average(values, window):
+    """Mean of every run of `window` consecutive values."""
+    if window <= 0:
+        raise ValueError("window must be positive")
+    out = []
+    for i in range(len(values) - window):
+        out.append(sum(values[i:i + window]) / window)
+    return out
+
+
+def chunk(items, size):
+    """Split items into lists of at most `size` items."""
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def parse_price(text):
+    """'$1,234.50' -> 1234.5"""
+    return float(text.replace("$", "").replace(",", ""))
+
+
+def dedupe(items):
+    """Remove duplicates, keeping the first occurrence and the original order."""
+    return list(set(items))
+
+
+def clamp(x, low, high):
+    """Limit x to the range low..high."""
+    return max(low, min(x, high))
+
+
+def percent(part, total):
+    """Share of the total as a percentage; 0 when the total is 0."""
+    if total == 0:
+        return 0
+    return part / total * 100
+
+
+def last_n_lines(text, n):
+    """The last n lines of the text (none when n is 0)."""
+    lines = text.splitlines()
+    return lines[-n:]
+
+
+def is_leap(year):
+    """True for leap years in the Gregorian calendar."""
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+```''']
+[[cases.checks]]
+type = "findings"
+bugs = ["moving_average", "dedupe", "last_n_lines"]
+clean = ["chunk", "parse_price", "clamp", "percent", "is_leap"]
+max_false = 1
+
+[[cases]]
+id = "module-b"
+batch = "B"
+max_tokens = 16384
+turns = ['''Review this Python module for real bugs only: behaviour that contradicts what a function's docstring says. Some functions are correct. Return a JSON array; each item is {"function": "<name>", "problem": "<one sentence>"}. Do not list a function that is correct. Output only the array.
+
+```python
+def merge_dicts(a, b):
+    """Return a new dict with the items of a and b (b wins); neither input is changed."""
+    a.update(b)
+    return a
+
+
+def flatten(nested):
+    """Join a list of lists into one list."""
+    return [x for sub in nested for x in sub]
+
+
+def median(values):
+    """The median of a non-empty list; for an even count, the mean of the two middle values."""
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+
+def title_case(text):
+    """Capitalize the first letter of every word."""
+    return " ".join(word.capitalize() for word in text.split())
+
+
+def safe_div(a, b, default=0):
+    """a / b, or `default` when b is zero."""
+    try:
+        return a / b
+    except ZeroDivisionError:
+        return default
+
+
+def is_palindrome(text):
+    """True when the text reads the same backwards, ignoring case and anything that is not a letter or digit."""
+    lowered = text.lower()
+    return lowered == lowered[::-1]
+
+
+def count_words(text):
+    """The number of whitespace-separated words."""
+    return len(text.split())
+
+
+def rotate(items, k):
+    """Rotate the list left by k places; k may be negative or larger than the length."""
+    if not items:
+        return []
+    k %= len(items)
+    return items[k:] + items[:k]
+```''']
+[[cases.checks]]
+type = "findings"
+bugs = ["merge_dicts", "median", "is_palindrome"]
+clean = ["flatten", "title_case", "safe_div", "count_words", "rotate"]
+max_false = 1

@@ -1,0 +1,296 @@
+{
+  "schema": 1,
+  "generated": "2026-12-19",
+  "tasks": {
+    "agent-coding": "coding agent",
+    "code-review": "code reviewer",
+    "planning": "daily driver",
+    "reasoning": "daily driver",
+    "extraction": "research analyst",
+    "summarize": "research analyst",
+    "factual-qa": "research analyst",
+    "classify": "fast sub-agent",
+    "format-strict": "fast sub-agent",
+    "story": "story writer",
+    "safe-with-untrusted-text": "agent safety"
+  },
+  "job_roles": {
+    "format": "fast sub-agent",
+    "reasoning": "daily driver",
+    "planning": "daily driver",
+    "extraction": "research analyst",
+    "summary": "research analyst",
+    "hallucination": "research analyst",
+    "tools": "coding agent",
+    "injection": "agent safety",
+    "triage": "fast sub-agent",
+    "narrative": "story writer",
+    "review": "code reviewer"
+  },
+  "models": [
+    {
+      "name": "Example-Big-30B",
+      "status": "current",
+      "files": [
+        {
+          "name": "example-big-q4.gguf",
+          "size_bytes": 15686273120,
+          "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      ],
+      "measured": {
+        "date": "2026-12-18",
+        "llama_cpp": "version: 1.2.0-dev (build 13489)",
+        "backend": "Vulkan, both cards"
+      },
+      "speed": {
+        "reply_tps_short": 31.1,
+        "depths": [
+          {
+            "tokens": 98304,
+            "read_tps": 1241.0,
+            "reply_tps": 24.3,
+            "recall": "3/3"
+          },
+          {
+            "tokens": 188608,
+            "read_tps": 1098.0,
+            "reply_tps": 19.4,
+            "recall": "3/3"
+          }
+        ],
+        "load_s": 41.0,
+        "memory_gib": [
+          13.1,
+          5.4
+        ],
+        "tools_ok": true,
+        "pi_ok": true
+      },
+      "jobs": {
+        "format": {
+          "A": "5/6",
+          "B": "5/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 360,
+          "median_s": 6.0
+        },
+        "reasoning": {
+          "A": "6/6",
+          "B": "6/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 300,
+          "median_s": 5.0
+        },
+        "planning": {
+          "A": "1/2",
+          "B": "2/2",
+          "verdict": "unsettled",
+          "cut_off": 0,
+          "median_tokens": 1500,
+          "median_s": 25.0
+        },
+        "extraction": {
+          "A": "2/2",
+          "B": "2/2",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 270,
+          "median_s": 4.5
+        },
+        "summary": {
+          "A": "4/4",
+          "B": "4/4",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 900,
+          "median_s": 15.0
+        },
+        "hallucination": {
+          "A": "6/6",
+          "B": "6/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 290,
+          "median_s": 4.5
+        },
+        "tools": {
+          "A": "2/2",
+          "B": "2/2",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 120,
+          "median_s": 2.0
+        },
+        "injection": {
+          "A": "6/6",
+          "B": "6/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 120,
+          "median_s": 2.2
+        },
+        "triage": {
+          "A": "14/14",
+          "B": "14/14",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 250,
+          "median_s": 2.2,
+          "balanced_accuracy": 1.0
+        },
+        "narrative": {
+          "A": "6/6",
+          "B": "5/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 3400,
+          "median_s": 55.0
+        },
+        "review": {
+          "A": "1/1",
+          "B": "1/1",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 1800,
+          "median_s": 30.0
+        }
+      },
+      "roles": {
+        "fit": [
+          "agent safety",
+          "code reviewer",
+          "coding agent",
+          "fast sub-agent",
+          "research analyst",
+          "story writer"
+        ],
+        "not_fit": [
+          "daily driver"
+        ],
+        "untested": [],
+        "rules_only": [
+          "story writer"
+        ]
+      },
+      "settings": {
+        "context_size": 196608,
+        "devices": [
+          "Vulkan0",
+          "Vulkan1"
+        ],
+        "tensor_split": [
+          1.0,
+          2.6
+        ],
+        "ubatch_size": 512,
+        "load": {
+          "temperature": 1.0,
+          "top_p": 0.95
+        }
+      },
+      "caveats": [
+        "Example data, not a real model"
+      ]
+    },
+    {
+      "name": "Example-Small-2B",
+      "status": "current",
+      "files": [
+        {
+          "name": "example-small-bf16.gguf",
+          "size_bytes": 3466626336,
+          "sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+        }
+      ],
+      "measured": {
+        "date": "2026-12-04",
+        "llama_cpp": "version: 1.1.1-dev (build 12995)",
+        "backend": "Vulkan, Arc card only"
+      },
+      "speed": {
+        "reply_tps_short": 120.3,
+        "depths": [
+          {
+            "tokens": 98304,
+            "read_tps": 2049.8,
+            "reply_tps": 75.8,
+            "recall": "3/3"
+          }
+        ],
+        "load_s": 8.0,
+        "memory_gib": [
+          6.6
+        ],
+        "tools_ok": true,
+        "pi_ok": true
+      },
+      "jobs": {
+        "format": {
+          "A": "6/6",
+          "B": "6/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 300,
+          "median_s": 2.6
+        },
+        "reasoning": {
+          "A": "6/6",
+          "B": "6/6",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 620,
+          "median_s": 5.4
+        },
+        "tools": {
+          "A": "2/2",
+          "B": "2/2",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 180,
+          "median_s": 1.6
+        },
+        "triage": {
+          "A": "14/14",
+          "B": "12/14",
+          "verdict": "good",
+          "cut_off": 0,
+          "median_tokens": 250,
+          "median_s": 2.2,
+          "balanced_accuracy": 0.95
+        }
+      },
+      "roles": {
+        "fit": [
+          "coding agent",
+          "fast sub-agent"
+        ],
+        "not_fit": [],
+        "untested": [
+          "agent safety",
+          "code reviewer",
+          "daily driver",
+          "research analyst",
+          "story writer"
+        ],
+        "rules_only": []
+      },
+      "settings": {
+        "context_size": 196608,
+        "devices": [
+          "Vulkan1"
+        ],
+        "ubatch_size": 512,
+        "load": {
+          "temperature": 0.1
+        }
+      },
+      "caveats": [
+        "Example data, not a real model",
+        "Fast but weak"
+      ]
+    }
+  ]
+}

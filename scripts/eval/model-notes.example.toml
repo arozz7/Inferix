@@ -1,0 +1,23 @@
+# Which test results belong to which model, and what to say about it.
+# Copy to model-notes.local.toml (ignored by git) and edit. `jobs export` reads it and
+# writes model-profiles.json, which Inferix serves at /v1/models/profiles.
+# Folder names are results folders under `results` in settings.local.toml.
+
+# Optional: words an app can ask for, and the role each one needs. The defaults are in
+# common/profiles.py; list them here only to change them.
+# [tasks]
+# story = "story writer"
+
+[models."Example-Big-30B"]            # the model's name in config.toml
+sweep = "sweep-example-big"           # results of `run sweep` (speed, recall, tool checks)
+jobs = "jobs-example"                 # results of `run jobs run`
+row_model = "Example-Big-30B"         # the name used in those results, if it differs
+backend = "Vulkan, both cards"
+measured = "2026-12-19"               # used only when the results have no manifest date
+blind_graded = []                     # roles whose replies were graded by reading, e.g. ["story writer"]
+caveats = ["Needs llama.cpp b13489 or newer for vision", "Licence: example-only"]
+# Roles the model passes in the tests but is known to be poor at from other results
+# (the reason is shown to clients):
+# withhold_roles = { "coding agent" = "scored 15/40 on the four prompts" }
+# For results measured before manifests recorded checksums:
+# sha256 = { "example-big-q4.gguf" = "<64 hex digits>" }

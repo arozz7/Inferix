@@ -104,6 +104,7 @@ class Inferix:
         self.text = (repo / config_name).read_text(encoding="utf-8")
         self.config = tomllib.loads(self.text)
         self.models = {m["name"]: m for m in self.config.get("models", [])}
+        self.media = {m["name"]: m for m in self.config.get("media", {}).get("models", [])}
         port = self.config["server"].get("port", 7432)
         backend = self.config.get("backend", {}).get("internal_port", 7433)
         self.ports: tuple[int, ...] = (port, backend)
@@ -113,7 +114,8 @@ class Inferix:
         self.process: subprocess.Popen[bytes] | None = None
 
     def require(self, wanted: Sequence[str]) -> None:
-        unknown = [name for name in wanted if name not in self.models]
+        unknown = [name for name in wanted
+                   if name not in self.models and name not in self.media]
         if unknown:
             raise ServerError(f"not in {self.config_name}: {', '.join(unknown)}")
 
@@ -178,11 +180,14 @@ class Inferix:
             time.sleep(5)
 
     def chat(self, model: str, step: str, messages: list[dict[str, Any]], max_tokens: int,
-             seed: int = 42) -> tuple[dict[str, Any], dict[str, Any]]:
-        """One reply: its timing row and the message. No sampling settings are sent."""
+             seed: int = 42, extra: dict[str, Any] | None = None,
+             ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """One reply: its timing row and the message. No sampling settings are sent;
+        `extra` adds request fields such as `tools`."""
         started = time.time()
         reply = self.send(self.api + "/v1/chat/completions", {
-            "model": model, "messages": messages, "max_tokens": max_tokens, "seed": seed})
+            "model": model, "messages": messages, "max_tokens": max_tokens, "seed": seed,
+            **(extra or {})})
         timings = reply["timings"]
         choice = reply["choices"][0]
         row = {"wall_s": round(time.time() - started, 1),

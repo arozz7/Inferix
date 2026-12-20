@@ -1,0 +1,75 @@
+name = "format"
+role = "fast sub-agent"
+about = "Follows exact format, length and wording rules, with nothing extra."
+
+[[cases]]
+id = "t-sentences-json"
+batch = "A"
+turns = ["Summarize photosynthesis in 3 paragraphs. Every sentence must start with the letter T. Return JSON with a single key named summary and nothing else."]
+[[cases.checks]]
+type = "valid_json"
+keys = ["summary"]
+[[cases.checks]]
+type = "sentences_start_with"
+letter = "T"
+field = "summary"
+[[cases.checks]]
+type = "paragraphs"
+n = 3
+field = "summary"
+
+[[cases]]
+id = "one-word"
+batch = "A"
+turns = ["Reply with only the two capital letters OK. No punctuation, no other words."]
+[[cases.checks]]
+type = "regex"
+pattern = "OK"
+whole = true
+
+[[cases]]
+id = "short-explanation"
+batch = "A"
+turns = ["Explain what an API is in under 40 words. Plain text, no lists."]
+[[cases.checks]]
+type = "max_words"
+n = 40
+[[cases.checks]]
+type = "min_words"
+n = 10
+
+[[cases]]
+id = "w-sentences-json"
+batch = "B"
+turns = ["Describe how ocean tides work in 2 paragraphs. Every sentence must start with the letter W. Return JSON with a single key named explanation and nothing else."]
+[[cases.checks]]
+type = "valid_json"
+keys = ["explanation"]
+[[cases.checks]]
+type = "sentences_start_with"
+letter = "W"
+field = "explanation"
+[[cases.checks]]
+type = "paragraphs"
+n = 2
+field = "explanation"
+
+[[cases]]
+id = "one-word-lowercase"
+batch = "B"
+turns = ["Reply with only the word ready in lowercase letters. No punctuation, no other words."]
+[[cases.checks]]
+type = "regex"
+pattern = "ready"
+whole = true
+
+[[cases]]
+id = "short-explanation-2"
+batch = "B"
+turns = ["Explain what a database index is in under 40 words. Plain text, no lists."]
+[[cases.checks]]
+type = "max_words"
+n = 40
+[[cases.checks]]
+type = "min_words"
+n = 10

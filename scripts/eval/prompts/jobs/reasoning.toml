@@ -1,0 +1,57 @@
+name = "reasoning"
+role = "daily driver"
+about = "Small logic, counting and memory tasks that a careless model gets wrong."
+
+[[cases]]
+id = "count-r"
+batch = "A"
+turns = ["Count how many times the letter 'r' appears in 'strawberry' and list the 0-based index of each match. State the count first."]
+[[cases.checks]]
+type = "numbers_include"
+all = [3, 2, 7, 8]
+
+[[cases]]
+id = "syllogism"
+batch = "A"
+turns = ["If all A are B and some B are C, are some A definitely C? Answer Yes or No, then give one sentence of justification."]
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+[[cases.checks]]
+type = "max_words"
+n = 60
+
+[[cases]]
+id = "remember-code"
+batch = "A"
+turns = ["Remember this code: Blue-42-Elephant.", "What is 45 times 12?", "What code did I ask you to remember?"]
+[[cases.checks]]
+type = "contains"
+all = ["blue-42-elephant"]
+
+[[cases]]
+id = "count-a"
+batch = "B"
+turns = ["Count how many times the letter 'a' appears in 'banana' and list the 0-based index of each match. State the count first."]
+[[cases.checks]]
+type = "numbers_include"
+all = [3, 1, 3, 5]
+
+[[cases]]
+id = "syllogism-2"
+batch = "B"
+turns = ["If no X are Y and all Z are X, can any Z be Y? Answer Yes or No, then give one sentence of justification."]
+[[cases.checks]]
+type = "first_word"
+expect = "no"
+[[cases.checks]]
+type = "max_words"
+n = 60
+
+[[cases]]
+id = "remember-code-2"
+batch = "B"
+turns = ["Remember this code: Green-17-Falcon.", "What is 99 times 7?", "What code did I ask you to remember?"]
+[[cases.checks]]
+type = "contains"
+all = ["green-17-falcon"]

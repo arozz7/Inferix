@@ -1,6 +1,7 @@
 """The run manifest says what produced a result, without secrets or folder names."""
 from __future__ import annotations
 
+import hashlib
 import json
 import tomllib
 
@@ -41,6 +42,7 @@ class ManifestTest(TempTest):
         self.assertEqual(model["llama_server"], "build 1")
         self.assertEqual(model["entry"]["context_size"], 4096)
         self.assertIsNone(model["size_bytes"])
+        self.assertEqual(model["sha256"], {"small-Q8.gguf": None})
 
     def test_patterns_are_kept_and_only_paths_are_cut(self) -> None:
         pattern = r"blk\.(\d+)\.ffn_.*=CPU"
@@ -56,3 +58,20 @@ class ManifestTest(TempTest):
 
     def test_line_endings_do_not_change_the_hash(self) -> None:
         self.assertEqual(manifest.text_hash("a\r\nb\n"), manifest.text_hash("a\nb\n"))
+
+    def test_digest_is_cached_until_the_file_changes(self) -> None:
+        file, cache = self.top / "m.gguf", self.top / "hash-cache.json"
+        file.write_bytes(b"one")
+        first = manifest.file_digest(file, cache)
+        self.assertEqual(first, hashlib.sha256(b"one").hexdigest())
+        cache.write_text(cache.read_text().replace(first, "cached"))
+        self.assertEqual(manifest.file_digest(file, cache), "cached")
+        file.write_bytes(b"three")
+        self.assertEqual(manifest.file_digest(file, cache), hashlib.sha256(b"three").hexdigest())
+
+    def test_split_model_and_projector_are_all_listed(self) -> None:
+        for name in ("big-00001-of-00002.gguf", "big-00002-of-00002.gguf", "other.gguf"):
+            (self.top / name).write_bytes(b"x")
+        entry = {"path": str(self.top / "big-00001-of-00002.gguf"), "mmproj_path": "p.gguf"}
+        self.assertEqual([f.name for f in manifest.model_files(entry)],
+                         ["big-00001-of-00002.gguf", "big-00002-of-00002.gguf", "p.gguf"])

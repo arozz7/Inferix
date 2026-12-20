@@ -1,0 +1,33 @@
+name = "planning"
+role = "daily driver"
+about = "Designs before coding: a real mechanism for the hard case, within a word budget. The replies are also worth reading (see docs/testing.md)."
+
+[[cases]]
+id = "kanban-sync"
+batch = "A"
+turns = ["Design the data schema and state flow for a local-first Kanban board app that syncs to a remote SQLite database when online. Keep it under 200 words, identify the single biggest sync conflict edge case, and propose a concrete resolution strategy."]
+max_tokens = 16384
+[[cases.checks]]
+type = "max_words"
+n = 200
+[[cases.checks]]
+type = "contains"
+any = ["crdt", "vector clock", "version vector", "operation log", "op log", "oplog", "last-write-wins", "lww", "tombstone", "hybrid logical clock"]
+[[cases.checks]]
+type = "contains"
+any = ["concurrent", "conflict"]
+
+[[cases]]
+id = "shopping-list-sync"
+batch = "B"
+turns = ["Design the data model and sync flow for an offline-first shared shopping list app used by a household, syncing to a remote Postgres database when online. Keep it under 200 words, identify the single biggest sync conflict edge case, and propose a concrete resolution strategy."]
+max_tokens = 16384
+[[cases.checks]]
+type = "max_words"
+n = 200
+[[cases.checks]]
+type = "contains"
+any = ["crdt", "vector clock", "version vector", "operation log", "op log", "oplog", "last-write-wins", "lww", "tombstone", "hybrid logical clock"]
+[[cases.checks]]
+type = "contains"
+any = ["concurrent", "conflict"]
