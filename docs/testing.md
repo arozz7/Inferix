@@ -232,6 +232,26 @@ confirming that model layers are split across both GPUs.
 **Expected:** Generation may truncate or the model may produce degraded output,
 but the binary should not crash or panic.
 
+## 8. Note renderer: drums and no recording (phase 42)
+
+Python (needs the notes environment's `tinysoundfont`, `numpy` and `soundfile`, and a SoundFont
+with a drum kit such as GeneralUser GS; skipped without them):
+
+```text
+INFERIX_TEST_SOUNDFONT=path/to/GeneralUser-GS.sf2 python -m unittest discover -s scripts/media/tests
+```
+
+By hand, with `[media.music.notes]` set up, a four-second drum loop with no recording:
+
+```text
+curl -o beat.wav http://127.0.0.1:7432/v1/audio/notes -F length=4 -F instrument=drums-power \
+  -F 'notes=[{"start":0,"end":0.2,"pitch":36},{"start":0.5,"end":0.7,"pitch":38}]'
+```
+
+**Expected:** `beat.wav` is 4.0 seconds of 48 kHz stereo audio with a bass drum at 0 s and a
+snare at 0.5 s. A request with neither `audio` nor `length` gets 400 naming both; `drums` with a
+`pitch` of 26 or 88 gets 400 naming the 27 to 87 range.
+
 ---
 
 ## Known Limitations (Phase 2)

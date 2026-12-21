@@ -19,7 +19,9 @@ use crate::server::media::music::Format;
 use crate::server::media::music_clip::MAX_SECONDS;
 use crate::server::media::music_loop::{self, Pcm};
 use crate::server::media::music_upload::decode;
-use crate::server::media::notes_patch::{parse_notes, program_for, splice, Note, Window};
+use crate::server::media::notes_patch::{
+    blank, check_drum_pitches, parse_notes, splice, voice_for, Note, Voice, Window,
+};
 use crate::server::media::notes_process::{self, LICENSE, MODEL, PARTS};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::AppState;
@@ -60,7 +62,8 @@ pub async fn transcribe(State(state): State<AppState>, form: Form) -> Response {
 }
 
 /// `POST /v1/audio/notes`: a track in `audio`, with `notes`, `instrument`, `start` and `end`;
-/// optionally `format`.
+/// optionally `format`. Without `audio`, `length` (seconds) says how long a silence to play
+/// the notes over, and `start` and `end` default to the whole of it.
 pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
     let Some((config, ffmpeg)) = set_up(&state.base_config.media) else {
         return not_configured();
@@ -70,7 +73,8 @@ pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
         Err(message) => return invalid(&message),
     };
     tracing::info!(
-        program = request.program,
+        bank = request.voice.bank,
+        program = request.voice.program,
         notes = request.notes.len(),
         "notes request"
     );
@@ -90,11 +94,11 @@ async fn patched(config: NotesConfig, ffmpeg: Ffmpeg, request: Replay) -> Result
     let Replay {
         track,
         notes,
-        program,
+        voice,
         window,
         format,
     } = request;
-    let played = notes_process::render(&config, &track, program, window, notes).await?;
+    let played = notes_process::render(&config, &track, voice, window, notes).await?;
     let edited =
         tokio::task::spawn_blocking(move || music_loop::write(&splice(&track, &played, window)))
             .await?;
@@ -113,7 +117,7 @@ struct Transcription {
 struct Replay {
     track: Pcm,
     notes: Vec<Note>,
-    program: u8,
+    voice: Voice,
     window: Window,
     format: Format,
 }
@@ -136,27 +140,81 @@ async fn read_transcription(form: Form, ffmpeg: &Ffmpeg) -> Result<Transcription
     })
 }
 
+/// Where the notes are played: over a recording, or over silence of a given length.
+#[derive(Debug, PartialEq)]
+enum Source {
+    Recording,
+    Silence(f64),
+}
+
+/// Which of `audio` and `length` a request has. Exactly one is wanted. The error is for the
+/// client.
+fn source_of(has_audio: bool, length: Option<&str>) -> Result<Source, String> {
+    match (has_audio, length) {
+        (true, None) => Ok(Source::Recording),
+        (true, Some(_)) => Err(
+            "`length` is for a request with no `audio`; with a recording the notes play over it"
+                .into(),
+        ),
+        (false, None) => Err(
+            "send the track as a file in `audio`, or `length` (seconds) to play the notes over \
+             silence"
+                .into(),
+        ),
+        (false, Some(text)) => text
+            .trim()
+            .parse()
+            .map(Source::Silence)
+            .map_err(|_| "`length` must be a number of seconds".into()),
+    }
+}
+
 async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
     let mut fields = Fields::read(
         form,
-        &["audio", "notes", "instrument", "start", "end", "format"],
+        &[
+            "audio",
+            "length",
+            "notes",
+            "instrument",
+            "start",
+            "end",
+            "format",
+        ],
     )
     .await?;
     let notes = fields.required("notes")?;
     let notes = parse_notes(notes.as_bytes())?;
-    let program = program_for(&fields.required("instrument")?)?;
-    let (start, end) = (fields.seconds("start")?, fields.seconds("end")?);
+    let voice = voice_for(&fields.required("instrument")?)?;
+    if voice.is_drums() {
+        check_drum_pitches(&notes)?;
+    }
     let format = match fields.text("format")?.as_deref() {
         None | Some("wav") => Format::Wav,
         Some("ogg") => Format::Ogg,
         Some(_) => return Err("`format` must be wav or ogg".into()),
     };
-    let track = fields.track(ffmpeg).await?;
+    let source = source_of(fields.has("audio"), fields.text("length")?.as_deref())?;
+    let (track, window) = match source {
+        Source::Recording => {
+            let (start, end) = (fields.seconds("start")?, fields.seconds("end")?);
+            let track = fields.track(ffmpeg).await?;
+            let window = Window::new(start, end, seconds_of(&track))?;
+            (track, window)
+        }
+        Source::Silence(length) => {
+            let track = blank(length)?;
+            let start = fields.optional_seconds("start")?.unwrap_or(0.0);
+            let end = fields.optional_seconds("end")?.unwrap_or(length);
+            let window = Window::new(start, end, length)?;
+            (track, window)
+        }
+    };
     Ok(Replay {
-        window: Window::new(start, end, seconds_of(&track))?,
+        window,
         track,
         notes,
-        program,
+        voice,
         format,
     })
 }
@@ -205,6 +263,21 @@ impl Fields {
         text.trim()
             .parse()
             .map_err(|_| format!("`{name}` must be a number of seconds"))
+    }
+
+    fn optional_seconds(&mut self, name: &str) -> Result<Option<f64>, String> {
+        match self.text(name)? {
+            None => Ok(None),
+            Some(text) => text
+                .trim()
+                .parse()
+                .map(Some)
+                .map_err(|_| format!("`{name}` must be a number of seconds")),
+        }
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.0.contains_key(name)
     }
 
     async fn track(&mut self, ffmpeg: &Ffmpeg) -> Result<Pcm, String> {
@@ -296,5 +369,34 @@ mod tests {
             .seconds("start")
             .is_err());
         assert!(fields(&[]).unwrap().seconds("start").is_err());
+    }
+
+    #[test]
+    fn optional_seconds_may_be_left_out_but_not_garbled() {
+        assert_eq!(fields(&[]).unwrap().optional_seconds("start"), Ok(None));
+        assert_eq!(
+            fields(&[("start", "1.5")])
+                .unwrap()
+                .optional_seconds("start"),
+            Ok(Some(1.5))
+        );
+        assert!(fields(&[("start", "x")])
+            .unwrap()
+            .optional_seconds("start")
+            .is_err());
+    }
+
+    #[test]
+    fn a_request_needs_a_recording_or_a_length_and_not_both() {
+        assert_eq!(source_of(true, None), Ok(Source::Recording));
+        assert_eq!(source_of(false, Some(" 8.5 ")), Ok(Source::Silence(8.5)));
+
+        let neither = source_of(false, None).unwrap_err();
+        assert!(
+            neither.contains("`audio`") && neither.contains("`length`"),
+            "{neither}"
+        );
+        assert!(source_of(true, Some("8")).unwrap_err().contains("`length`"));
+        assert!(source_of(false, Some("long")).is_err());
     }
 }
