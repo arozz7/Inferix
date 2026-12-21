@@ -2164,6 +2164,10 @@ The worker's tests run without a GPU:
   `pocket-tts`.
 - An image model's `sizes` says what it accepts: `min_side` and `max_side` (always present),
   `step`, `max_pixels` and `presets` when set (see [Picture sizes](#picture-sizes)).
+- The `notes` model (see [Note-by-note editing](#note-by-note-editing)) lists what a request may
+  hold and choose: `limits` (`max_notes`, `max_tracks`, `max_bends_per_note`,
+  `max_bend_semitones`, `max_audio_seconds`, `max_midi_bytes`), `sample_rates` (the values of
+  `sample_rate`) and `soundfonts` (the names `soundfont` accepts, `default` first).
 - `loaded_model` is the image or sound model that holds the GPU, or `null` while the
   language model has it.
 - Memory comes from `nvidia-smi` and covers the first NVIDIA card. If `nvidia-smi` is not
