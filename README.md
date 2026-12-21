@@ -2182,6 +2182,12 @@ server.
 
 ## Tested Models
 
+The table below is the first round, from November 2026. Later results (Qwen4, Muse-Glimmer,
+NemoChonk, Gemma 4, gpt-oss and others; CUDA with Vulkan; the job, page and image tests) are in
+[docs/model-registry.md](docs/model-registry.md), with the techniques tried in
+[docs/optimization-history.md](docs/optimization-history.md). The ranked advice for apps is in
+[docs/what-to-use.md](docs/what-to-use.md).
+
 Measured on the machine above with llama.cpp b12774 (Vulkan), one run each, on
 27, 28 and 30 November 2026. "First request" is the first time a prompt of that
 size is sent: reading it plus a short reply. Where a row says "read", the time is
@@ -2194,6 +2200,7 @@ for reading alone, because the reply ran long.
 | Qwen3.8-27B | B70 | 128K | 125K in 260 s | 13.7 tok/s |
 | Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 | B70 | 128K | 125K in 595 s | 24.9 tok/s |
 | Inkling 2 Mini, q8_0, `ubatch_size` 128 | B70 | 256K | 256K in 62 min | 6.7 tok/s |
+| Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 (llama.cpp b12995, 10 December) | B70 | 192K | 189K in 705 s | 22.7 tok/s |
 | Qwen3.8 Flash-Next GSQ-RCO IQ3_XXS, partly on the CPU | B70 | 128K | about 97 tok/s (16K prompt) | 17.8 tok/s (16K) |
 | Granite 4.2 8B Q6_K, f16, `ubatch_size` 256 | both | 128K | 125K read in 168 s | 15.0 tok/s |
 | Granite 4.2 8B Q6_K, f16, `ubatch_size` 256 | B70 | 128K | 125K read in 266 s | 13.5 tok/s |
@@ -2210,7 +2217,9 @@ for reading alone, because the reply ran long.
 - With a 32 GB prompt cache, returning to a 256K conversation after another
   request took 54 s. With llama-server's default of 8 GB, the whole prompt is read
   again.
-- **Inkling 2 Mini** works well at 128K. At `ubatch_size` 512 its reading speed
+- **Inkling 2 Mini** works well at 128K, and at 192K on the B70 alone: a 189K prompt
+  took 705 s (nearly 12 minutes) to read, at 344 tok/s against 475 tok/s at 98K, and
+  three of three planted facts were found. Replies after that use the cache. At `ubatch_size` 512 its reading speed
   collapsed after about 82K tokens. It needs a newer llama.cpp than b10488
   (tested with b12774). Its tool calls were checked with llama-server directly,
   not through the current Inferix routes.
