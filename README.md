@@ -1079,9 +1079,10 @@ curl http://127.0.0.1:7432/v1/images/segment -F image=@knight.png -F "point=200,
 | `point` | | `x,y` in pixels, or `x,y,0` for a click that is *not* on the object. Repeat it for several clicks (at most 16, at least one on the object) |
 | `output` | `edit-mask` | `edit-mask`: a PNG transparent where the object is, for `/v1/images/edits`. `matte`: a grey PNG, white where the object is. `json`: every candidate with its score, box, area and matte |
 | `grow` | `8` for `edit-mask`, else `0` | Pixels to grow the mask by (0 to 64), as a disc: an edit needs room around the object |
-| `candidate` | best | 0 to 2: use that candidate instead of the best (see below) |
+| `mode` | | `subject`: the main subject of the picture, with nothing to describe. `background`: everything else. Answered by the [background removal](#transparent-pictures) model on the CPU, so it needs no GPU and no `[media.segment]` |
+| `candidate` | best | 0 to 2: use that candidate instead of the best (see below). Not with `mode` |
 
-Send exactly one of `name`, `box` or `point`. For a name the mask is the **union of all
+Send exactly one of `name`, `box`, `point` or `mode`. For a name the mask is the **union of all
 instances**, or one instance if `candidate` says which. A click or a box is ambiguous, so the
 worker gives three candidates from the part to the whole; a click on a dog's harness strap selects
 the strap first. By default the best-scoring one is used; ask for `output=json` to see all three
@@ -1089,7 +1090,7 @@ the strap first. By default the best-scoring one is used; ask for `output=json` 
 
 The reply is the PNG, with `X-Model`, `X-License` and `X-Instances` headers; `json` adds the
 model, its `license` and `commercial_use`. A name that is not found is a 422 saying so (in `json`
-the candidate list is simply empty). It is 404 until `[media.segment]` is set up.
+the candidate list is simply empty). It is 404 until `[media.segment]` is set up (`mode` needs `[media.background]` instead, and then `X-Model` is `birefnet-lite` and `X-License` is `MIT`). A `mode` mask is the model's soft edge cut at half, so it is as sharp as the other masks; `grow` and `output` work the same.
 
 **The worker keeps SAM 3 loaded.** It takes the GPU like an image job, loading the model once
 (a minute on the first read of the weights, a few seconds afterwards), and answers each later
