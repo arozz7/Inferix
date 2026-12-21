@@ -15,7 +15,7 @@ use tokio::sync::Semaphore;
 
 use super::child_run;
 use super::music_loop::{self, Pcm};
-use super::notes_patch::{Note, Voice, Window};
+use super::notes_patch::{Note, Part, Window};
 use crate::config::NotesConfig;
 
 /// The name of the model that transcribes.
@@ -96,23 +96,30 @@ pub(crate) async fn transcribe(config: &NotesConfig, track: &Pcm, part: &str) ->
     })
 }
 
-/// Play `notes` with `voice` (a General MIDI program, or a drum kit), as audio of the same
-/// shape as `like`.
+/// Play each part's notes with its voice (a General MIDI program, or a drum kit), mixed into
+/// audio of the same shape as `like`.
 pub(crate) async fn render(
     config: &NotesConfig,
     like: &Pcm,
-    voice: Voice,
     window: Window,
-    notes: Vec<Note>,
+    parts: Vec<Part>,
 ) -> Result<Pcm> {
     let _turn = ONE_AT_A_TIME.acquire().await?;
     let folder = JobFolder::new().await?;
+    let tracks: Vec<_> = parts
+        .into_iter()
+        .map(|part| {
+            json!({
+                "bank": part.voice.bank,
+                "program": part.voice.program,
+                "notes": window.audible(part.notes),
+            })
+        })
+        .collect();
     let request = json!({
         "rate": like.rate,
         "frames": like.samples.len() / usize::from(like.channels),
-        "bank": voice.bank,
-        "program": voice.program,
-        "notes": window.audible(notes),
+        "tracks": tracks,
     });
     let request = folder
         .write("request.json", serde_json::to_vec(&request)?)

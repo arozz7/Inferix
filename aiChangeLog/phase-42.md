@@ -72,3 +72,18 @@ Tried on generated music: a tavern tune 86.6 bpm, a boss track 116.2, with bar l
 
 Risks: the bar lines are a heuristic (four beats, loudest position). A dedicated downbeat model
 would do better but is not in the notes environment.
+
+## Slice 5 (done): several instruments in one `/v1/audio/notes` request
+
+- `notes_patch.rs`: `Part` (a voice and its notes), `parts_of` (one instrument as `notes` +
+  `instrument`, or `tracks`, never both; at most 16 tracks and 20,000 notes in all; mistakes name
+  the track), `check_notes` shared with `parse_notes`.
+- `routes/notes.rs`, `notes_process.rs`: `Replay` carries `parts`; the render request to the script
+  is always `{rate, frames, tracks: [{bank, program, notes}]}`, each track's notes cut to the
+  window separately.
+- `scripts/media/notes.py render`: one synth channel per track (also accepts the old single form).
+- Tests: five in `notes_patch_tests.rs`; two Python tests (mix keeps each instrument; one track
+  equals the single form, sample for sample).
+- README: `tracks` row and "Several instruments".
+
+Behavior change: none for existing requests.

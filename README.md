@@ -1899,8 +1899,9 @@ curl -o bass-edited.wav http://127.0.0.1:7432/v1/audio/notes \
 |---|---|---|
 | `audio` | see `length` | The recording the notes came from. Leave it out to play the notes over silence |
 | `length` | none | Seconds of silence to play the notes over, 0.1 to 600. Required when there is no `audio`; refused when there is |
-| `notes` | required | JSON list of `{start, end, pitch, velocity}`, in seconds from the start of the file. `velocity` is optional. The whole list can be sent: only notes that sound in the edited seconds are used. Up to 20,000 |
-| `instrument` | required | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth`; or a drum kit: `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush` or `drums-orchestra` (see [Drums](#drums)) |
+| `notes` | required (or `tracks`) | JSON list of `{start, end, pitch, velocity}`, in seconds from the start of the file. `velocity` is optional. The whole list can be sent: only notes that sound in the edited seconds are used. Up to 20,000 |
+| `instrument` | required with `notes` | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth`; or a drum kit: `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush` or `drums-orchestra` (see [Drums](#drums)) |
+| `tracks` | none | Several instruments at once, instead of `notes` and `instrument`: a JSON list of `{instrument, notes}`, up to 16 tracks and 20,000 notes in all (see [Several instruments](#several-instruments)) |
 | `start`, `end` | required with `audio` | The seconds to replace. With no `audio` they default to the whole `length` |
 | `format` | `wav` | `wav` or `ogg` |
 
@@ -1936,6 +1937,18 @@ curl -o beat.wav http://127.0.0.1:7432/v1/audio/notes \
 
 The reply is 4 seconds of 48 kHz stereo audio. With no recording there is no level to match,
 so the notes sound as the SoundFont plays them, scaled down only if they would clip.
+
+### Several instruments
+
+`tracks` plays a band in one request: each entry has its own `instrument` (a name, a program
+number or a drum kit) and `notes`, and the result is the mix. Send `tracks` or `notes` with
+`instrument`, not both. A mistake is reported with the track it is in (`track 1: ...`).
+
+```bash
+curl -o band.wav http://127.0.0.1:7432/v1/audio/notes -F length=4 \
+  -F 'tracks=[{"instrument":"drums","notes":[{"start":0,"end":0.2,"pitch":36},{"start":0.5,"end":0.7,"pitch":38}]},
+              {"instrument":"bass","notes":[{"start":0,"end":0.5,"pitch":40},{"start":0.5,"end":1,"pitch":43}]}]'
+```
 
 ### Setup
 
