@@ -6,8 +6,8 @@ use image::{GrayImage, ImageFormat, Luma};
 use serde_json::json;
 
 use super::segment::{
-    bbox_of, choose, edit_mask_png, grow, matte_png, parse_request, read_answer, union, Found,
-    Output, Point, Prompt,
+    bbox_of, choose, edit_mask_png, grow, matte_png, parse_request, read_answer, subject_found,
+    union, Found, Output, Point, Prompt,
 };
 
 /// A PNG of `width` by `height`, for a request's `image` part.
@@ -318,4 +318,71 @@ fn nothing_found_is_said_in_words() {
     assert!(error.contains("helmet"), "{error}");
     let click = choose(&[], &Prompt::Box([0.0, 0.0, 1.0, 1.0]), None).unwrap_err();
     assert!(click.contains("nothing"), "{click}");
+}
+
+#[test]
+fn a_mode_is_a_prompt_of_its_own() {
+    let subject = parse_request(parts(&[("mode", "subject")])).unwrap();
+    assert_eq!(subject.prompt, Prompt::Subject);
+    assert!(subject.prompt.is_whole_picture());
+    let background = parse_request(parts(&[("mode", " background ")])).unwrap();
+    assert_eq!(background.prompt, Prompt::Background);
+
+    assert!(refusal(&[("mode", "everything")]).contains("subject or background"));
+    assert!(refusal(&[("mode", "subject"), ("name", "dog")]).contains("only one"));
+    assert!(refusal(&[("mode", "subject"), ("candidate", "1")]).contains("`candidate`"));
+    assert!(!Prompt::Name("dog".into()).is_whole_picture());
+}
+
+/// A cut-out of `width` by `height` that is opaque only at `inside`.
+fn cut_out(width: u32, height: u32, inside: &[(u32, u32)]) -> Vec<u8> {
+    let mut picture = image::RgbaImage::new(width, height);
+    for &(x, y) in inside {
+        picture.put_pixel(x, y, image::Rgba([10, 20, 30, 255]));
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(picture)
+        .write_to(&mut out, ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn the_subject_is_where_the_cut_out_is_opaque_and_the_background_is_the_rest() {
+    let cut = cut_out(4, 3, &[(1, 1), (2, 1)]);
+
+    let subject = subject_found(&cut, &Prompt::Subject, 4, 3).unwrap();
+    assert_eq!(set(&subject[0].mask), vec![(1, 1), (2, 1)]);
+    assert_eq!(subject[0].bbox, [1, 1, 2, 1]);
+
+    let background = subject_found(&cut, &Prompt::Background, 4, 3).unwrap();
+    assert_eq!(set(&background[0].mask).len(), 12 - 2);
+    assert!(!set(&background[0].mask).contains(&(1, 1)));
+}
+
+#[test]
+fn no_subject_or_no_background_is_nothing_found() {
+    let empty = cut_out(4, 3, &[]);
+    assert!(subject_found(&empty, &Prompt::Subject, 4, 3)
+        .unwrap()
+        .is_empty());
+    let everything: Vec<_> = (0..4).flat_map(|x| (0..3).map(move |y| (x, y))).collect();
+    let full = cut_out(4, 3, &everything);
+    assert!(subject_found(&full, &Prompt::Background, 4, 3)
+        .unwrap()
+        .is_empty());
+
+    assert!(choose(&[], &Prompt::Subject, None)
+        .unwrap_err()
+        .contains("subject"));
+    assert!(choose(&[], &Prompt::Background, None)
+        .unwrap_err()
+        .contains("background"));
+}
+
+#[test]
+fn a_cut_out_of_the_wrong_size_is_an_error() {
+    let cut = cut_out(4, 3, &[]);
+    assert!(subject_found(&cut, &Prompt::Subject, 5, 3).is_err());
+    assert!(subject_found(b"nope", &Prompt::Subject, 4, 3).is_err());
 }
