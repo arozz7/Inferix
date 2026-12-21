@@ -1,0 +1,39 @@
+# Phase 42: pick masks by click or name, and finish the note renderer
+
+## Slice 1 (done): drums and rendering without a recording
+
+Requested by an app that uses `/v1/audio/notes` (plan: `docs/plan-phase-42-segmentation-and-notes.md`).
+
+### Files
+
+- `scripts/media/notes.py`: `render` reads an optional `bank` (0 = General MIDI instruments,
+  128 = drum kits) and selects it with the program.
+- `src/server/media/notes_patch.rs`: `Voice` (bank and program), `voice_for` (replaces
+  `program_for`; knows `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`,
+  `drums-brush`, `drums-orchestra`), `check_drum_pitches` (27 to 87), `blank` (silence of a given
+  length, 48 kHz stereo, 0.1 to 600 s).
+- `src/server/media/notes_process.rs`: `render` takes a `Voice` and sends `bank` and `program`.
+- `src/server/routes/notes.rs`: `audio` is optional; `length` plays the notes over silence;
+  `start` and `end` default to the whole length with no recording; `source_of` decides which of
+  `audio` and `length` is meant; `Fields` gained `optional_seconds` and `has`.
+- Tests: `notes_patch_tests.rs` (drum voices, kit names, drum pitch limits, blank length and limits,
+  notes over silence keep their level), `routes/notes.rs` (source choice, optional seconds),
+  `scripts/media/tests/test_notes_render.py` (6 tests with a real SoundFont).
+- README: the `/v1/audio/notes` table, a Drums section; `docs/testing.md` section 8.
+
+### Behavior changes
+
+- `/v1/audio/notes` accepts `instrument=drums` (and the other kit names) and a request with no
+  `audio`. Requests with a recording behave exactly as before.
+- The error for an unknown `instrument` now also lists the drum kit names.
+
+### Assumptions and risks
+
+- The synth library's bank 128 handling was checked by hand and by the Python tests with
+  GeneralUser GS; another SoundFont without a drum bank would play silence for drum requests.
+- With no recording there is no level to match, so the notes keep the SoundFont's level.
+
+## Still to do (see the plan)
+
+SAM 3 spike, the `sizes` field, the medium notes items one at a time (bpm and downbeats, several
+instruments, pitch bends), the low items, and the segmentation endpoint.

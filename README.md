@@ -1850,10 +1850,11 @@ curl -o bass-edited.wav http://127.0.0.1:7432/v1/audio/notes \
 
 | Field | Default | Description |
 |---|---|---|
-| `audio` | required | The recording the notes came from |
+| `audio` | see `length` | The recording the notes came from. Leave it out to play the notes over silence |
+| `length` | none | Seconds of silence to play the notes over, 0.1 to 600. Required when there is no `audio`; refused when there is |
 | `notes` | required | JSON list of `{start, end, pitch, velocity}`, in seconds from the start of the file. `velocity` is optional. The whole list can be sent: only notes that sound in the edited seconds are used. Up to 20,000 |
-| `instrument` | required | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth` |
-| `start`, `end` | required | The seconds to replace |
+| `instrument` | required | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth`; or a drum kit: `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush` or `drums-orchestra` (see [Drums](#drums)) |
+| `start`, `end` | required with `audio` | The seconds to replace. With no `audio` they default to the whole `length` |
 | `format` | `wav` | `wav` or `ogg` |
 
 The reply is the audio itself: the same length as what was sent, at 48 kHz stereo. From 0.15 s
@@ -1870,6 +1871,24 @@ What works well:
   step 1 is missing from the replaced seconds.
 - **Clean notes transcribe best:** piano, bass, guitar, bells. Vibrato (flute, violin) is often
   heard as the same note several times over, and singing cannot be played back by a SoundFont.
+
+### Drums
+
+`instrument=drums` plays the notes as a drum kit, and the other kits are chosen by name. A
+drum note's `pitch` says which drum, in the General MIDI drum map, and must be from 27 to 87:
+36 is the bass drum, 38 the snare, 42 the closed hi-hat, 46 the open hi-hat, 49 the crash
+cymbal, 45 a low tom and 50 a high tom. `end` is how long the drum is held, which matters little.
+A drum loop needs no recording:
+
+```bash
+curl -o beat.wav http://127.0.0.1:7432/v1/audio/notes \
+  -F length=4 -F instrument=drums-power -F format=wav \
+  -F 'notes=[{"start":0,"end":0.2,"pitch":36},{"start":0.5,"end":0.7,"pitch":38},
+             {"start":1,"end":1.2,"pitch":36},{"start":1.5,"end":1.7,"pitch":38}]'
+```
+
+The reply is 4 seconds of 48 kHz stereo audio. With no recording there is no level to match,
+so the notes sound as the SoundFont plays them, scaled down only if they would clip.
 
 ### Setup
 

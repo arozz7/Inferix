@@ -14,7 +14,7 @@ use tokio::sync::Semaphore;
 
 use super::child_run;
 use super::music_loop::{self, Pcm};
-use super::notes_patch::{Note, Window};
+use super::notes_patch::{Note, Voice, Window};
 use crate::config::NotesConfig;
 
 /// The name of the model that transcribes.
@@ -65,11 +65,12 @@ pub(crate) async fn transcribe(config: &NotesConfig, track: &Pcm, part: &str) ->
     })
 }
 
-/// Play `notes` with the General MIDI `program`, as audio of the same shape as `like`.
+/// Play `notes` with `voice` (a General MIDI program, or a drum kit), as audio of the same
+/// shape as `like`.
 pub(crate) async fn render(
     config: &NotesConfig,
     like: &Pcm,
-    program: u8,
+    voice: Voice,
     window: Window,
     notes: Vec<Note>,
 ) -> Result<Pcm> {
@@ -78,7 +79,8 @@ pub(crate) async fn render(
     let request = json!({
         "rate": like.rate,
         "frames": like.samples.len() / usize::from(like.channels),
-        "program": program,
+        "bank": voice.bank,
+        "program": voice.program,
         "notes": window.audible(notes),
     });
     let request = folder

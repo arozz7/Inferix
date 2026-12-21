@@ -1,7 +1,9 @@
 //! The splice leaves the recording alone outside the edit, and sets a sane level inside it.
 
 use super::music_loop::Pcm;
-use super::notes_patch::{parse_notes, program_for, splice, Note, Window};
+use super::notes_patch::{
+    blank, check_drum_pitches, parse_notes, splice, voice_for, Note, Voice, Window,
+};
 
 const RATE: u32 = 1000;
 
@@ -160,9 +162,81 @@ fn notes_that_cannot_be_played_are_refused() {
 
 #[test]
 fn an_instrument_is_a_name_or_a_program_number() {
-    assert_eq!(program_for("piano"), Ok(0));
-    assert_eq!(program_for("bass"), Ok(32));
-    assert_eq!(program_for("127"), Ok(127));
-    assert!(program_for("128").is_err());
-    assert!(program_for("kazoo").unwrap_err().contains("piano"));
+    let melodic = |program| Ok(Voice { bank: 0, program });
+    assert_eq!(voice_for("piano"), melodic(0));
+    assert_eq!(voice_for("bass"), melodic(32));
+    assert_eq!(voice_for("127"), melodic(127));
+    assert!(voice_for("128").is_err());
+    assert!(voice_for("kazoo").unwrap_err().contains("piano"));
+}
+
+#[test]
+fn drums_are_bank_128_and_a_kit_is_chosen_by_name() {
+    let kit = |program| Ok(Voice { bank: 128, program });
+    assert_eq!(voice_for("drums"), kit(0));
+    assert_eq!(voice_for("drums-room"), kit(8));
+    assert_eq!(voice_for("drums-power"), kit(16));
+    assert_eq!(voice_for("drums-electronic"), kit(24));
+    assert_eq!(voice_for("drums-jazz"), kit(32));
+    assert_eq!(voice_for("drums-brush"), kit(40));
+    assert_eq!(voice_for("drums-orchestra"), kit(48));
+    assert!(voice_for("drums").unwrap().is_drums());
+    assert!(!voice_for("piano").unwrap().is_drums());
+}
+
+#[test]
+fn the_error_for_an_unknown_instrument_names_the_drum_kits_too() {
+    let error = voice_for("kazoo").unwrap_err();
+    assert!(error.contains("drums-power"), "{error}");
+}
+
+#[test]
+fn drum_notes_have_to_be_in_the_general_midi_drum_range() {
+    let hit = |pitch| Note {
+        start: 0.0,
+        end: 0.2,
+        pitch,
+        velocity: 100,
+    };
+    assert!(check_drum_pitches(&[hit(27), hit(36), hit(38), hit(87)]).is_ok());
+    let low = check_drum_pitches(&[hit(36), hit(26)]).unwrap_err();
+    assert!(low.contains("note 1") && low.contains("27 to 87"), "{low}");
+    assert!(check_drum_pitches(&[hit(88)]).is_err());
+}
+
+#[test]
+fn with_no_recording_the_notes_play_over_silence_of_the_length_asked() {
+    let silence = blank(2.5).unwrap();
+
+    assert_eq!((silence.rate, silence.channels), (48_000, 2));
+    assert_eq!(silence.samples.len(), 2 * 120_000);
+    assert!(silence.samples.iter().all(|&s| s == 0));
+}
+
+#[test]
+fn a_blank_recording_has_limits() {
+    for length in [0.0, 0.05, -1.0, 601.0, f64::NAN, f64::INFINITY] {
+        assert!(blank(length).is_err(), "{length}");
+    }
+    assert!(blank(0.1).is_ok());
+    assert!(blank(600.0).is_ok());
+}
+
+#[test]
+fn notes_over_silence_come_out_at_the_level_they_were_played() {
+    // No recording to match: the gain is 1, so the played samples are kept as they are.
+    let length = 4.0;
+    let silence = blank(length).unwrap();
+    let whole = Window::new(0.0, length, length).unwrap();
+    let played = Pcm {
+        rate: silence.rate,
+        channels: silence.channels,
+        samples: vec![1234; silence.samples.len()],
+    };
+
+    let result = splice(&silence, &played, whole);
+
+    assert_eq!(result.samples.len(), silence.samples.len());
+    assert_eq!(result.samples[silence.samples.len() / 2], 1234);
+    assert_eq!(result.samples[0], 1234);
 }

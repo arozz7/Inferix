@@ -6,12 +6,15 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
+use super::music_clip::MAX_SECONDS;
 use super::music_loop::Pcm;
 
 /// Most notes in one request.
 pub(crate) const MAX_NOTES: usize = 20_000;
 /// The shortest stretch that can be replaced, in seconds.
 const MIN_WINDOW: f64 = 0.1;
+/// The sample rate of a recording made up of silence.
+const BLANK_RATE: u32 = 48_000;
 
 /// The recording starts giving way this long before the edited seconds.
 const FADE_IN_FROM: f64 = 0.15;
@@ -69,22 +72,97 @@ const INSTRUMENTS: [(&str, u8); 20] = [
     ("synth", 80),
 ];
 
-/// The General MIDI program for `instrument`, which is a name or the number itself. The
-/// error is for the client.
-pub(crate) fn program_for(instrument: &str) -> Result<u8, String> {
+/// The bank of a SoundFont that holds the General MIDI drum kits.
+pub(crate) const DRUM_BANK: u16 = 128;
+
+/// The drum kits that have a name, with their General MIDI kit (program) numbers.
+const DRUM_KITS: [(&str, u8); 7] = [
+    ("drums", 0),
+    ("drums-room", 8),
+    ("drums-power", 16),
+    ("drums-electronic", 24),
+    ("drums-jazz", 32),
+    ("drums-brush", 40),
+    ("drums-orchestra", 48),
+];
+
+/// The lowest and highest pitch that is a drum in the General MIDI drum map.
+const DRUM_PITCHES: std::ops::RangeInclusive<u8> = 27..=87;
+
+/// What plays the notes: a program on a bank of the SoundFont. Bank 128 holds the drum kits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Voice {
+    pub bank: u16,
+    pub program: u8,
+}
+
+impl Voice {
+    /// Whether this is a drum kit, whose pitches name drums and not notes.
+    pub(crate) fn is_drums(&self) -> bool {
+        self.bank == DRUM_BANK
+    }
+}
+
+/// The voice for `instrument`: a drum kit name, an instrument name, or a General MIDI program
+/// number. The error is for the client.
+pub(crate) fn voice_for(instrument: &str) -> Result<Voice, String> {
+    if let Some((_, kit)) = DRUM_KITS.iter().find(|(name, _)| *name == instrument) {
+        return Ok(Voice {
+            bank: DRUM_BANK,
+            program: *kit,
+        });
+    }
     if let Some((_, program)) = INSTRUMENTS.iter().find(|(name, _)| *name == instrument) {
-        return Ok(*program);
+        return Ok(Voice {
+            bank: 0,
+            program: *program,
+        });
     }
     match instrument.parse::<u8>() {
-        Ok(program) if program < 128 => Ok(program),
+        Ok(program) if program < 128 => Ok(Voice { bank: 0, program }),
         _ => {
-            let names: Vec<_> = INSTRUMENTS.iter().map(|(name, _)| *name).collect();
+            let names: Vec<_> = INSTRUMENTS
+                .iter()
+                .map(|(name, _)| *name)
+                .chain(DRUM_KITS.iter().map(|(name, _)| *name))
+                .collect();
             Err(format!(
                 "`instrument` must be a General MIDI program from 0 to 127, or one of: {}",
                 names.join(", ")
             ))
         }
     }
+}
+
+/// Drum notes name a drum by pitch (36 is the bass drum, 38 the snare): outside the General
+/// MIDI drum map there is nothing to play. The error is for the client.
+pub(crate) fn check_drum_pitches(notes: &[Note]) -> Result<(), String> {
+    match notes
+        .iter()
+        .position(|note| !DRUM_PITCHES.contains(&note.pitch))
+    {
+        None => Ok(()),
+        Some(index) => Err(format!(
+            "note {index}: a drum `pitch` must be from {} to {} (36 is the bass drum, 38 the snare)",
+            DRUM_PITCHES.start(),
+            DRUM_PITCHES.end()
+        )),
+    }
+}
+
+/// Silence `length` seconds long, to play notes over when there is no recording.
+pub(crate) fn blank(length: f64) -> Result<Pcm, String> {
+    if !(MIN_WINDOW..=MAX_SECONDS).contains(&length) {
+        return Err(format!(
+            "`length` must be from {MIN_WINDOW} to {MAX_SECONDS} seconds"
+        ));
+    }
+    let frames = (length * f64::from(BLANK_RATE)).round() as usize;
+    Ok(Pcm {
+        rate: BLANK_RATE,
+        channels: 2,
+        samples: vec![0; frames * 2],
+    })
 }
 
 /// The notes in `json`, checked. The error is for the client.
