@@ -28,23 +28,23 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 
 ## Features
 
-- llama-server subprocess manager
-- OpenAI-compatible HTTP API (`/v1/chat/completions`)
-- Streaming SSE responses (proxy)
-- Anthropic-compatible HTTP API (`/v1/messages`)
-- Native tool calls, images and reasoning on both APIs
-- MTP speculative decoding (`--spec-type draft-mtp`)
-- Prometheus metrics (`/metrics`)
-- Admin API — hot-swap model, restart
-- Multi-GPU tensor split (Vulkan)
-- KV cache compression (4-bit, llama-native)
-- Dynamic model selection via `model` field
-- Named model registry (`[[models]]` in config)
-- Idle guard — prevents mid-session model switches
-- Network access with an API key, origin checks
-- A failed model switch starts the previous model again
+**The server**
+
+- Manages a `llama-server` process: health checks, restart on a crash, a hot-swap admin API
+- OpenAI-compatible `/v1/chat/completions` and Anthropic-compatible `/v1/messages`, streaming, with native tool calls, images and reasoning on both
+- Named models (`[[models]]`), each with its own devices, llama.cpp build (CUDA or Vulkan), context, batch sizes and sampling; a request picks one by the `model` field, with an idle guard against mid-session switches, and a failed switch starts the previous model again
+- Multi-GPU: split a model across cards, or run one on the NVIDIA card with CUDA and the Arc card with Vulkan
+- KV cache types and optional speculative decoding (both through llama.cpp)
+- Network access with an API key and origin checks; Prometheus metrics (`/metrics`); daily rolling logs; optional full conversation logging
+- An interactive terminal chat (`run`) through the embedded backend
+
+**Advice for apps and harnesses**
+
+- Which text model suits a task (`/v1/models/recommend`), and which model to use for each image, video, speech, music or other capability (`/v1/capabilities`, `/v1/recommend`), from measured results, with licence categories; see [what to use](docs/what-to-use.md)
 - Model evaluation scripts (`scripts/eval`): speed, recall, jobs, pages and image tests, with blind ranking
-- Measured advice for apps: which text model suits a task (`/v1/models/recommend`) and which model to use for each image, speech or other capability (`/v1/capabilities`, `/v1/recommend`), with licence categories; see [what to use](docs/what-to-use.md)
+
+**Game and app assets**
+
 - Image generation (`/v1/images/generations`), borrowing the GPUs
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
@@ -64,14 +64,9 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Music from music you have: [extend a clip, replace part of it, restyle it, make a new tune that matches it, or merge two clips](#working-from-a-clip) with a written transition
 - [Add an instrument](#adding-an-instrument) to a track (drums, bass, strings and more), returned as a track of its own
 - [Stems](#stems) (`/v1/audio/stems`): split any song into vocals, drums, bass and the rest with Demucs, on the CPU while chat keeps running
-- [Note-by-note editing](#note-by-note-editing) (`/v1/audio/midi`, `/v1/audio/notes`): get the notes of a melody or bass line as JSON or MIDI, change some, and have only those bars replaced in the recording Drum kits too, and notes can be played with no recording at all.
-- Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU
+- [Note-by-note editing](#note-by-note-editing) (`/v1/audio/midi`, `/v1/audio/notes`): get the notes of a melody or bass line as JSON or MIDI, change some, and have only those bars replaced in the recording; drum kits too, and notes can be played with no recording at all
+- Sound effects (`/v1/audio/sfx`): Stable Audio Open or MOSS-SoundEffect, borrowing the NVIDIA GPU
 - `/v1/media/models`: models on offer, GPU holder and memory
-- Daily rolling log files with retention cleanup
-- Structured per-request log events (tokens, TPS, TTFT)
-- Conversation logging — full prompt + response JSONL
-- Interactive terminal chat (`run` command)
-- GGUF model loading via llama-cpp-2 (behind `llama-backend` feature)
 
 ## Platform Support
 
@@ -93,8 +88,8 @@ not need GPU feature flags to run in proxy mode.
 - RTX 4070 Ti Super, 16 GB VRAM (`Vulkan0`)
 - Intel i7-14700K, 128 GB RAM, Windows 11
 
-The default setup splits one model across both cards; see
-[Tested Models](#tested-models).
+The default model is split across both cards; mixture-of-experts models run on the CUDA build with
+`CUDA0` and `Vulkan1`. See [Tested Models](#tested-models).
 
 ## Build Prerequisites
 
@@ -151,6 +146,10 @@ Or use `scripts/build-backend.ps1` to build the Vulkan variant:
 ```powershell
 .\scripts\build-backend.ps1
 ```
+
+Optional: a CUDA build of llama.cpp (`-DGGML_CUDA=ON`) for mixture-of-experts models, which read
+up to 79% faster with CUDA on the NVIDIA card and Vulkan on the Arc card. A model uses it through
+its own `binary_path` in `[[models]]`; see [The default setup](#the-default-setup).
 
 ### 2. Configure
 
@@ -558,7 +557,7 @@ key. llama-server's own port stays on this machine.
 Agents select a model by passing its name as the OpenAI `model` field in any request:
 
 ```json
-{ "model": "Qwen3.6-27B-Q6_K", "messages": [...] }
+{ "model": "Qwen4-35B-A3B", "messages": [...] }
 ```
 
 ### Name Resolution Order
@@ -2145,10 +2144,10 @@ Tested with [Pi](https://pi.dev) 0.73.1. Add a provider to
       "apiKey": "none",
       "models": [
         {
-          "id": "Qwen3.8-27B-UD-Q6_K_M",
+          "id": "Muse-Glimmer-1.5-30B",
           "reasoning": true,
-          "input": ["text", "image"],
-          "contextWindow": 262144,
+          "input": ["text"],
+          "contextWindow": 196608,
           "maxTokens": 32768
         }
       ]
@@ -2160,11 +2159,13 @@ Tested with [Pi](https://pi.dev) 0.73.1. Add a provider to
 Then, in your project folder:
 
 ```powershell
-pi --provider local-server --model Qwen3.8-27B-UD-Q6_K_M
+pi --provider local-server --model Muse-Glimmer-1.5-30B
 ```
 
-Set `contextWindow` to the model's `context_size`. Pi's thinking level has no
-effect: set `reasoning_effort` in the Inferix config.
+Set `contextWindow` to the model's `context_size`, and list `"image"` in `input` only for a
+model that has a vision projector (Qwen4, or `Muse-Glimmer-vision`). `id` is the `name` of a
+`[[models]]` entry or the model file's name. Pi's thinking level has no effect: set
+`reasoning_effort` in the Inferix config.
 
 ## Agent Integration
 
@@ -2182,77 +2183,65 @@ server.
 
 ## Tested Models
 
-The table below is the first round, from November 2026. Later results (Qwen4, Muse-Glimmer,
-NemoChonk, Gemma 4, gpt-oss and others; CUDA with Vulkan; the job, page and image tests) are in
-[docs/model-registry.md](docs/model-registry.md), with the techniques tried in
-[docs/optimization-history.md](docs/optimization-history.md). The ranked advice for apps is in
+One run each on the machine above, with the prompts and checks in [docs/testing.md](docs/testing.md).
+Reading is how fast a long prompt is taken in; replies are the speed at that depth. The full
+records (files, checksums, licences, job, page and image results) are in
+[docs/model-registry.md](docs/model-registry.md), what was tried to make them faster in
+[docs/optimization-history.md](docs/optimization-history.md), and the ranked advice for apps in
 [docs/what-to-use.md](docs/what-to-use.md).
 
-Measured on the machine above with llama.cpp b12774 (Vulkan), one run each, on
-27, 28 and 30 November 2026. "First request" is the first time a prompt of that
-size is sent: reading it plus a short reply. Where a row says "read", the time is
-for reading alone, because the reply ran long.
+| Model | Set up as | Context | Reading at 98K / 188K | Replies, short / at 188K |
+|-------|-----------|---------|-----------------------|--------------------------|
+| **Muse-Glimmer 1.5 30B** Q4_K_XL (dense; the default) | both cards, Vulkan, ubatch 512 | 192K | 1,241 / 1,098 tok/s | 31.1 / 19.4 tok/s |
+| Qwen4-35B-A3B Q6_K (mixture of experts, vision) | `CUDA0` + `Vulkan1`, ubatch 1024 | 192K | 2,198 / 1,978 tok/s | about 50 tok/s at depth |
+| Gemma 4 26B-A4B Q4_K_S (mixture of experts) | `CUDA0` + `Vulkan1`, ubatch 1024 | 192K | 2,234 / 1,401 tok/s | 85.3 / 42.6 tok/s |
+| GLM-4.7-Flash Q8_0 (mixture of experts) | `CUDA0` + `Vulkan1`, ubatch 1024 | 192K | 1,060 to 1,940 tok/s (page prompts) | about 71 tok/s |
+| NemoChonk-Nano-95B Q4_K_XL (mixture of experts) | `CUDA0` + `Vulkan1`, ubatch 1024, `--fit on` | 192K | about 10 minutes for a 188K prompt | 23 tok/s |
+| gpt-oss 120B MXFP4 | `CUDA0` + `Vulkan1`, `--fit on`, experts partly in RAM | 128K | not measured | about 25 tok/s |
+| Qwen3.8-27B Q6_K_M (dense) | both cards, Vulkan | 256K | 256K in 504 s | 10.6 tok/s |
+| Inkling 2 Mini Q4_K_XL | Arc card alone, ubatch 256 | 192K | 475 / 344 tok/s (189K in 705 s) | 40.1 / 22.7 tok/s |
 
-| Model | GPUs | Context | First request | Reply speed at that depth |
-|-------|------|---------|------------|---------------------------|
-| **Qwen3.8-27B** UD-Q6_K_M, f16 cache (the default then) | both | 256K | 256K tokens in 504 s | 10.6 tok/s |
-| Qwen3.8-27B | both | 128K | 125K in 175 s | 14.1 tok/s |
-| Qwen3.8-27B | B70 | 128K | 125K in 260 s | 13.7 tok/s |
-| Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 | B70 | 128K | 125K in 595 s | 24.9 tok/s |
-| Inkling 2 Mini, q8_0, `ubatch_size` 128 | B70 | 256K | 256K in 62 min | 6.7 tok/s |
-| Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 (llama.cpp b12995, 10 December) | B70 | 192K | 189K in 705 s | 22.7 tok/s |
-| Qwen3.8 Flash-Next GSQ-RCO IQ3_XXS, partly on the CPU | B70 | 128K | about 97 tok/s (16K prompt) | 17.8 tok/s (16K) |
-| Granite 4.2 8B Q6_K, f16, `ubatch_size` 256 | both | 128K | 125K read in 168 s | 15.0 tok/s |
-| Granite 4.2 8B Q6_K, f16, `ubatch_size` 256 | B70 | 128K | 125K read in 266 s | 13.5 tok/s |
-| Granite 4.2 8B BF16, f16, `ubatch_size` 256 | both | 128K | 125K read in 249 s | 6.2 tok/s |
-| Granite 4.2 8B Q6_K, q8_0, `ubatch_size` 256 | B70 | 256K | 256K read in 117 min | 1.9 tok/s |
-| LFM3 1.7B BF16, f16, `ubatch_size` 512 | B70 | 256K | 256K read in 218 s | 45 tok/s |
+What the measurements say:
 
-- **Qwen3.8-27B** is the only setup here that read 256K in a usable time and
-  recalled a codeword planted near the start of the prompt. It was checked
-  through Inferix: tool calls on both APIs, an image, and the Pi agent. Only about
-  2 GB stays free on the NVIDIA card, so avoid other GPU-heavy programs. On the
-  B70 alone, a 256K request did not finish, even with a q8_0 cache; GPU memory
-  most likely ran out.
-- With a 32 GB prompt cache, returning to a 256K conversation after another
-  request took 54 s. With llama-server's default of 8 GB, the whole prompt is read
-  again.
-- **Inkling 2 Mini** works well at 128K, and at 192K on the B70 alone: a 189K prompt
-  took 705 s (nearly 12 minutes) to read, at 344 tok/s against 475 tok/s at 98K, and
-  three of three planted facts were found. Replies after that use the cache. At `ubatch_size` 512 its reading speed
-  collapsed after about 82K tokens. It needs a newer llama.cpp than b10488
-  (tested with b12774). Its tool calls were checked with llama-server directly,
-  not through the current Inferix routes.
-- **Flash-Next** is too slow for long contexts on this machine; a 125K first read
-  is estimated at 21 minutes or more and was not run.
-- **Granite 4.2 8B** (Apache 2.0) is usable at 128K, its native window. With
-  Q6_K it gave the codeword only when asked again: its first reply spent the
-  test's 2,000-token limit on reasoning. BF16 gave it in the first reply but wrote
-  at less than half the speed on the same two cards (cause not established).
-  256K needs `--override-kv granite.context_length=int:262144`, was too slow to
-  use, and its recall was not verified.
-- **LFM3 1.7B** uses about 6.6 GB at its native 256K and is the fastest here. It
-  gave the codeword for 16K and 32K prompts and missed it at 125K and 256K (a
-  64K reply was cut off). Its model card does not recommend it for agentic coding,
-  and the LFM Open License allows commercial use only below US$10 million in
-  annual revenue.
-- Granite Q6_K on the B70 and LFM3 passed the tool script through Inferix (both
-  APIs, streamed and not) and two small file tasks in Pi.
-- Coding tasks, prompts and a game were compared for five of these models on 30
-  November and 1 December: see [docs/model-results.md](docs/model-results.md).
+- **Mixture-of-experts models gain from the CUDA build for the NVIDIA card and Vulkan for the Arc
+  card** (reading up to 79% faster on Qwen4); dense models gained nothing (+1 to +6%), so they
+  stay on the Vulkan split across both cards. Details in the
+  [setup below](#the-default-setup).
+- **Splitting across both cards helps most models** (Qwen3.8-27B, Glimmer, Granite 8B), but made
+  Inkling 3 times slower, so Inkling runs on the Arc card alone. Per-model `devices` and
+  `tensor_split` are in [`[[models]]`](#configuration-reference).
+- **Glimmer's vision projector only works on the CUDA build** (it garbles output on Vulkan), so
+  an entry that runs Glimmer on CUDA serves images.
+- Qwen3.8-27B read 256K in 504 s and recalled a planted codeword; with a 32 GB prompt cache,
+  returning to a 256K conversation took 54 s instead of a full re-read.
+- Smaller models (Granite 4.2 8B, LFM3 1.7B) and the 3-bit Flash-Next are in the registry; the
+  first November round, with its notes, is in [docs/model-results.md](docs/model-results.md).
 
 ### The default setup
 
-Set these in your copy of `config.example.toml`:
+The default is **Muse-Glimmer 1.5 30B** (Unsloth UD-Q4_K_XL, dense, text only) since 20 December
+2026: it scored the same as Qwen4 on the four prompts and the coding tasks and first in the blind
+page tests, at about 2.4 times slower replies. Set these in your copy of `config.example.toml`:
 
 ```toml
+[backend]
+binary_path          = "/path/to/vulkan-build/llama-server"
+chat_template_kwargs = { reasoning_effort = "high" }
+reasoning_preserve   = true
+temperature          = 1.0
+top_p                = 0.95
+top_k                = 64
+min_p                = 0.0
+# --cors-origins localhost: llama-server otherwise accepts requests from any web page
+extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off",
+                        "--cors-origins", "localhost"]
+
 [model]
-model_path   = "/path/to/Qwen3.8-27B-UD-Q6_K_M.gguf"
-mmproj_path  = "/path/to/mmproj-F16.gguf"     # image input
+model_path   = "/path/to/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf"
 devices      = ["Vulkan0", "Vulkan1"]
 main_gpu     = -1
 tensor_split = [1.0, 2.6]                     # in `devices` order
-context_size = 262144
+context_size = 196608
 batch_size   = 8192
 ubatch_size  = 512
 threads      = 8
@@ -2261,73 +2250,42 @@ threads      = 8
 type_k           = "f16"
 type_v           = "f16"
 memory_budget_mb = 32768                      # prompt cache in system RAM
+```
 
-[backend]
-chat_template_kwargs = { reasoning_effort = "medium" }
-reasoning_preserve   = true
+A mixture-of-experts model on the CUDA build goes in `[[models]]` with its own `binary_path`.
+Get the CUDA build of llama.cpp, and copy `ggml-vulkan.dll` from the Vulkan build of the same
+release into its folder, so that one program lists `CUDA0` and the Vulkan cards. Pair `CUDA0` with
+the *other* card (`Vulkan1`), never with `Vulkan0`, which is the same NVIDIA card:
+
+```toml
+[[models]]
+name         = "Qwen4-35B-A3B"
+path         = "/path/to/Qwen4-35B-A3B-UD-Q6_K-00001-of-00002.gguf"
+mmproj_path  = "/path/to/mmproj-F16.gguf"     # image input
+binary_path  = "/path/to/cuda-build/llama-server"
+context_size = 196608
+devices      = ["CUDA0", "Vulkan1"]
+tensor_split = [1.0, 2.6]
+ubatch_size  = 1024
+[models.load]
+chat_template_kwargs = { reasoning_effort = "low" }
 temperature          = 1.0
 top_p                = 0.95
 top_k                = 20
 min_p                = 0.0
-# --cors-origins localhost: llama-server otherwise accepts requests from any web page
-extra_flags          = ["--flash-attn", "on", "--parallel", "1", "--fit", "off",
-                        "--cors-origins", "localhost"]
 ```
 
-Models can have their own settings in `[[models]]`, such as `devices` and
-`ubatch_size`; see the [configuration reference](#configuration-reference).
-Granite on the B70 alone, for example:
-
-```toml
-[[models]]
-name         = "Granite-4.2-8B"
-path         = "/path/to/granite-4.2-8b-Q6_K.gguf"
-context_size = 131072
-n_gpu_layers = -1
-devices      = ["Vulkan1"]                    # the B70
-ubatch_size  = 256
-
-[models.load]
-chat_template_kwargs = {}                     # replaces the Qwen value above
-reasoning_preserve   = false
-temperature          = 1.0
-top_p                = 0.95
-top_k                = 0
-min_p                = 0.0
-```
-
-For both cards, use `devices = ["Vulkan0", "Vulkan1"]` and add
-`tensor_split = [1.0, 2.6]` above `[models.load]`.
-
-## Current default
-
-Since 20 December 2026 the default is **Muse-Glimmer 1.5 30B** (Unsloth UD-Q4_K_XL, dense,
-text only), split across both cards on Vulkan at 192K context (`context_size = 196608`),
-llama.cpp b12995, `reasoning_effort` high, temperature 1.0, `top_k` 64. It scored the same as
-Qwen4 on the four prompts and the coding tasks and first in the blind page tests; replies are
-about 2.4 times slower (about 31 tok/s short, 19 at 188K). Its vision projector only works on the
-CUDA build, so the `Muse-Glimmer-vision` entry runs it there.
-
-The other models are in `[[models]]` and load when a request names them. Mixture-of-experts models
-(Qwen4, Gemma 4 26B, GLM-4.7-Flash, NemoChonk, gpt-oss) are configured on the CUDA build with
-`devices = ["CUDA0", "Vulkan1"]` and `ubatch_size = 1024`, where reading was up to 79% faster;
-dense models stay on the Vulkan split, where it gave no gain. Measurements and the reasons are in
-[docs/model-registry.md](docs/model-registry.md) and
-[docs/optimization-history.md](docs/optimization-history.md). The table above was measured with
-Qwen3.8-27B, the first default (until 4 December), then Qwen4 until 20 December.
+A model that should stay on the Arc card alone, such as Inkling, uses `devices = ["Vulkan1"]`
+and `ubatch_size = 256`. A request that names a model starts it (see
+[Dynamic Model Selection](#dynamic-model-selection)).
 
 ## Speculative Decoding
 
-Off in the tested setup, because it was slower here. A four-request test with
-Qwen3.8-27B and a 64K prompt on the B70 took:
-
-| llama.cpp | With MTP drafting | Without |
-|-----------|-------------------|---------|
-| b10488 | 1344 s | 719 s |
-| b12774 | 423 s | 256 s |
-
-Measure on your own hardware; `config.example.toml` shows the `spec_type`
-settings.
+Off in the default setup, because it did not pay. On dense Qwen3.8-27B at 128K it sped short
+replies up by half (20.6 to 31.1 tok/s) but slowed long-prompt reading by a sixth and left no
+memory at 256K, so it is only a 128K profile there. On Glimmer the DFlash drafter gave +29% on
+average but was slower on one of four prompts, and more draft tokens did not help. On the
+mixture-of-experts Qwen4, with only 3B active, it was slower throughout:
 
 **Qwen4-35B-A3B, 11 December 2026** (both cards, 192K, b12995, six short replies and one
 cold 64K prompt per run; drafting length 2 or 3, `--spec-draft-p-min 0.75`). Unsloth
@@ -2347,7 +2305,7 @@ checking drafts costs more than it saves. Reading the long prompt was about 18% 
 and replies after it about 15% slower. The updated layer was no better than the built-in
 one here (its gains in Unsloth's benchmark came from a B200 GPU). The two no-drafting
 runs differ by a third, so small differences in the short-reply column are noise.
-Drafting stays off. Not tested: the new "DFlash" drafters in the same folder.
+Drafting stays off. Qwen3.8-27B's November numbers are in [docs/model-results.md](docs/model-results.md); the DFlash drafter for Glimmer is in [docs/optimization-history.md](docs/optimization-history.md).
 
 ## License
 
