@@ -15,7 +15,8 @@ use super::png_clean::clean_base64;
 use crate::config::{MediaConfig, MediaModel};
 
 const DEFAULT_SIDE: u32 = 1024;
-pub(super) const SIDES: std::ops::RangeInclusive<u32> = 64..=2048;
+pub(super) const SIDES: std::ops::RangeInclusive<u32> =
+    crate::config::MIN_SIDE..=crate::config::MAX_SIDE;
 const TAG: &str = "sd_cpp_extra_args";
 
 #[derive(Debug, Deserialize)]
@@ -117,6 +118,10 @@ pub(super) fn build(
         ))
     })?;
     let (width, height) = parse_size(request.size.as_deref())?;
+    model
+        .sizes
+        .allows(width, height)
+        .map_err(|why| invalid(format!("model `{}`: {why}", model.name)))?;
     let count = request.n.unwrap_or(1);
     if !(1..=8).contains(&count) {
         return Err(invalid("`n` must be from 1 to 8"));

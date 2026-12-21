@@ -187,3 +187,39 @@ fn the_reply_carries_no_text_chunks_from_sd_server() {
     assert!(!sent.windows(4).any(|w| w == b"tEXt"));
     assert!(!sent.windows(12).any(|w| w == b"PrivateTools"));
 }
+
+fn limited() -> MediaConfig {
+    let mut media = media();
+    media.models[0].sizes = crate::config::SizeLimits {
+        max_side: Some(1024),
+        step: Some(16),
+        ..crate::config::SizeLimits::default()
+    };
+    media
+}
+
+#[test]
+fn a_size_a_model_is_not_set_up_for_is_refused_naming_the_model() {
+    let request = json!({"prompt": "a knight", "model": "klein", "size": "1536x1024"});
+
+    let refused = prepare(request.to_string().as_bytes(), &limited(), 7).unwrap_err();
+
+    match refused {
+        Rejected::Invalid(message) => {
+            assert!(
+                message.contains("klein") && message.contains("from 64 to 1024"),
+                "{message}"
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_size_within_the_models_limits_is_accepted_and_other_models_are_not_limited() {
+    let ok = json!({"prompt": "a knight", "model": "klein", "size": "1024x768"});
+    assert!(prepare(ok.to_string().as_bytes(), &limited(), 7).is_ok());
+
+    let other = json!({"prompt": "a knight", "model": "guided", "size": "1536x1024"});
+    assert!(prepare(other.to_string().as_bytes(), &limited(), 7).is_ok());
+}

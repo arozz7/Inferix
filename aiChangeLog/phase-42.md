@@ -37,3 +37,18 @@ Requested by an app that uses `/v1/audio/notes` (plan: `docs/plan-phase-42-segme
 
 SAM 3 spike, the `sizes` field, the medium notes items one at a time (bpm and downbeats, several
 instruments, pitch bends), the low items, and the segmentation endpoint.
+
+## Slice 2 (done): `sizes` on `/v1/media/models`
+
+- `src/config/sizes.rs` (new): `SizeLimits` (`[media.models.sizes]`: `min_side`, `max_side`, `step`,
+  `max_pixels`, `presets`) with `allows` (the reason in words), `check` (startup) and `describe`.
+- `MediaModel.sizes`; `MediaConfig::check` refuses limits that contradict each other or presets
+  the limits would refuse; `images.rs` checks every generation and edit against the model's
+  limits; `catalog.rs` lists `sizes` for every image model (the server-wide limits when the
+  table is absent).
+- Tests: `config/media_tests.rs` (defaults, reading the table, refusals with reasons, startup
+  checks), `catalog_tests.rs`, `images_tests.rs`.
+- README: "Picture sizes" section and the `/v1/media/models` example.
+
+Behavior change: none without a `[media.models.sizes]` table; the catalog entry of an image model
+gains a `sizes` object.
