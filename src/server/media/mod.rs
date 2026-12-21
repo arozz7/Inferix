@@ -57,6 +57,8 @@ pub(crate) mod notes_patch;
 #[cfg(test)]
 mod notes_patch_tests;
 pub(crate) mod notes_process;
+pub(crate) mod notes_rate;
+pub(crate) mod notes_voices;
 pub(crate) mod picture_program;
 mod png_clean;
 #[cfg(test)]

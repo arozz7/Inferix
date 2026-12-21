@@ -124,6 +124,7 @@ fn a_note_still_ringing_when_the_edit_begins_is_played() {
         end,
         pitch: 60,
         velocity: 100,
+        bends: vec![],
     };
     let notes = vec![
         note(2.0, 3.0),
@@ -197,6 +198,7 @@ fn drum_notes_have_to_be_in_the_general_midi_drum_range() {
         end: 0.2,
         pitch,
         velocity: 100,
+        bends: vec![],
     };
     assert!(check_drum_pitches(&[hit(27), hit(36), hit(38), hit(87)]).is_ok());
     let low = check_drum_pitches(&[hit(36), hit(26)]).unwrap_err();
@@ -315,4 +317,39 @@ fn the_number_of_tracks_and_of_notes_is_limited() {
     assert!(parts_of(None, None, Some(&two))
         .unwrap_err()
         .contains("20000"));
+}
+
+#[test]
+fn a_note_may_bend_and_is_sent_back_without_bends_when_it_does_not() {
+    let notes = parse_notes(
+        br#"[{"start": 0, "end": 1, "pitch": 60, "bends": [0, 0.5, -1.25]},
+            {"start": 1, "end": 2, "pitch": 62}]"#,
+    )
+    .unwrap();
+    assert_eq!(notes[0].bends, [0.0, 0.5, -1.25]);
+    assert!(notes[1].bends.is_empty());
+
+    let sent = serde_json::to_value(&notes).unwrap();
+    assert_eq!(sent[0]["bends"], serde_json::json!([0.0, 0.5, -1.25]));
+    assert!(sent[1].get("bends").is_none(), "{sent}");
+}
+
+#[test]
+fn bends_beyond_what_a_synth_can_play_are_refused() {
+    let note =
+        |bends: &str| format!(r#"[{{"start": 0, "end": 1, "pitch": 60, "bends": {bends}}}]"#);
+    assert!(parse_notes(note("[12, -12]").as_bytes()).is_ok());
+    assert!(parse_notes(note("[12.5]").as_bytes())
+        .unwrap_err()
+        .contains("bends"));
+    assert!(parse_notes(note("[\"up\"]").as_bytes()).is_err());
+    let many = vec!["0"; 2_001].join(",");
+    assert!(parse_notes(note(&format!("[{many}]")).as_bytes()).is_err());
+}
+
+#[test]
+fn a_drum_is_not_bent() {
+    let tracks = r#"[{"instrument": "drums", "notes": [{"start": 0, "end": 0.2, "pitch": 36, "bends": [1, 2]}]}]"#;
+    let parts = parts_of(None, None, Some(tracks)).unwrap();
+    assert!(parts[0].notes[0].bends.is_empty());
 }

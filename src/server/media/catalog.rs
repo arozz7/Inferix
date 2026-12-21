@@ -10,7 +10,10 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::kokoro_voices::offered;
-use super::notes_process;
+use super::music_clip::MAX_SECONDS;
+use super::notes_patch::{MAX_BEND, MAX_BENDS, MAX_NOTES, MAX_TRACKS};
+use super::notes_process::{self, MAX_MIDI_BYTES};
+use super::notes_rate;
 use super::reflection;
 use super::speech::{KOKORO, POCKET, ZIPVOICE};
 use super::speech_voices as library;
@@ -174,6 +177,9 @@ pub(crate) fn build(
             "id": notes_process::MODEL, "type": "notes", "supports_edit": true,
             "license": notes_process::LICENSE, "parts": notes_process::PARTS,
             "output_formats": ["wav", "ogg"],
+            "sample_rates": notes_rate::RATES,
+            "soundfonts": media.music.notes.soundfont_names(),
+            "limits": notes_limits(),
         }));
     }
     let speech = &media.speech;
@@ -245,5 +251,17 @@ fn video_entry(model: &MediaModel, media: &MediaConfig) -> Value {
         "fps": limits.fps,
         "output_formats": formats,
         "steps": steps,
+    })
+}
+
+/// What one `/v1/audio/notes` or `/v1/audio/midi` request may hold.
+fn notes_limits() -> serde_json::Value {
+    json!({
+        "max_notes": MAX_NOTES,
+        "max_tracks": MAX_TRACKS,
+        "max_bends_per_note": MAX_BENDS,
+        "max_bend_semitones": MAX_BEND,
+        "max_audio_seconds": MAX_SECONDS,
+        "max_midi_bytes": MAX_MIDI_BYTES,
     })
 }

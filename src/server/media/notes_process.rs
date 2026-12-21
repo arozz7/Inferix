@@ -25,6 +25,9 @@ pub(crate) const LICENSE: &str = "Apache-2.0";
 /// What can be listened for in a track.
 pub(crate) const PARTS: [&str; 3] = ["melody", "bass", "all"];
 
+/// The largest MIDI file that is read.
+pub(crate) const MAX_MIDI_BYTES: usize = 1 << 20;
+
 static ONE_AT_A_TIME: Semaphore = Semaphore::const_new(1);
 
 /// An estimate of a recording's beats, in seconds from its start. The bar lines are a guess:
@@ -96,11 +99,32 @@ pub(crate) async fn transcribe(config: &NotesConfig, track: &Pcm, part: &str) ->
     })
 }
 
+/// The instruments of a MIDI file, as the JSON list of `tracks` that a request takes: the
+/// notes in seconds, a drum part as `drums` and any other by its program number.
+pub(crate) async fn midi_tracks(config: &NotesConfig, midi: Bytes) -> Result<String> {
+    let _turn = ONE_AT_A_TIME.acquire().await?;
+    let folder = JobFolder::new().await?;
+    let input = folder.write("input.mid", midi.to_vec()).await?;
+    let out = folder.path.join("tracks.json");
+    let args = [
+        "midi".into(),
+        "--input".into(),
+        input.display().to_string(),
+        "--out".into(),
+        out.display().to_string(),
+    ];
+    run(config, &folder.path, &args).await?;
+    tokio::fs::read_to_string(&out)
+        .await
+        .context("no tracks were written")
+}
+
 /// Play each part's notes with its voice (a General MIDI program, or a drum kit), mixed into
 /// audio of the same shape as `like`.
 pub(crate) async fn render(
     config: &NotesConfig,
     like: &Pcm,
+    soundfont: &Path,
     window: Window,
     parts: Vec<Part>,
 ) -> Result<Pcm> {
@@ -124,10 +148,6 @@ pub(crate) async fn render(
     let request = folder
         .write("request.json", serde_json::to_vec(&request)?)
         .await?;
-    let soundfont = config
-        .soundfont
-        .as_deref()
-        .context("soundfont is not set")?;
     let out = folder.path.join("notes.wav");
     let args = [
         "render".into(),

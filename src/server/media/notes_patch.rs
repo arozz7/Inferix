@@ -34,7 +34,14 @@ const SILENT: f64 = 100.0;
 /// The notes are turned up or down by this factor at most (12 dB).
 const MAX_GAIN: f64 = 4.0;
 
-/// One note: when it sounds, in seconds, and its MIDI pitch and velocity.
+/// Most bend values for one note.
+pub(crate) const MAX_BENDS: usize = 2_000;
+/// The furthest a note can be bent, up or down, in semitones.
+pub(crate) const MAX_BEND: f64 = 12.0;
+
+/// One note: when it sounds, in seconds, and its MIDI pitch and velocity. `bends` is the pitch
+/// in semitones above or below the note, at evenly spaced moments from its start to its end.
+/// It is left out when the note does not bend.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Note {
     pub start: f64,
@@ -42,293 +49,15 @@ pub(crate) struct Note {
     pub pitch: u8,
     #[serde(default = "default_velocity")]
     pub velocity: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bends: Vec<f64>,
 }
 
 fn default_velocity() -> u8 {
     100
 }
 
-/// The instruments that have a name, with their General MIDI program numbers.
-const INSTRUMENTS: [(&str, u8); 20] = [
-    ("piano", 0),
-    ("electric-piano", 4),
-    ("harpsichord", 6),
-    ("glockenspiel", 9),
-    ("music-box", 10),
-    ("vibraphone", 11),
-    ("marimba", 12),
-    ("bells", 14),
-    ("organ", 19),
-    ("guitar", 24),
-    ("electric-guitar", 27),
-    ("bass", 32),
-    ("electric-bass", 33),
-    ("violin", 40),
-    ("cello", 42),
-    ("strings", 48),
-    ("trumpet", 56),
-    ("sax", 65),
-    ("flute", 73),
-    ("synth", 80),
-];
-
-/// The General MIDI instruments, by program number, in groups of eight.
-const GENERAL_MIDI: [&str; 128] = [
-    "Acoustic Grand Piano",
-    "Bright Acoustic Piano",
-    "Electric Grand Piano",
-    "Honky-tonk Piano",
-    "Electric Piano 1",
-    "Electric Piano 2",
-    "Harpsichord",
-    "Clavinet",
-    "Celesta",
-    "Glockenspiel",
-    "Music Box",
-    "Vibraphone",
-    "Marimba",
-    "Xylophone",
-    "Tubular Bells",
-    "Dulcimer",
-    "Drawbar Organ",
-    "Percussive Organ",
-    "Rock Organ",
-    "Church Organ",
-    "Reed Organ",
-    "Accordion",
-    "Harmonica",
-    "Tango Accordion",
-    "Nylon Guitar",
-    "Steel Guitar",
-    "Jazz Guitar",
-    "Clean Electric Guitar",
-    "Muted Electric Guitar",
-    "Overdriven Guitar",
-    "Distortion Guitar",
-    "Guitar Harmonics",
-    "Acoustic Bass",
-    "Fingered Bass",
-    "Picked Bass",
-    "Fretless Bass",
-    "Slap Bass 1",
-    "Slap Bass 2",
-    "Synth Bass 1",
-    "Synth Bass 2",
-    "Violin",
-    "Viola",
-    "Cello",
-    "Contrabass",
-    "Tremolo Strings",
-    "Pizzicato Strings",
-    "Orchestral Harp",
-    "Timpani",
-    "String Ensemble 1",
-    "String Ensemble 2",
-    "Synth Strings 1",
-    "Synth Strings 2",
-    "Choir Aahs",
-    "Voice Oohs",
-    "Synth Voice",
-    "Orchestra Hit",
-    "Trumpet",
-    "Trombone",
-    "Tuba",
-    "Muted Trumpet",
-    "French Horn",
-    "Brass Section",
-    "Synth Brass 1",
-    "Synth Brass 2",
-    "Soprano Sax",
-    "Alto Sax",
-    "Tenor Sax",
-    "Baritone Sax",
-    "Oboe",
-    "English Horn",
-    "Bassoon",
-    "Clarinet",
-    "Piccolo",
-    "Flute",
-    "Recorder",
-    "Pan Flute",
-    "Blown Bottle",
-    "Shakuhachi",
-    "Whistle",
-    "Ocarina",
-    "Square Lead",
-    "Sawtooth Lead",
-    "Calliope Lead",
-    "Chiff Lead",
-    "Charang Lead",
-    "Voice Lead",
-    "Fifths Lead",
-    "Bass and Lead",
-    "New Age Pad",
-    "Warm Pad",
-    "Polysynth Pad",
-    "Choir Pad",
-    "Bowed Pad",
-    "Metallic Pad",
-    "Halo Pad",
-    "Sweep Pad",
-    "Rain FX",
-    "Soundtrack FX",
-    "Crystal FX",
-    "Atmosphere FX",
-    "Brightness FX",
-    "Goblins FX",
-    "Echoes FX",
-    "Sci-fi FX",
-    "Sitar",
-    "Banjo",
-    "Shamisen",
-    "Koto",
-    "Kalimba",
-    "Bagpipe",
-    "Fiddle",
-    "Shanai",
-    "Tinkle Bell",
-    "Agogo",
-    "Steel Drums",
-    "Woodblock",
-    "Taiko Drum",
-    "Melodic Tom",
-    "Synth Drum",
-    "Reverse Cymbal",
-    "Guitar Fret Noise",
-    "Breath Noise",
-    "Seashore",
-    "Bird Tweet",
-    "Telephone Ring",
-    "Helicopter",
-    "Applause",
-    "Gunshot",
-];
-
-/// The names of the 16 groups of eight General MIDI instruments.
-const GROUPS: [&str; 16] = [
-    "Piano",
-    "Chromatic Percussion",
-    "Organ",
-    "Guitar",
-    "Bass",
-    "Strings",
-    "Ensemble",
-    "Brass",
-    "Reed",
-    "Pipe",
-    "Synth Lead",
-    "Synth Pad",
-    "Synth Effects",
-    "Ethnic",
-    "Percussive",
-    "Sound Effects",
-];
-
-/// The bank of a SoundFont that holds the General MIDI drum kits.
-pub(crate) const DRUM_BANK: u16 = 128;
-
-/// The drum kits that have a name, with their General MIDI kit (program) numbers.
-const DRUM_KITS: [(&str, u8); 7] = [
-    ("drums", 0),
-    ("drums-room", 8),
-    ("drums-power", 16),
-    ("drums-electronic", 24),
-    ("drums-jazz", 32),
-    ("drums-brush", 40),
-    ("drums-orchestra", 48),
-];
-
-/// The lowest and highest pitch that is a drum in the General MIDI drum map.
-const DRUM_PITCHES: std::ops::RangeInclusive<u8> = 27..=87;
-
-/// What plays the notes: a program on a bank of the SoundFont. Bank 128 holds the drum kits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Voice {
-    pub bank: u16,
-    pub program: u8,
-}
-
-impl Voice {
-    /// Whether this is a drum kit, whose pitches name drums and not notes.
-    pub(crate) fn is_drums(&self) -> bool {
-        self.bank == DRUM_BANK
-    }
-}
-
-/// The voice for `instrument`: a drum kit name, an instrument name, or a General MIDI program
-/// number. The error is for the client.
-pub(crate) fn voice_for(instrument: &str) -> Result<Voice, String> {
-    if let Some((_, kit)) = DRUM_KITS.iter().find(|(name, _)| *name == instrument) {
-        return Ok(Voice {
-            bank: DRUM_BANK,
-            program: *kit,
-        });
-    }
-    if let Some((_, program)) = INSTRUMENTS.iter().find(|(name, _)| *name == instrument) {
-        return Ok(Voice {
-            bank: 0,
-            program: *program,
-        });
-    }
-    match instrument.parse::<u8>() {
-        Ok(program) if program < 128 => Ok(Voice { bank: 0, program }),
-        _ => {
-            let names: Vec<_> = INSTRUMENTS
-                .iter()
-                .map(|(name, _)| *name)
-                .chain(DRUM_KITS.iter().map(|(name, _)| *name))
-                .collect();
-            Err(format!(
-                "`instrument` must be a General MIDI program from 0 to 127, or one of: {}",
-                names.join(", ")
-            ))
-        }
-    }
-}
-
-/// Everything `instrument` can be, for a picker: every General MIDI program (with its group
-/// and the short name that can be sent in its place, when it has one), and the drum kits.
-pub(crate) fn instrument_list() -> serde_json::Value {
-    let programs: Vec<_> = GENERAL_MIDI
-        .iter()
-        .enumerate()
-        .map(|(program, name)| {
-            let alias = INSTRUMENTS.iter().find(|(_, p)| usize::from(*p) == program);
-            serde_json::json!({
-                "program": program,
-                "name": name,
-                "group": GROUPS[program / 8],
-                "alias": alias.map(|(alias, _)| alias),
-            })
-        })
-        .collect();
-    let drums: Vec<_> = DRUM_KITS
-        .iter()
-        .map(|(name, kit)| serde_json::json!({"name": name, "kit": kit}))
-        .collect();
-    serde_json::json!({
-        "object": "audio.instruments",
-        "instruments": programs,
-        "drum_kits": drums,
-        "drum_pitches": {"from": DRUM_PITCHES.start(), "to": DRUM_PITCHES.end()},
-    })
-}
-
-/// Drum notes name a drum by pitch (36 is the bass drum, 38 the snare): outside the General
-/// MIDI drum map there is nothing to play. The error is for the client.
-pub(crate) fn check_drum_pitches(notes: &[Note]) -> Result<(), String> {
-    match notes
-        .iter()
-        .position(|note| !DRUM_PITCHES.contains(&note.pitch))
-    {
-        None => Ok(()),
-        Some(index) => Err(format!(
-            "note {index}: a drum `pitch` must be from {} to {} (36 is the bass drum, 38 the snare)",
-            DRUM_PITCHES.start(),
-            DRUM_PITCHES.end()
-        )),
-    }
-}
+pub(crate) use super::notes_voices::{check_drum_pitches, instrument_list, voice_for, Voice};
 
 /// Silence `length` seconds long, to play notes over when there is no recording.
 pub(crate) fn blank(length: f64) -> Result<Pcm, String> {
@@ -368,6 +97,13 @@ fn check_notes(notes: &[Note]) -> Result<(), String> {
         if note.pitch > 127 || !(1..=127).contains(&note.velocity) {
             return Err(format!(
                 "note {index}: `pitch` must be from 0 to 127 and `velocity` from 1 to 127"
+            ));
+        }
+        let bent = note.bends.len() <= MAX_BENDS && note.bends.iter().all(|b| b.abs() <= MAX_BEND);
+        if !bent {
+            return Err(format!(
+                "note {index}: `bends` must be at most {MAX_BENDS} numbers, each from -{MAX_BEND} \
+                 to {MAX_BEND} (semitones)"
             ));
         }
     }
@@ -417,9 +153,13 @@ pub(crate) fn parts_of(
         }
         (Some(_), None, None) => return Err("`instrument` is required".into()),
     };
-    for (index, part) in parts.iter().enumerate() {
+    let count = parts.len();
+    let mut parts = parts;
+    for (index, part) in parts.iter_mut().enumerate() {
         if part.voice.is_drums() {
-            check_drum_pitches(&part.notes).map_err(|e| label(index, parts.len(), e))?;
+            check_drum_pitches(&part.notes).map_err(|e| label(index, count, e))?;
+            // A drum is struck, not bent.
+            part.notes.iter_mut().for_each(|note| note.bends.clear());
         }
     }
     Ok(parts)

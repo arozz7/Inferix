@@ -2,7 +2,8 @@
 //! (`[media.music.musicgen]`). Stable Audio Open is offered for music too, where
 //! `[media.sfx]` sets it up.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,9 @@ pub struct MusicConfig {
     pub notes: NotesConfig,
 }
 
+/// The name of the SoundFont in `soundfont`.
+pub const DEFAULT_SOUNDFONT: &str = "default";
+
 /// Note-by-note editing, through a Python script run once for each request, on the CPU.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -28,6 +32,9 @@ pub struct NotesConfig {
     pub python: Option<PathBuf>,
     /// Full path of the General MIDI SoundFont (`.sf2`) that plays edited notes.
     pub soundfont: Option<PathBuf>,
+    /// More SoundFonts a request can choose by name (`soundfont=<name>`), as `name = "path"`.
+    /// The one in `soundfont` is always there, as `default`.
+    pub soundfonts: BTreeMap<String, PathBuf>,
     /// The script that runs both.
     pub script: PathBuf,
     /// Longest wait for one request.
@@ -39,6 +46,7 @@ impl Default for NotesConfig {
         Self {
             python: None,
             soundfont: None,
+            soundfonts: BTreeMap::new(),
             script: PathBuf::from("scripts/media/notes.py"),
             timeout_secs: 300,
         }
@@ -49,6 +57,35 @@ impl NotesConfig {
     /// Is there a Python to run and a SoundFont for it?
     pub fn is_configured(&self) -> bool {
         self.python.is_some() && self.soundfont.is_some()
+    }
+
+    /// The names a request can give for `soundfont`, `default` first.
+    pub fn soundfont_names(&self) -> Vec<&str> {
+        std::iter::once(DEFAULT_SOUNDFONT)
+            .chain(
+                self.soundfonts
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|name| *name != DEFAULT_SOUNDFONT),
+            )
+            .collect()
+    }
+
+    /// The file of the SoundFont called `name` (`default`, or none given, is `soundfont`).
+    /// The error is for the client.
+    pub fn soundfont_named(&self, name: Option<&str>) -> Result<&Path, String> {
+        let name = name.map(str::trim).unwrap_or(DEFAULT_SOUNDFONT);
+        let file = if name == DEFAULT_SOUNDFONT {
+            self.soundfont.as_deref()
+        } else {
+            self.soundfonts.get(name).map(PathBuf::as_path)
+        };
+        file.ok_or_else(|| {
+            format!(
+                "`soundfont` must be one of: {}",
+                self.soundfont_names().join(", ")
+            )
+        })
     }
 }
 
@@ -164,5 +201,51 @@ impl MusicGenConfig {
     /// Is there a Python to run and a model for it?
     pub fn is_configured(&self) -> bool {
         self.python.is_some() && self.model_dir.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn notes() -> NotesConfig {
+        let mut notes = NotesConfig {
+            soundfont: Some("general.sf2".into()),
+            ..NotesConfig::default()
+        };
+        notes.soundfonts.insert("piano".into(), "grand.sf2".into());
+        notes
+            .soundfonts
+            .insert("default".into(), "ignored.sf2".into());
+        notes
+    }
+
+    #[test]
+    fn the_default_soundfont_is_the_one_in_soundfont_whatever_the_table_says() {
+        let notes = notes();
+        assert_eq!(notes.soundfont_named(None), Ok(Path::new("general.sf2")));
+        assert_eq!(
+            notes.soundfont_named(Some(" default ")),
+            Ok(Path::new("general.sf2"))
+        );
+        assert_eq!(notes.soundfont_names(), ["default", "piano"]);
+    }
+
+    #[test]
+    fn another_soundfont_is_chosen_by_name_and_an_unknown_one_lists_the_names() {
+        let notes = notes();
+        assert_eq!(
+            notes.soundfont_named(Some("piano")),
+            Ok(Path::new("grand.sf2"))
+        );
+        let error = notes.soundfont_named(Some("organ")).unwrap_err();
+        assert!(error.contains("default, piano"), "{error}");
+    }
+
+    #[test]
+    fn soundfonts_are_read_from_a_table() {
+        let notes: NotesConfig =
+            toml::from_str("soundfont = \"a.sf2\"\n[soundfonts]\nretro = \"b.sf2\"\n").unwrap();
+        assert_eq!(notes.soundfont_named(Some("retro")), Ok(Path::new("b.sf2")));
     }
 }

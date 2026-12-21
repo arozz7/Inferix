@@ -3,6 +3,7 @@
 //! within seconds, so neither is a job.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use anyhow::Result;
 use axum::body::Bytes;
@@ -22,7 +23,8 @@ use crate::server::media::music_upload::decode;
 use crate::server::media::notes_patch::{
     blank, instrument_list, parts_of, splice, Note, Part, Window,
 };
-use crate::server::media::notes_process::{self, Tempo, LICENSE, MODEL, PARTS};
+use crate::server::media::notes_process::{self, Tempo, LICENSE, MAX_MIDI_BYTES, MODEL, PARTS};
+use crate::server::media::notes_rate::{at_rate, parse_rate};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::AppState;
 
@@ -88,7 +90,7 @@ pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
     let Some((config, ffmpeg)) = set_up(&state.base_config.media) else {
         return not_configured();
     };
-    let request = match read_replay(form, &ffmpeg).await {
+    let request = match read_replay(form, &ffmpeg, &config).await {
         Ok(request) => request,
         Err(message) => return invalid(&message),
     };
@@ -117,13 +119,14 @@ async fn patched(config: NotesConfig, ffmpeg: Ffmpeg, request: Replay) -> Result
     let Replay {
         track,
         parts,
+        soundfont,
+        rate,
         window,
         format,
     } = request;
-    let played = notes_process::render(&config, &track, window, parts).await?;
-    let edited =
-        tokio::task::spawn_blocking(move || music_loop::write(&splice(&track, &played, window)))
-            .await?;
+    let played = notes_process::render(&config, &track, &soundfont, window, parts).await?;
+    let spliced = tokio::task::spawn_blocking(move || splice(&track, &played, window)).await?;
+    let edited = music_loop::write(&at_rate(&ffmpeg, spliced, rate).await?);
     match format {
         Format::Wav => Ok(edited.into()),
         Format::Ogg => ffmpeg.to_ogg_audio(edited.into()).await,
@@ -139,6 +142,8 @@ struct Transcription {
 struct Replay {
     track: Pcm,
     parts: Vec<Part>,
+    soundfont: PathBuf,
+    rate: u32,
     window: Window,
     format: Format,
 }
@@ -190,7 +195,7 @@ fn source_of(has_audio: bool, length: Option<&str>) -> Result<Source, String> {
     }
 }
 
-async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
+async fn read_replay(form: Form, ffmpeg: &Ffmpeg, config: &NotesConfig) -> Result<Replay, String> {
     let mut fields = Fields::read(
         form,
         &[
@@ -199,17 +204,33 @@ async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
             "notes",
             "instrument",
             "tracks",
+            "midi",
+            "soundfont",
+            "sample_rate",
             "start",
             "end",
             "format",
         ],
     )
     .await?;
+    let tracks = match fields.file("midi") {
+        None => fields.text("tracks")?,
+        Some(midi) => {
+            if fields.has("notes") || fields.has("instrument") || fields.has("tracks") {
+                return Err("send `midi` alone, without `notes`, `instrument` or `tracks`".into());
+            }
+            Some(midi_to_tracks(config, midi).await?)
+        }
+    };
     let parts = parts_of(
         fields.text("notes")?.as_deref(),
         fields.text("instrument")?.as_deref(),
-        fields.text("tracks")?.as_deref(),
+        tracks.as_deref(),
     )?;
+    let soundfont = config
+        .soundfont_named(fields.text("soundfont")?.as_deref())?
+        .to_path_buf();
+    let rate = parse_rate(fields.text("sample_rate")?.as_deref())?;
     let format = match fields.text("format")?.as_deref() {
         None | Some("wav") => Format::Wav,
         Some("ogg") => Format::Ogg,
@@ -235,7 +256,23 @@ async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
         window,
         track,
         parts,
+        soundfont,
+        rate,
         format,
+    })
+}
+
+/// The tracks in an uploaded MIDI file, as the JSON `tracks` takes. The error is for the client.
+async fn midi_to_tracks(config: &NotesConfig, midi: Bytes) -> Result<String, String> {
+    if midi.len() > MAX_MIDI_BYTES {
+        return Err(format!("`midi` may be at most {MAX_MIDI_BYTES} bytes"));
+    }
+    if !midi.starts_with(b"MThd") {
+        return Err("`midi` is not a MIDI file".into());
+    }
+    notes_process::midi_tracks(config, midi).await.map_err(|e| {
+        tracing::error!(error = %format!("{e:#}"), "reading a MIDI file failed");
+        "`midi` could not be read as a MIDI file".to_string()
     })
 }
 
@@ -294,6 +331,11 @@ impl Fields {
                 .map(Some)
                 .map_err(|_| format!("`{name}` must be a number of seconds")),
         }
+    }
+
+    /// An uploaded file, taken out of the form.
+    fn file(&mut self, name: &str) -> Option<Bytes> {
+        self.0.remove(name)
     }
 
     fn has(&self, name: &str) -> bool {
@@ -413,6 +455,7 @@ mod tests {
             end: 1.0,
             pitch: 40,
             velocity: 71,
+            bends: vec![],
         }];
         let tempo = Tempo {
             bpm: 120.0,

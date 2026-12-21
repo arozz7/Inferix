@@ -2,8 +2,8 @@ use serde_json::{json, Value};
 
 use super::catalog::{build, parse_smi, GpuMemory};
 use crate::config::{
-    KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, ReflectionConfig, SfxConfig,
-    SpeechConfig, VoiceDesignConfig,
+    KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, MusicConfig, NotesConfig,
+    ReflectionConfig, SfxConfig, SpeechConfig, VoiceDesignConfig,
 };
 
 fn images() -> MediaConfig {
@@ -354,4 +354,37 @@ fn segmentation_is_listed_when_it_is_set_up() {
     assert_eq!(entry["license"], "SAM License");
     assert_eq!(entry["prompts"], json!(["name", "box", "point"]));
     assert_eq!(entry["outputs"], json!(["edit-mask", "matte", "json"]));
+}
+
+#[test]
+fn note_editing_lists_its_limits_rates_and_soundfonts() {
+    let mut notes = NotesConfig {
+        python: Some("python".into()),
+        soundfont: Some("general.sf2".into()),
+        ..NotesConfig::default()
+    };
+    notes.soundfonts.insert("retro".into(), "retro.sf2".into());
+    let media = MediaConfig {
+        ffmpeg_path: Some("ffmpeg".into()),
+        music: MusicConfig {
+            notes,
+            ..MusicConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    let catalog = build(&media, None, None);
+
+    let model = &catalog["available_models"][0];
+    assert_eq!(model["type"], "notes");
+    assert_eq!(model["soundfonts"], json!(["default", "retro"]));
+    assert_eq!(
+        model["sample_rates"],
+        json!([22050, 24000, 32000, 44100, 48000])
+    );
+    assert_eq!(model["limits"]["max_notes"], 20_000);
+    assert_eq!(model["limits"]["max_tracks"], 16);
+    assert_eq!(model["limits"]["max_audio_seconds"], 600.0);
+    assert_eq!(model["limits"]["max_midi_bytes"], 1_048_576);
+    assert_eq!(model["limits"]["max_bend_semitones"], 12.0);
 }
