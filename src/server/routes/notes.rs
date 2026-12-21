@@ -19,7 +19,9 @@ use crate::server::media::music::Format;
 use crate::server::media::music_clip::MAX_SECONDS;
 use crate::server::media::music_loop::{self, Pcm};
 use crate::server::media::music_upload::decode;
-use crate::server::media::notes_patch::{blank, parts_of, splice, Note, Part, Window};
+use crate::server::media::notes_patch::{
+    blank, instrument_list, parts_of, splice, Note, Part, Window,
+};
 use crate::server::media::notes_process::{self, Tempo, LICENSE, MODEL, PARTS};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::AppState;
@@ -69,6 +71,14 @@ fn midi_body(part: &str, seconds: f64, notes: &[Note], tempo: Option<&Tempo>) ->
         "notes": notes,
         "tempo": tempo,
     })
+}
+
+/// `GET /v1/audio/notes/instruments`: what `instrument` can be.
+pub async fn instruments(State(state): State<AppState>) -> Response {
+    if !state.base_config.media.music.notes.is_configured() {
+        return not_configured();
+    }
+    Json(instrument_list()).into_response()
 }
 
 /// `POST /v1/audio/notes`: a track in `audio`, with `notes` and `instrument` (or `tracks`, to
@@ -422,6 +432,23 @@ mod tests {
 
         let without = midi_body("bass", 12.5, &notes, None);
         assert_eq!(without["tempo"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn the_instrument_list_names_every_program_group_and_kit() {
+        let list = instrument_list();
+        let all = list["instruments"].as_array().unwrap();
+        assert_eq!(all.len(), 128);
+        assert_eq!(all[0]["name"], "Acoustic Grand Piano");
+        assert_eq!(all[0]["alias"], "piano");
+        assert_eq!(all[0]["group"], "Piano");
+        assert_eq!(all[32]["alias"], "bass");
+        assert_eq!(all[127]["name"], "Gunshot");
+        assert_eq!(all[127]["group"], "Sound Effects");
+        assert_eq!(all[2]["alias"], serde_json::Value::Null);
+        assert_eq!(list["drum_kits"][0], json!({"name": "drums", "kit": 0}));
+        assert_eq!(list["drum_kits"].as_array().unwrap().len(), 7);
+        assert_eq!(list["drum_pitches"], json!({"from": 27, "to": 87}));
     }
 
     #[test]

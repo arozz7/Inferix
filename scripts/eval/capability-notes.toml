@@ -138,6 +138,17 @@ basis = "the only model; tried on window photographs, a 1024 px photograph takes
 strengths = ["Apache-2.0"]
 caveats = ["takes the GPU; chat waits"]
 
+[capability."image.segment"]
+description = "The outline of a thing in a picture, found by name, box or click."
+
+[[capability."image.segment".candidates]]
+model = "sam3"
+licence = "conditional"
+seconds = 0.2
+basis = "the only model; end to end through Inferix on a dog photo: name, box and click all found the right thing, 13 s the first time (the model loads), 0.2 s after; a masked edit with the mask changed no pixel outside it"
+strengths = ["by name, box or click", "box and name agree (IoU 0.98 to 1.00)", "three candidates from part to whole for a click"]
+caveats = ["SAM License: commercial use allowed, but keep the licence text, no weapons, military or espionage use", "a click returns the part under it (a harness strap, not the dog), so ask for the whole candidate", "takes the GPU; chat waits"]
+
 [capability."video.generate"]
 description = "A clip from a prompt or a picture."
 

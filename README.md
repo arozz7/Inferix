@@ -470,6 +470,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/audio/stems` | Split a track into vocals, drums, bass and other (202); follow it at `/v1/audio/stems/jobs/{id}`, fetch each at `.../content/{stem}`, stop it at `.../cancel` (see [Stems](#stems)) |
 | `POST` | `/v1/audio/midi` | The notes in a melody or bass line, as JSON or a MIDI file (see [Note-by-note editing](#note-by-note-editing)) |
 | `POST` | `/v1/audio/notes` | A recording with some of its bars replaced by edited notes, or notes (drum kits too) played over silence with no recording (see [Note-by-note editing](#note-by-note-editing)) |
+| `GET` | `/v1/audio/notes/instruments` | Every `instrument` that can be sent: the 128 General MIDI programs (with group and short name), the drum kits and the drum pitch range |
 | `POST` | `/v1/audio/music` | Start a music job: a track, a song with lyrics or a seamless loop (202); follow it at `/v1/audio/music/jobs/{id}`, fetch the WAV or Ogg at `.../content`, stop it at `.../cancel` (see [Music](#music)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
@@ -671,7 +672,7 @@ GET /v1/recommend?capability=image.edit&licence=commercial,conditional&prefer=sp
 
 | Parameter | Meaning |
 |---|---|
-| `capability` | A name from the file: `image.generate`, `image.edit`, `image.text`, `image.upscale`, `image.reflection-removal`, `image.similarity`, `video.generate`, `video.upscale`, `speech.read-aloud`, `audio.music`, `audio.stems`, `audio.notes`, `audio.sound-effect` and `mesh.generate`. An unknown name gets 400 with the list. |
+| `capability` | A name from the file: `image.generate`, `image.edit`, `image.text`, `image.upscale`, `image.reflection-removal`, `image.segment`, `image.similarity`, `video.generate`, `video.upscale`, `speech.read-aloud`, `audio.music`, `audio.stems`, `audio.notes`, `audio.sound-effect` and `mesh.generate`. An unknown name gets 400 with the list. |
 | `licence` | Keep only these categories, comma separated (see below). Without it nothing is hidden: the app decides. |
 | `prefer` | `quality` (the order of the file, the default) or `speed` (shortest measured time first; models with no time last). |
 | `limit` | 1 to 3. |
@@ -2013,6 +2014,10 @@ curl -o beat.wav http://127.0.0.1:7432/v1/audio/notes \
 
 The reply is 4 seconds of 48 kHz stereo audio. With no recording there is no level to match,
 so the notes sound as the SoundFont plays them, scaled down only if they would clip.
+
+### Choosing an instrument
+
+`GET /v1/audio/notes/instruments` lists everything `instrument` accepts, for a picker: all 128 General MIDI programs (`program`, `name`, `group`, and `alias`, the short name such as `piano` or `bass` that can be sent instead, or `null`), the `drum_kits` (`name` and `kit` number) and the `drum_pitches` range. It answers 404 when note editing is not set up.
 
 ### Several instruments
 
