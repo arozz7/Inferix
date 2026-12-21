@@ -12,12 +12,13 @@ A new picture from words.
 
 | # | Model | Licence | Time | Basis | Notes |
 |---|---|---|---|---|---|
-| 1 | qwen-image-2.1-turbo | research-personal | 7.8 s | blind round 2, six prompts: good on five (not the sprite sheet) | best speed and quality together; caveat: Qwen Research License: not for commercial use; caveat: sprite sheet failed |
-| 2 | qwen-image-2512 | commercial | 100 s | blind rounds 1 and 2: first on four of six in round 1; mixed in round 2 | Apache-2.0; exact words in pictures; caveat: slow; caveat: extra fingers on hands; caveat: portrait slightly fake in round 2 |
-| 3 | flux2-klein-mossfet | commercial | 3.1 s | blind round 2: good on landscape, portrait and product; MOSSFET sharper in 9 of 12 pairs | fastest; Apache-2.0; caveat: wrong sign text; caveat: extra fingers on hands; caveat: sprite sheet failed |
-| 4 | ideogram-mossfet | conditional | 12 s | blind round 2: good on landscape, portrait, product and sign text | caveat: commercial use only below a revenue limit; caveat: extra fingers on hands; caveat: sprite sheet did not follow the prompt |
+| 1 | qwen-image-2512 | commercial | 100 s | blind rounds 1 to 3: first on portrait, second on landscape and best exact words; 23 of 30 in the five-way round 3 | Apache-2.0; exact words in pictures; caveat: slow; caveat: extra fingers on hands |
+| 2 | qwen-image-2.1-turbo | research-personal | 7.8 s | blind rounds 2 and 3: good on five of six in round 2; 21 of 30 in the five-way round 3 (best hands, weakest landscape) | best speed and quality together; caveat: Qwen Research License: not for commercial use; caveat: sprite sheet failed |
+| 3 | minimax-h3-image | conditional | 21 s | blind round 3, six prompts: best landscape, good sign text, third on portrait, worst hands; 18 of 30 | best landscape; 6 steps, no guidance; caveat: MiniMax H3 Image Community License: not authorised in the EU, UK, South Korea or the USA; written authorization above US$1M annual revenue; display the name on commercial products; caveat: hands came out two zoomed hands with a messy clock; caveat: sprite sheet showed 16 sprites, not a knight; caveat: 32B text encoder: first picture takes minutes to load |
+| 4 | ideogram-mossfet | conditional | 12 s | blind rounds 2 and 3: good on landscape, portrait, product and sign text; 15 of 30 in round 3 | caveat: commercial use only below a revenue limit; caveat: extra fingers on hands; caveat: sprite sheet did not follow the prompt |
+| 5 | flux2-klein-mossfet | commercial | 3.1 s | blind rounds 2 and 3: good on landscape, portrait and product in round 2; 13 of 30 in the five-way round 3 (misspelled the sign, weakest portrait) | fastest; Apache-2.0; caveat: wrong sign text; caveat: extra fingers on hands |
 
-Settings tested: qwen-image-2.1-turbo: steps 8, cfg 1, size 1024x1024; qwen-image-2512: steps 30, cfg 2.5, size 1024x1024; flux2-klein-mossfet: steps 4, cfg 1, size 1024x1024; ideogram-mossfet: steps 12, cfg 1, size 1024x1024.
+Settings tested: qwen-image-2512: steps 30, cfg 2.5, size 1024x1024; qwen-image-2.1-turbo: steps 8, cfg 1, size 1024x1024; minimax-h3-image: steps 6, cfg 1, size 1024x1024; ideogram-mossfet: steps 12, cfg 1, size 1024x1024; flux2-klein-mossfet: steps 4, cfg 1, size 1024x1024.
 
 ## image.edit
 

@@ -8,39 +8,48 @@
 description = "A new picture from words."
 
 [[capability."image.generate".candidates]]
+model = "qwen-image-2512"
+licence = "commercial"
+seconds = 100
+basis = "blind rounds 1 to 3: first on portrait, second on landscape and best exact words; 23 of 30 in the five-way round 3"
+strengths = ["Apache-2.0", "exact words in pictures"]
+caveats = ["slow", "extra fingers on hands"]
+settings = { steps = 30, cfg = 2.5, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
 model = "qwen-image-2.1-turbo"
 licence = "research-personal"
 seconds = 7.8
-basis = "blind round 2, six prompts: good on five (not the sprite sheet)"
+basis = "blind rounds 2 and 3: good on five of six in round 2; 21 of 30 in the five-way round 3 (best hands, weakest landscape)"
 strengths = ["best speed and quality together"]
 caveats = ["Qwen Research License: not for commercial use", "sprite sheet failed"]
 settings = { steps = 8, cfg = 1, size = "1024x1024" }
 
 [[capability."image.generate".candidates]]
-model = "qwen-image-2512"
-licence = "commercial"
-seconds = 100
-basis = "blind rounds 1 and 2: first on four of six in round 1; mixed in round 2"
-strengths = ["Apache-2.0", "exact words in pictures"]
-caveats = ["slow", "extra fingers on hands", "portrait slightly fake in round 2"]
-settings = { steps = 30, cfg = 2.5, size = "1024x1024" }
-
-[[capability."image.generate".candidates]]
-model = "flux2-klein-mossfet"
-licence = "commercial"
-seconds = 3.1
-basis = "blind round 2: good on landscape, portrait and product; MOSSFET sharper in 9 of 12 pairs"
-strengths = ["fastest", "Apache-2.0"]
-caveats = ["wrong sign text", "extra fingers on hands", "sprite sheet failed"]
-settings = { steps = 4, cfg = 1, size = "1024x1024" }
+model = "minimax-h3-image"
+licence = "conditional"
+seconds = 21
+basis = "blind round 3, six prompts: best landscape, good sign text, third on portrait, worst hands; 18 of 30"
+strengths = ["best landscape", "6 steps, no guidance"]
+caveats = ["MiniMax H3 Image Community License: not authorised in the EU, UK, South Korea or the USA; written authorization above US$1M annual revenue; display the name on commercial products", "hands came out two zoomed hands with a messy clock", "sprite sheet showed 16 sprites, not a knight", "32B text encoder: first picture takes minutes to load"]
+settings = { steps = 6, cfg = 1, size = "1024x1024" }
 
 [[capability."image.generate".candidates]]
 model = "ideogram-mossfet"
 licence = "conditional"
 seconds = 12
-basis = "blind round 2: good on landscape, portrait, product and sign text"
+basis = "blind rounds 2 and 3: good on landscape, portrait, product and sign text; 15 of 30 in round 3"
 caveats = ["commercial use only below a revenue limit", "extra fingers on hands", "sprite sheet did not follow the prompt"]
 settings = { steps = 12, cfg = 1, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
+model = "flux2-klein-mossfet"
+licence = "commercial"
+seconds = 3.1
+basis = "blind rounds 2 and 3: good on landscape, portrait and product in round 2; 13 of 30 in the five-way round 3 (misspelled the sign, weakest portrait)"
+strengths = ["fastest", "Apache-2.0"]
+caveats = ["wrong sign text", "extra fingers on hands"]
+settings = { steps = 4, cfg = 1, size = "1024x1024" }
 
 [capability."image.edit"]
 description = "Change one thing in a picture and keep the rest, from a reference picture."
