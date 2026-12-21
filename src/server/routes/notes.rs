@@ -22,7 +22,7 @@ use crate::server::media::music_upload::decode;
 use crate::server::media::notes_patch::{
     blank, check_drum_pitches, parse_notes, splice, voice_for, Note, Voice, Window,
 };
-use crate::server::media::notes_process::{self, LICENSE, MODEL, PARTS};
+use crate::server::media::notes_process::{self, Tempo, LICENSE, MODEL, PARTS};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::AppState;
 
@@ -50,15 +50,27 @@ pub async fn transcribe(State(state): State<AppState>, form: Form) -> Response {
     if request.as_midi {
         return file("audio/midi", "notes.mid", heard.midi);
     }
-    Json(json!({
+    Json(midi_body(
+        &request.part,
+        seconds_of(&request.track),
+        &heard.notes,
+        heard.tempo.as_ref(),
+    ))
+    .into_response()
+}
+
+/// The reply of `POST /v1/audio/midi` for the notes heard. `tempo` is an estimate of the beats
+/// and bar lines, and `null` when the recording has no clear beat.
+fn midi_body(part: &str, seconds: f64, notes: &[Note], tempo: Option<&Tempo>) -> serde_json::Value {
+    json!({
         "object": "audio.midi",
         "model": MODEL,
         "license": LICENSE,
-        "part": request.part,
-        "duration_seconds": seconds_of(&request.track),
-        "notes": heard.notes,
-    }))
-    .into_response()
+        "part": part,
+        "duration_seconds": seconds,
+        "notes": notes,
+        "tempo": tempo,
+    })
 }
 
 /// `POST /v1/audio/notes`: a track in `audio`, with `notes`, `instrument`, `start` and `end`;
@@ -384,6 +396,34 @@ mod tests {
             .unwrap()
             .optional_seconds("start")
             .is_err());
+    }
+
+    #[test]
+    fn the_midi_reply_carries_the_tempo_or_null() {
+        let notes = vec![Note {
+            start: 0.5,
+            end: 1.0,
+            pitch: 40,
+            velocity: 71,
+        }];
+        let tempo = Tempo {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beats: vec![0.5, 1.0],
+            downbeats: vec![0.5],
+            estimated: true,
+        };
+
+        let with = midi_body("bass", 12.5, &notes, Some(&tempo));
+        assert_eq!(with["tempo"]["bpm"], 120.0);
+        assert_eq!(with["tempo"]["downbeats"], json!([0.5]));
+        assert_eq!(with["tempo"]["estimated"], true);
+        assert_eq!(with["notes"][0]["pitch"], 40);
+        assert_eq!(with["part"], "bass");
+        assert_eq!(with["duration_seconds"], 12.5);
+
+        let without = midi_body("bass", 12.5, &notes, None);
+        assert_eq!(without["tempo"], serde_json::Value::Null);
     }
 
     #[test]
