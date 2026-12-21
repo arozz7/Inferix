@@ -37,3 +37,23 @@ Requested by an app that uses `/v1/audio/notes` (plan: `docs/plan-phase-42-segme
 
 SAM 3 spike, the `sizes` field, the medium notes items one at a time (bpm and downbeats, several
 instruments, pitch bends), the low items, and the segmentation endpoint.
+
+## Slice 3 (done): tempo, beats and bar lines in `/v1/audio/midi`
+
+- `scripts/media/notes.py`: `estimate_tempo` (librosa): bpm from the mean beat spacing (the
+  tracker snaps beats to whole frames, so a single gap is up to 2% off), the beat times, and the
+  downbeats as every fourth beat from the loudest of the four positions. `transcribe` now writes
+  `{"notes": [...], "tempo": {...} or null}`; a failed or impossible estimate gives `null`.
+- `notes_process.rs`: `Tempo`, `read_transcript`; `Heard` carries the tempo.
+- `routes/notes.rs`: `midi_body` adds `tempo` to the reply.
+- Tests: `scripts/media/tests/test_notes_tempo.py` (5: tempo of a click track, beats on the
+  clicks, bars on the accent, bars four beats apart, silence and short clips), three in
+  `notes_process.rs` and one in `routes/notes.rs`.
+- README: the `tempo` object and its limits.
+
+Behavior change: the `/v1/audio/midi` reply gains a `tempo` field; `format=mid` is unchanged.
+
+Tried on generated music: a tavern tune 86.6 bpm, a boss track 116.2, with bar lines four beats apart; a calm piano track came back at 142 bpm, probably double its felt tempo.
+
+Risks: the bar lines are a heuristic (four beats, loudest position). A dedicated downbeat model
+would do better but is not in the notes environment.
