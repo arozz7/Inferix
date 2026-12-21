@@ -33,11 +33,6 @@ Requested by an app that uses `/v1/audio/notes` (plan: `docs/plan-phase-42-segme
   GeneralUser GS; another SoundFont without a drum bank would play silence for drum requests.
 - With no recording there is no level to match, so the notes keep the SoundFont's level.
 
-## Still to do (see the plan)
-
-SAM 3 spike, the `sizes` field, the medium notes items one at a time (bpm and downbeats, several
-instruments, pitch bends), the low items, and the segmentation endpoint.
-
 ## Slice 2 (done): `sizes` on `/v1/media/models`
 
 - `src/config/sizes.rs` (new): `SizeLimits` (`[media.models.sizes]`: `min_side`, `max_side`, `step`,
@@ -72,3 +67,40 @@ Tried on generated music: a tavern tune 86.6 bpm, a boss track 116.2, with bar l
 
 Risks: the bar lines are a heuristic (four beats, loudest position). A dedicated downbeat model
 would do better but is not in the notes environment.
+
+## Slice 4 (done): `POST /v1/images/segment`, selecting things in a picture with SAM 3
+
+- `scripts/media/segment_worker.py`: a small HTTP server that keeps SAM 3 loaded (the model for
+  names at start, the tracker for clicks and boxes on first use) and answers with masks the size
+  of the picture, best first; a name gives every instance above the threshold, a click or a box
+  gives three candidates from the part to the whole. Offline; masks only.
+- `src/config/segment.rs`: `[media.segment]` (`python`, `weights`, `worker`, `internal_port`
+  7436, timeouts, `max_instances`, `threshold`); `MediaKind::Segment`; `SEGMENT_MODEL`.
+- `src/server/media/segment_process.rs` (the worker as a child server), `media_process.rs`
+  (the `Segment` process and `segment_holder`), so the GPU slot keeps the model loaded between
+  requests and gives the GPU back to chat after the quiet period.
+- `src/server/media/segment.rs`: request checks (one of name, box or point; points and boxes inside
+  the picture; output, grow, candidate), the worker request, reading its answer, choosing the mask,
+  growing it as an exact disc (Euclidean distance transform), and the edit-mask and matte PNGs.
+- `src/server/routes/segment.rs`: the route. 404 until configured, 400 for a bad request, 422 when
+  nothing is found; the PNG carries `X-Model`, `X-License`, `X-Instances`; `output=json` returns every
+  candidate with score, box, area and matte, the model, `license` and `commercial_use`.
+- `/v1/media/models` lists `sam3` (type `segment`, prompts, outputs, licence).
+- Tests: 22 Rust (`segment_tests.rs`, `config/segment.rs`, `catalog_tests.rs`) and 6 Python
+  (`test_segment_worker.py`: 4 for the helpers, 2 that run the real model when
+  `INFERIX_TEST_SAM3` names the weights: a box and a click on a synthetic disc).
+- README: "Selecting things in a picture", the `[media.segment]` reference, endpoint row, features.
+
+Behavior change: a new endpoint and catalog entry, only when `[media.segment]` is set.
+
+Assumptions and risks: SAM 3's weights are not in the repository (Meta SAM License, see the
+registry). The masks match the picture's stored pixels, so a photo with an EXIF rotation must be
+turned upright first. The second model (clicks and boxes) adds about 2 GiB of video memory once
+loaded. Box and click candidates depend on the model's own ranking.
+
+## Still to do (see the plan)
+
+Notes: pitch bends, and the low items (instrument list,
+MIDI-file input, output sample rate, SoundFont choice, limits in the models listing).
+Segmentation: `mode=subject|background` (BiRefNet, already served by
+`/v1/images/background-removal`), and a rating of SAM 3 in `capability-notes.toml`.

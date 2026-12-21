@@ -68,6 +68,10 @@ mod reflection_tests;
 pub(crate) mod sd_process;
 #[cfg(test)]
 mod sd_process_tests;
+pub(crate) mod segment;
+pub(crate) mod segment_process;
+#[cfg(test)]
+mod segment_tests;
 pub(crate) mod sfx;
 pub(crate) mod sfx_process;
 #[cfg(test)]

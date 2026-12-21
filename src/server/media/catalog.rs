@@ -18,7 +18,7 @@ use super::stems_process;
 use super::upscale::Model as ImageUpscale;
 use super::video_upscale::{self, Model as UpscaleModel};
 use super::voice_design;
-use crate::config::{MediaConfig, MediaModel};
+use crate::config::{MediaConfig, MediaModel, SEGMENT_MODEL};
 
 /// Longest wait for `nvidia-smi`.
 const SMI_TIMEOUT: Duration = Duration::from_secs(5);
@@ -123,6 +123,14 @@ pub(crate) fn build(
             "id": ImageUpscale::KANDINSKY_ID, "type": "upscale", "supports_edit": false,
             "license": "MIT", "scales": [2, 4], "devices": ["gpu"],
             "creativity": {"min": 0, "max": 8, "default": 4},
+        }));
+    }
+    if media.segment.is_configured() {
+        models.push(json!({
+            "id": SEGMENT_MODEL, "type": "segment", "supports_edit": false,
+            "license": "SAM License",
+            "commercial_use": "yes, not for military, weapons or other uses it prohibits",
+            "prompts": ["name", "box", "point"], "outputs": ["edit-mask", "matte", "json"],
         }));
     }
     if media.similarity.is_configured() {
