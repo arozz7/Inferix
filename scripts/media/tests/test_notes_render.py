@@ -35,11 +35,14 @@ def libraries_present() -> bool:
 )
 class RenderTest(unittest.TestCase):
     def render(self, notes: list[dict], program: int, bank: int | None = None, seconds: float = 2.0):
-        import soundfile
-
         request = {"rate": RATE, "frames": int(seconds * RATE), "program": program, "notes": notes}
         if bank is not None:
             request["bank"] = bank
+        return self.play(request)
+
+    def play(self, request: dict):
+        import soundfile
+
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             (folder / "request.json").write_text(json.dumps(request), encoding="utf-8")
@@ -91,6 +94,29 @@ class RenderTest(unittest.TestCase):
 
         self.assertEqual(audio.shape, (RATE, 2))
         self.assertEqual(float(abs(audio).max()), 0.0)
+
+    def test_several_tracks_are_mixed_and_each_keeps_its_own_instrument(self) -> None:
+        bass = {"bank": 0, "program": 32, "notes": [self.hit(40)]}
+        kit = {"bank": 128, "program": 0, "notes": [self.hit(38, 0.6)]}
+        together = self.play({"rate": RATE, "frames": 2 * RATE, "tracks": [bass, kit]})
+        alone_bass = self.play({"rate": RATE, "frames": 2 * RATE, "tracks": [bass]})
+        alone_kit = self.play({"rate": RATE, "frames": 2 * RATE, "tracks": [kit]})
+
+        self.assertEqual(together.shape, (2 * RATE, 2))
+        # Before the snare the mix is the bass, and after the bass has died away the snare.
+        before = slice(0, int(0.55 * RATE))
+        self.assertLess(abs(together[before] - alone_bass[before]).max(), 1e-3)
+        self.assertGreater(abs(together[int(0.6 * RATE):]).max(), 0.05)
+        self.assertGreater(abs(alone_kit).max(), 0.05)
+
+    def test_one_track_sounds_the_same_as_the_single_instrument_form(self) -> None:
+        notes = [self.hit(60)]
+        single = self.render(notes, 0)
+        tracks = self.play(
+            {"rate": RATE, "frames": 2 * RATE, "tracks": [{"bank": 0, "program": 0, "notes": notes}]}
+        )
+
+        self.assertEqual(single.tolist(), tracks.tolist())
 
 
 if __name__ == "__main__":

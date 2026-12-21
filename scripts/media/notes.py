@@ -9,10 +9,12 @@ beats per minute, the beats and the first beat of each bar, in seconds, and is n
 recording is too short or has no clear beat.
 
 `render` plays notes with a SoundFont. The request is
-`{"rate": ..., "frames": ..., "bank": ..., "program": ..., "notes": [{"start", "end", "pitch", "velocity"}]}`,
-and the result is a 16-bit stereo WAV of exactly `frames` samples per channel. `bank` is 0 for
-the General MIDI instruments and 128 for the drum kits, whose `program` is the kit number and
-whose pitches name drums (36 is the bass drum, 38 the snare). `bank` may be left out (0).
+`{"rate": ..., "frames": ..., "tracks": [{"bank": ..., "program": ..., "notes": [{"start", "end", "pitch", "velocity"}]}]}`
+(up to 16 tracks, each on a channel of its own), and the result is a 16-bit stereo WAV of
+exactly `frames` samples per channel. `bank` is 0 for the General MIDI instruments and 128 for
+the drum kits, whose `program` is the kit number and whose pitches name drums (36 is the bass
+drum, 38 the snare). `bank` may be left out (0). A request may also be one instrument without
+`tracks`: `{"rate", "frames", "bank", "program", "notes"}`.
 
 Both run on the CPU. Needs `basic-pitch` with `onnxruntime`, `pretty_midi`, `tinysoundfont` and
 `soundfile`.
@@ -136,30 +138,32 @@ def render(args: argparse.Namespace) -> None:
 
     request = json.loads(args.request.read_text(encoding="utf-8"))
     rate, frames = request["rate"], request["frames"]
+    tracks = request.get("tracks") or [request]
     synth = tinysoundfont.Synth(samplerate=rate)
-    synth.program_select(
-        0, synth.sfload(str(args.soundfont)), request.get("bank", 0), request["program"]
-    )
+    font = synth.sfload(str(args.soundfont))
+    for channel, track in enumerate(tracks):
+        synth.program_select(channel, font, track.get("bank", 0), track["program"])
 
     # At one moment, notes that end are released before notes that begin are struck.
     events = []
-    for note in request["notes"]:
-        events.append((int(note["start"] * rate), 1, note["pitch"], note["velocity"]))
-        events.append((int(note["end"] * rate), 0, note["pitch"], 0))
+    for channel, track in enumerate(tracks):
+        for note in track["notes"]:
+            events.append((int(note["start"] * rate), 1, channel, note["pitch"], note["velocity"]))
+            events.append((int(note["end"] * rate), 0, channel, note["pitch"], 0))
     events.sort()
 
     audio = numpy.zeros((frames, 2), dtype=numpy.float32)
     now = 0
-    for at, struck, pitch, velocity in events + [(frames, None, 0, 0)]:
+    for at, struck, channel, pitch, velocity in events + [(frames, None, 0, 0, 0)]:
         at = min(at, frames)
         if at > now:
             block = numpy.frombuffer(bytes(synth.generate(at - now)), dtype=numpy.float32)
             audio[now:at] = block.reshape(-1, 2)
             now = at
         if struck == 1:
-            synth.noteon(0, pitch, velocity)
+            synth.noteon(channel, pitch, velocity)
         elif struck == 0:
-            synth.noteoff(0, pitch)
+            synth.noteoff(channel, pitch)
 
     peak = float(numpy.abs(audio).max()) if frames else 0.0
     if peak > 0.99:

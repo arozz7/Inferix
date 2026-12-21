@@ -19,9 +19,7 @@ use crate::server::media::music::Format;
 use crate::server::media::music_clip::MAX_SECONDS;
 use crate::server::media::music_loop::{self, Pcm};
 use crate::server::media::music_upload::decode;
-use crate::server::media::notes_patch::{
-    blank, check_drum_pitches, parse_notes, splice, voice_for, Note, Voice, Window,
-};
+use crate::server::media::notes_patch::{blank, parts_of, splice, Note, Part, Window};
 use crate::server::media::notes_process::{self, Tempo, LICENSE, MODEL, PARTS};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::AppState;
@@ -73,8 +71,8 @@ fn midi_body(part: &str, seconds: f64, notes: &[Note], tempo: Option<&Tempo>) ->
     })
 }
 
-/// `POST /v1/audio/notes`: a track in `audio`, with `notes`, `instrument`, `start` and `end`;
-/// optionally `format`. Without `audio`, `length` (seconds) says how long a silence to play
+/// `POST /v1/audio/notes`: a track in `audio`, with `notes` and `instrument` (or `tracks`, to
+/// play several instruments), `start` and `end`; optionally `format`. Without `audio`, `length` (seconds) says how long a silence to play
 /// the notes over, and `start` and `end` default to the whole of it.
 pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
     let Some((config, ffmpeg)) = set_up(&state.base_config.media) else {
@@ -85,9 +83,12 @@ pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
         Err(message) => return invalid(&message),
     };
     tracing::info!(
-        bank = request.voice.bank,
-        program = request.voice.program,
-        notes = request.notes.len(),
+        tracks = request.parts.len(),
+        notes = request
+            .parts
+            .iter()
+            .map(|part| part.notes.len())
+            .sum::<usize>(),
         "notes request"
     );
     let format = request.format;
@@ -105,12 +106,11 @@ pub async fn replay(State(state): State<AppState>, form: Form) -> Response {
 async fn patched(config: NotesConfig, ffmpeg: Ffmpeg, request: Replay) -> Result<Bytes> {
     let Replay {
         track,
-        notes,
-        voice,
+        parts,
         window,
         format,
     } = request;
-    let played = notes_process::render(&config, &track, voice, window, notes).await?;
+    let played = notes_process::render(&config, &track, window, parts).await?;
     let edited =
         tokio::task::spawn_blocking(move || music_loop::write(&splice(&track, &played, window)))
             .await?;
@@ -128,8 +128,7 @@ struct Transcription {
 
 struct Replay {
     track: Pcm,
-    notes: Vec<Note>,
-    voice: Voice,
+    parts: Vec<Part>,
     window: Window,
     format: Format,
 }
@@ -189,18 +188,18 @@ async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
             "length",
             "notes",
             "instrument",
+            "tracks",
             "start",
             "end",
             "format",
         ],
     )
     .await?;
-    let notes = fields.required("notes")?;
-    let notes = parse_notes(notes.as_bytes())?;
-    let voice = voice_for(&fields.required("instrument")?)?;
-    if voice.is_drums() {
-        check_drum_pitches(&notes)?;
-    }
+    let parts = parts_of(
+        fields.text("notes")?.as_deref(),
+        fields.text("instrument")?.as_deref(),
+        fields.text("tracks")?.as_deref(),
+    )?;
     let format = match fields.text("format")?.as_deref() {
         None | Some("wav") => Format::Wav,
         Some("ogg") => Format::Ogg,
@@ -225,8 +224,7 @@ async fn read_replay(form: Form, ffmpeg: &Ffmpeg) -> Result<Replay, String> {
     Ok(Replay {
         window,
         track,
-        notes,
-        voice,
+        parts,
         format,
     })
 }

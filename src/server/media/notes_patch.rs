@@ -169,6 +169,12 @@ pub(crate) fn blank(length: f64) -> Result<Pcm, String> {
 pub(crate) fn parse_notes(json: &[u8]) -> Result<Vec<Note>, String> {
     let notes: Vec<Note> = serde_json::from_slice(json)
         .map_err(|e| format!("`notes` must be a JSON list of {{start, end, pitch}}: {e}"))?;
+    check_notes(&notes)?;
+    Ok(notes)
+}
+
+/// Whether `notes` can be played. The error is for the client.
+fn check_notes(notes: &[Note]) -> Result<(), String> {
     if notes.len() > MAX_NOTES {
         return Err(format!("`notes` may hold at most {MAX_NOTES} notes"));
     }
@@ -185,7 +191,94 @@ pub(crate) fn parse_notes(json: &[u8]) -> Result<Vec<Note>, String> {
             ));
         }
     }
-    Ok(notes)
+    Ok(())
+}
+
+/// Most instruments played together in one request.
+pub(crate) const MAX_TRACKS: usize = 16;
+
+/// The notes one instrument plays.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Part {
+    pub voice: Voice,
+    pub notes: Vec<Note>,
+}
+
+/// One entry of the `tracks` list, as it is sent.
+#[derive(Deserialize)]
+struct TrackRequest {
+    instrument: String,
+    notes: Vec<Note>,
+}
+
+/// The instruments of a request and the notes each plays. Either `notes` with `instrument`
+/// (one instrument) or `tracks` (a JSON list of `{instrument, notes}`) is wanted, not both.
+/// The error is for the client.
+pub(crate) fn parts_of(
+    notes: Option<&str>,
+    instrument: Option<&str>,
+    tracks: Option<&str>,
+) -> Result<Vec<Part>, String> {
+    let parts = match (notes, instrument, tracks) {
+        (Some(notes), Some(instrument), None) => vec![Part {
+            voice: voice_for(instrument)?,
+            notes: parse_notes(notes.as_bytes())?,
+        }],
+        (None, None, Some(tracks)) => parse_tracks(tracks.as_bytes())?,
+        (_, _, Some(_)) => {
+            return Err("send `tracks`, or `notes` with `instrument`, and not both".into())
+        }
+        (None, _, None) => {
+            return Err(
+                "`notes` is required (with `instrument`), or send `tracks`: a list of \
+                 {instrument, notes}"
+                    .into(),
+            )
+        }
+        (Some(_), None, None) => return Err("`instrument` is required".into()),
+    };
+    for (index, part) in parts.iter().enumerate() {
+        if part.voice.is_drums() {
+            check_drum_pitches(&part.notes).map_err(|e| label(index, parts.len(), e))?;
+        }
+    }
+    Ok(parts)
+}
+
+fn parse_tracks(json: &[u8]) -> Result<Vec<Part>, String> {
+    let tracks: Vec<TrackRequest> = serde_json::from_slice(json)
+        .map_err(|e| format!("`tracks` must be a JSON list of {{instrument, notes}}: {e}"))?;
+    if tracks.is_empty() || tracks.len() > MAX_TRACKS {
+        return Err(format!("`tracks` must hold from 1 to {MAX_TRACKS} tracks"));
+    }
+    let total: usize = tracks.iter().map(|t| t.notes.len()).sum();
+    if total > MAX_NOTES {
+        return Err(format!(
+            "`tracks` may hold at most {MAX_NOTES} notes in all"
+        ));
+    }
+    let count = tracks.len();
+    tracks
+        .into_iter()
+        .enumerate()
+        .map(|(index, track)| {
+            let voice = voice_for(&track.instrument).map_err(|e| label(index, count, e))?;
+            check_notes(&track.notes).map_err(|e| label(index, count, e))?;
+            Ok(Part {
+                voice,
+                notes: track.notes,
+            })
+        })
+        .collect()
+}
+
+/// `message` with the track it is about, when there are several.
+fn label(index: usize, count: usize, message: String) -> String {
+    if count > 1 {
+        format!("track {index}: {message}")
+    } else {
+        message
+    }
 }
 
 /// The seconds of a recording that are to be replaced.

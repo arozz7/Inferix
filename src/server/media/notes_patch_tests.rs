@@ -2,7 +2,7 @@
 
 use super::music_loop::Pcm;
 use super::notes_patch::{
-    blank, check_drum_pitches, parse_notes, splice, voice_for, Note, Voice, Window,
+    blank, check_drum_pitches, parse_notes, parts_of, splice, voice_for, Note, Voice, Window,
 };
 
 const RATE: u32 = 1000;
@@ -239,4 +239,80 @@ fn notes_over_silence_come_out_at_the_level_they_were_played() {
     assert_eq!(result.samples.len(), silence.samples.len());
     assert_eq!(result.samples[silence.samples.len() / 2], 1234);
     assert_eq!(result.samples[0], 1234);
+}
+
+const ONE_NOTE: &str = r#"[{"start": 0, "end": 1, "pitch": 60}]"#;
+const HIGH_NOTE: &str = r#"[{"start": 0, "end": 1, "pitch": 100}]"#;
+const KICK: &str = r#"[{"start": 0, "end": 0.2, "pitch": 36}]"#;
+
+#[test]
+fn one_instrument_is_notes_with_an_instrument() {
+    let parts = parts_of(Some(ONE_NOTE), Some("piano"), None).unwrap();
+    assert_eq!(parts.len(), 1);
+    assert_eq!(
+        parts[0].voice,
+        Voice {
+            bank: 0,
+            program: 0
+        }
+    );
+    assert_eq!(parts[0].notes.len(), 1);
+}
+
+#[test]
+fn several_instruments_are_a_list_of_tracks() {
+    let tracks = format!(
+        r#"[{{"instrument": "bass", "notes": {ONE_NOTE}}}, {{"instrument": "drums", "notes": {KICK}}}]"#
+    );
+    let parts = parts_of(None, None, Some(&tracks)).unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].voice.program, 32);
+    assert!(parts[1].voice.is_drums());
+}
+
+#[test]
+fn tracks_and_single_notes_cannot_be_mixed() {
+    let tracks = format!(r#"[{{"instrument": "piano", "notes": {ONE_NOTE}}}]"#);
+    assert!(parts_of(Some(ONE_NOTE), Some("piano"), Some(&tracks)).is_err());
+    assert!(parts_of(Some(ONE_NOTE), None, Some(&tracks)).is_err());
+    assert!(parts_of(None, None, None).unwrap_err().contains("tracks"));
+    assert!(parts_of(Some(ONE_NOTE), None, None)
+        .unwrap_err()
+        .contains("`instrument`"));
+}
+
+#[test]
+fn a_bad_track_is_named_by_its_position() {
+    let tracks = format!(
+        r#"[{{"instrument": "piano", "notes": {ONE_NOTE}}}, {{"instrument": "kazoo", "notes": []}}]"#
+    );
+    assert!(parts_of(None, None, Some(&tracks))
+        .unwrap_err()
+        .starts_with("track 1:"));
+
+    let pitched_drums = format!(
+        r#"[{{"instrument": "piano", "notes": {ONE_NOTE}}}, {{"instrument": "drums", "notes": {HIGH_NOTE}}}]"#
+    );
+    let error = parts_of(None, None, Some(&pitched_drums)).unwrap_err();
+    assert!(
+        error.starts_with("track 1:") && error.contains("27 to 87"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_number_of_tracks_and_of_notes_is_limited() {
+    assert!(parts_of(None, None, Some("[]")).is_err());
+    let track = format!(r#"{{"instrument": "piano", "notes": {ONE_NOTE}}}"#);
+    let seventeen = vec![track; 17].join(",");
+    assert!(parts_of(None, None, Some(&format!("[{seventeen}]"))).is_err());
+
+    let note = r#"{"start":1,"end":2,"pitch":60}"#;
+    let half = vec![note; 10_001].join(",");
+    let two = format!(
+        r#"[{{"instrument":"piano","notes":[{half}]}},{{"instrument":"bass","notes":[{half}]}}]"#
+    );
+    assert!(parts_of(None, None, Some(&two))
+        .unwrap_err()
+        .contains("20000"));
 }
