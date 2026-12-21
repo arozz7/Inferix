@@ -161,3 +161,8 @@ Behavior change: none for requests that use none of the new fields; the notes re
 ## Still to do (see the plan)
 
 Phase 42 has nothing left. Ideas, not planned: bends for overlapping notes (a channel each), bends in the MIDI file.
+
+## Docs follow-up
+
+README: the `/v1/media/models` section now describes the notes entry (`limits`, `sample_rates`,
+`soundfonts`), so an app can read what a request may hold and choose.
