@@ -21,7 +21,7 @@ use super::stems_process;
 use super::upscale::Model as ImageUpscale;
 use super::video_upscale::{self, Model as UpscaleModel};
 use super::voice_design;
-use crate::config::{MediaConfig, MediaModel, SEGMENT_MODEL};
+use crate::config::{MediaConfig, MediaModel, BACKGROUND_LICENSE, BACKGROUND_MODEL, SEGMENT_MODEL};
 
 /// Longest wait for `nvidia-smi`.
 const SMI_TIMEOUT: Duration = Duration::from_secs(5);
@@ -134,6 +134,13 @@ pub(crate) fn build(
             "license": "SAM License",
             "commercial_use": "yes, not for military, weapons or other uses it prohibits",
             "prompts": ["name", "box", "point"], "outputs": ["edit-mask", "matte", "json"],
+        }));
+    }
+    if media.background.is_configured() {
+        models.push(json!({
+            "id": BACKGROUND_MODEL, "type": "background-removal", "supports_edit": false,
+            "license": BACKGROUND_LICENSE, "devices": ["cpu"],
+            "segment_modes": ["subject", "background"],
         }));
     }
     if media.similarity.is_configured() {

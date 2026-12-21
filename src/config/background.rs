@@ -4,6 +4,11 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// The model behind background removal, as `/v1/media/models` and the answers name it.
+pub const BACKGROUND_MODEL: &str = "birefnet-lite";
+/// Its licence.
+pub const BACKGROUND_LICENSE: &str = "MIT";
+
 /// Background removal: a small Python script, run once for each picture.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]

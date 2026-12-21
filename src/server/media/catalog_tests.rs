@@ -357,6 +357,32 @@ fn segmentation_is_listed_when_it_is_set_up() {
 }
 
 #[test]
+fn background_removal_is_listed_when_it_is_set_up() {
+    let media = MediaConfig {
+        background: crate::config::BackgroundConfig {
+            python: Some("python".into()),
+            model: Some("model.onnx".into()),
+            ..crate::config::BackgroundConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    let catalog = build(&media, None, None);
+
+    assert_eq!(
+        ids(&catalog),
+        [(
+            "birefnet-lite".to_string(),
+            "background-removal".to_string()
+        )]
+    );
+    let entry = &catalog["available_models"][0];
+    assert_eq!(entry["license"], "MIT");
+    assert_eq!(entry["devices"], json!(["cpu"]));
+    assert_eq!(entry["segment_modes"], json!(["subject", "background"]));
+}
+
+#[test]
 fn note_editing_lists_its_limits_rates_and_soundfonts() {
     let mut notes = NotesConfig {
         python: Some("python".into()),
