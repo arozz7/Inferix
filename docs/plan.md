@@ -12,7 +12,7 @@
 | Default port | **7432** |
 | Config format | TOML (`config.toml`) |
 | Primary GPU (dev) | RTX 4070 Ti Super — 16 GB (tensor split primary) |
-| Secondary GPU (dev) | RTX 2060 — 6 GB (tensor split secondary) |
+| Secondary GPU (dev) | Arc Pro B70 — 32 GB (the original plan assumed an RTX 2060, 6 GB; replaced in November 2026) |
 | KV cache default | 4-bit (switchable to 3/2/8 via config) |
 | API compatibility | OpenAI `/v1/chat/completions` |
 

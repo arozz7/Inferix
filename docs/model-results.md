@@ -4,6 +4,8 @@ Five local models, 30 November and 1 December 2026, on llama.cpp b12774 (Vulkan)
 an RTX 4070 Ti Super (16 GB) and an Arc Pro B70 (32 GB). How the tests work:
 [testing.md](testing.md).
 
+**This is the first round (November 2026).** Later results, with files, checksums and licences, are in [model-registry.md](model-registry.md), the techniques tried in [optimization-history.md](optimization-history.md), and the ranked advice in [what-to-use.md](what-to-use.md).
+
 **Small samples.** One attempt per coding task and per prompt, two per game. Treat a
 gap of a point or so as noise.
 

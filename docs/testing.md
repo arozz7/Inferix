@@ -227,19 +227,6 @@ change that should not alter the picture (a different VAE, a quant, fewer steps)
 and exact-word text are tested by hand with a reference picture through
 `/v1/images/edits`; see the registry for the sets used.
 
-### 7b. Export what to use for each capability
-
-`scripts/eval/capability-notes.toml` holds the findings for the image, speech, music and
-other capabilities, best first, each with its licence category, time and the test it rests
-on. Edit it when a blind round changes a ranking, then:
-
-```text
-run capabilities export --out capability-profiles.json --page docs/what-to-use.md
-```
-
-The command refuses a capability outside the vocabulary, a licence outside the four
-categories, a candidate without a basis, a model listed twice and any local path.
-
 ### 7. Export model profiles for apps
 
 Inferix can serve what these tests found, so an app can choose a model by task (see
@@ -262,9 +249,42 @@ of a model file (`--allow-stale` overrides). It checks the file for paths and ke
 before writing. Keep it next to `config.toml`, not in the repository;
 [model-profiles.example.json](model-profiles.example.json) is made-up sample data.
 
-### 8. Record the scores
+### 8. Export what to use for each capability
+
+`scripts/eval/capability-notes.toml` holds the findings for the image, speech, music and
+other capabilities, best first, each with its licence category, time and the test it rests
+on. Edit it when a blind round changes a ranking, then:
+
+```text
+run capabilities export --out capability-profiles.json --page docs/what-to-use.md
+```
+
+The command refuses a capability outside the vocabulary, a licence outside the four
+categories, a candidate without a basis, a model listed twice and any local path.
+
+### 9. Record the scores
 
 Add a row to [model-results.md](model-results.md): scores only, no logs or local paths.
+
+### 10. Note renderer: drums and no recording (phase 42)
+
+Python (needs the notes environment's `tinysoundfont`, `numpy` and `soundfile`, and a SoundFont
+with a drum kit such as GeneralUser GS; skipped without them):
+
+```text
+INFERIX_TEST_SOUNDFONT=path/to/GeneralUser-GS.sf2 python -m unittest discover -s scripts/media/tests
+```
+
+By hand, with `[media.music.notes]` set up, a four-second drum loop with no recording:
+
+```text
+curl -o beat.wav http://127.0.0.1:7432/v1/audio/notes -F length=4 -F instrument=drums-power \
+  -F 'notes=[{"start":0,"end":0.2,"pitch":36},{"start":0.5,"end":0.7,"pitch":38}]'
+```
+
+**Expected:** `beat.wav` is 4.0 seconds of 48 kHz stereo audio with a bass drum at 0 s and a
+snare at 0.5 s. A request with neither `audio` nor `length` gets 400 naming both; `drums` with a
+`pitch` of 26 or 88 gets 400 naming the 27 to 87 range.
 
 ## Checking the tests themselves
 
@@ -283,9 +303,11 @@ The short prompts fill in four patterns from
 
 ---
 
-# Phase 2 — Smoke Test Checklist
+# Early smoke tests (phase 2)
 
-Run these checks after building to verify Phase 2 works end-to-end.
+The first checklist, from the phase when Inferix ran the model itself (`run`, `list`). The server
+(`serve`) and the llama-server proxy came later; their checks are in the sections above and in
+the README.
 
 ## Prerequisites
 
@@ -357,7 +379,7 @@ cargo run --release --features cuda -- run
 
 ---
 
-## 6. Multi-GPU verification (RTX 4070 Ti Super + RTX 2060)
+## 6. Multi-GPU verification (RTX 4070 Ti Super + Arc Pro B70)
 
 During `run`, open a second terminal and run:
 
@@ -365,8 +387,9 @@ During `run`, open a second terminal and run:
 nvidia-smi
 ```
 
-**Expected:** Both GPU 0 (4070 Ti Super) and GPU 1 (2060) show non-zero memory usage,
-confirming that model layers are split across both GPUs.
+**Expected:** The 4070 Ti Super shows memory in use in `nvidia-smi`, and the Arc Pro B70 shows
+it in Task Manager (GPU, dedicated memory) or `xpu-smi`, confirming that model layers are
+split across both cards. (`nvidia-smi` does not see the Arc card.)
 
 ---
 
@@ -379,31 +402,11 @@ confirming that model layers are split across both GPUs.
 **Expected:** Generation may truncate or the model may produce degraded output,
 but the binary should not crash or panic.
 
-## 8. Note renderer: drums and no recording (phase 42)
-
-Python (needs the notes environment's `tinysoundfont`, `numpy` and `soundfile`, and a SoundFont
-with a drum kit such as GeneralUser GS; skipped without them):
-
-```text
-INFERIX_TEST_SOUNDFONT=path/to/GeneralUser-GS.sf2 python -m unittest discover -s scripts/media/tests
-```
-
-By hand, with `[media.music.notes]` set up, a four-second drum loop with no recording:
-
-```text
-curl -o beat.wav http://127.0.0.1:7432/v1/audio/notes -F length=4 -F instrument=drums-power \
-  -F 'notes=[{"start":0,"end":0.2,"pitch":36},{"start":0.5,"end":0.7,"pitch":38}]'
-```
-
-**Expected:** `beat.wav` is 4.0 seconds of 48 kHz stereo audio with a bass drum at 0 s and a
-snare at 0.5 s. A request with neither `audio` nor `length` gets 400 naming both; `drums` with a
-`pitch` of 26 or 88 gets 400 naming the 27 to 87 range.
-
 ---
 
-## Known Limitations (Phase 2)
+## Known limitations at phase 2 (history)
 
-- `serve` and `bench` commands are stubs (they `bail!` with a Phase 4/3 message)
-- `tokenize()` / `detokenize()` on the backend are approximations only
-- KV cache type is hardcoded to Q4_0 (Phase 3 will read it from config)
-- No conversation context pruning — very long conversations will eventually fill the KV cache
+Fixed since: `serve` and `bench` work (the server is the main use of Inferix); the KV cache
+types come from `[kv_cache]`, not a hardcoded Q4_0. Still true: `tokenize()` and
+`detokenize()` on the in-process backend are approximations, and conversations are not pruned,
+so a very long conversation will eventually fill the KV cache.

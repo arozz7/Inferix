@@ -59,9 +59,11 @@ aiChangeLog/    — Phase-based change logs
 ```
 
 ## GPU Configuration
-- Primary:   RTX 4070 Ti Super — 16 GB VRAM (tensor split weight: 16.0)
-- Secondary: RTX 2060 — 6 GB VRAM (tensor split weight: 6.0)
-- Intel GPU: ignored for inference
+- NVIDIA: RTX 4070 Ti Super — 16 GB VRAM (`Vulkan0`, or `CUDA0` on the CUDA build)
+- Intel: Arc Pro B70 — 32 GB VRAM (`Vulkan1`); the integrated GPU is ignored
+- Both cards together: `devices = ["Vulkan0", "Vulkan1"]` with `tensor_split = [1.0, 2.6]`;
+  mixture-of-experts models run faster on `["CUDA0", "Vulkan1"]` with the CUDA build
+  (never pair `CUDA0` with `Vulkan0`, the same card). See `docs/optimization-history.md`.
 
 ## Default Port
 `7432` — chosen to avoid collision with common dev ports (3000, 5432, 8080, 11434)

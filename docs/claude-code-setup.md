@@ -24,7 +24,9 @@ $env:ANTHROPIC_BASE_URL   = "http://127.0.0.1:7432"   # no /v1
 $env:ANTHROPIC_AUTH_TOKEN = "local"
 
 # Use the loaded model for everything, including background work and subagents.
-$model = "Qwen3.8-27B-UD-Q6_K_M"
+# The `id` of the model marked "active": true in GET /v1/models (a request for another name
+# switches models, which takes a minute or more).
+$model = "Muse-Glimmer-1.5-30B"
 $env:ANTHROPIC_MODEL                = $model
 $env:ANTHROPIC_DEFAULT_OPUS_MODEL   = $model
 $env:ANTHROPIC_DEFAULT_SONNET_MODEL = $model
@@ -32,7 +34,7 @@ $env:ANTHROPIC_DEFAULT_HAIKU_MODEL  = $model
 $env:CLAUDE_CODE_SUBAGENT_MODEL     = $model
 
 # Match the model's context_size, or Claude Code assumes a much larger window.
-$env:CLAUDE_CODE_MAX_CONTEXT_TOKENS = "262144"
+$env:CLAUDE_CODE_MAX_CONTEXT_TOKENS = "196608"
 # Reading a long prompt for the first time can take over 8 minutes.
 $env:CLAUDE_STREAM_IDLE_TIMEOUT_MS  = "900000"
 
