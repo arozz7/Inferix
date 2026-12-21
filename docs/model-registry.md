@@ -511,3 +511,78 @@ ideogram-4.6-dev 2.0, qwen-image-2.1 1.6. Over both edit rounds the
 Ideogram editing claim did not hold in this build. Pick flux2-klein-4b for commercial
 editing (Apache-2.0, fastest) and qwen-image-2.1 Turbo for research-personal editing (slightly
 better, about twice the time). One picture per edit per model, so a signal and not a ranking.
+
+### Music tests, round 1 (2026-12-20, blind, four prompts, 30 s tracks, seed 42, read by the owner)
+
+Prompts: calm solo piano; dark dungeon ambience; upbeat medieval tavern folk; epic orchestral
+boss battle. Same prompt and seed for every model; each track was generated through
+`/v1/audio/music`.
+
+| Prompt | 1st | 2nd | 3rd | 4th | Owner's note |
+|---|---|---|---|---|---|
+| Piano | ace-step-xl | ace-step | stable-audio-open | musicgen | musicgen had more than piano in it; levels need control |
+| Dungeon | musicgen | stable-audio-open | ace-step-xl | ace-step | xl a little angelic; ace-step more basic |
+| Tavern | ace-step, ace-step-xl (tied) | | musicgen | stable-audio-open | stable: musicians out of sync; levels need control |
+| Boss | musicgen | ace-step | ace-step-xl | stable-audio-open | stable: out of sync for parts |
+
+Score (4 for first to 1 for last, ties shared, out of 16): ace-step-xl 11.5, musicgen 11,
+ace-step 10.5, stable-audio-open 7. For commercial use, ace-step-xl (MIT); musicgen's
+CC BY-NC weights are for personal use. The ACE-Step tracks peak at digital full scale, so
+normalise the level after generating. One track per prompt per model: a signal.
+Time per 30 s track after loading: ace-step and ace-step-xl and stable-audio-open about 12 s,
+musicgen about 51 s.
+
+### Sound-effect tests, round 1 (2026-12-20, blind, five prompts, 5 s clips, seed 42, read by the owner)
+
+Prompts: footsteps on gravel; a heavy wooden door creaking open; a sword striking a metal
+shield; rain on a tin roof; a magic spell charging up. Through `/v1/audio/sfx`.
+
+| Prompt | Better | Owner's note |
+|---|---|---|
+| Gravel | stable-audio-open | moss sounded like a door |
+| Door | stable-audio-open | moss was very short and sounded like space |
+| Sword | stable-audio-open | moss sounded like a bell |
+| Rain | stable-audio-open | moss sounded like a tape machine |
+| Spell | stable-audio-open | its clip sounded reversed; the moss clip was almost silent (peak about 0.5% of full scale) |
+
+Stable Audio Open (Stability AI Community License, revenue limit) won all five. MOSS-SoundEffect
+v2 (Apache-2.0) was not usable on these prompts at 50 steps. One clip per prompt per model,
+and MOSS may need different settings; a signal and not a verdict. Time per clip after
+loading: stable-audio-open about 9 s, moss about 7 s.
+
+### MiniMax-H3-Image Q4_K_XL (Unsloth GGUF, MiniMax-H3-Image Community License)
+
+Downloaded 2026-12-20 with pinned revisions and no token; each sha256 matches the one
+Hugging Face lists. Run through `sd-server` with `--cfg-scale 1 --steps 6 --sampling-method
+euler --sigmas minimax-h3-image --rng cpu --backend cuda0 --offload-to-cpu`. The text
+encoder is the one MiniMax-H3 (video) already uses.
+
+| File | Repo revision | Size (bytes) | sha256 |
+|---|---|---|---|
+| minimax_h3_image_pruned-UD-Q4_K_XL.gguf | `0d25c7349e00` (unsloth/MiniMax-H3-Image-GGUF) | 13,607,428,832 | `90616d8cef7d4c234485c17ba63db85db1cbe38f50400e66e704060c2494ffdd` |
+| vae/diffusion_pytorch_model.safetensors | `8ced60068623` (MiniMaxAI/MiniMax-H3-Image) | 2,336,964,672 | `a7c8bb1e181865e7cf87c29d3d6bc728d944ce4862b92d0e1cbdcc36b3b180b2` |
+| LICENSE (18,200 bytes) and NOTICE (2,082 bytes), saved beside the model | `0d25c7349e00` | | |
+
+Licence category: `conditional`. The licence covers use worldwide **except the European Union,
+the United Kingdom, the Republic of Korea and the United States**; use or distribution of the
+model or its outputs there is not authorised. Written authorization from MiniMax is needed above
+US$1 million of annualised revenue or for hosted services, and commercial products must display
+"MiniMax-H3-Image". The owner holds the licence for the MiniMax H3 video model and applied for the
+image model on 2026-12-20 (approval not yet confirmed).
+
+Image tests, round 3 (blind, six prompts, five models, 1024x1024, seed 42, read by the owner):
+
+| Prompt | Result |
+|---|---|
+| Hands | qwen-image-2.1 Turbo best (one hand); ideogram, flux and qwen-image-2512 tied (extra fingers); minimax-h3-image worst (two hands, poor quality, messy clock numbers) |
+| Landscape | minimax-h3-image, qwen-image-2512, flux, ideogram, qwen-image-2.1 Turbo last |
+| Portrait | qwen-image-2512, qwen-image-2.1 Turbo, minimax-h3-image, ideogram, flux last |
+| Product | all similar; flux last |
+| Sign text | all good except flux (spelling) |
+| Sprite sheet | all flawed; ideogram worst, minimax-h3-image second worst (16 sprites, not a knight, all one direction) |
+
+Score out of 30 (5 for first to 1 for last, ties shared): qwen-image-2512 23, qwen-image-2.1
+Turbo 21, minimax-h3-image 18, ideogram-mossfet 15, flux2-klein-mossfet 13. minimax-h3-image takes
+about 21 s a picture after loading (326 s for the first, with the 32B text encoder). Best
+landscape, weak hands and sprites: a mid-pack option, not a first choice. One picture per
+prompt per model: a signal.
