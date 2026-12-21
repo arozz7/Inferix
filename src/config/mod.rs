@@ -11,6 +11,7 @@ mod model;
 mod music;
 mod profiles;
 mod reflection;
+mod segment;
 mod server;
 #[cfg(test)]
 mod server_tests;
@@ -42,6 +43,7 @@ pub use model::{LoadConfig, ModelConfig, ModelDefinition};
 pub use music::{MusicConfig, NotesConfig, StemsConfig};
 pub use profiles::ProfilesConfig;
 pub use reflection::ReflectionConfig;
+pub use segment::{SegmentConfig, SEGMENT_MODEL};
 pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
 #[cfg(test)]

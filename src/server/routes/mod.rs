@@ -13,6 +13,7 @@ pub mod notes;
 pub mod openai;
 pub mod profiles;
 pub mod reflection;
+pub mod segment;
 pub mod sfx;
 pub mod similarity;
 pub mod speech;
