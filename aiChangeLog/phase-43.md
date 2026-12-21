@@ -1,25 +1,30 @@
 # Phase 43: a guide to what to use for every capability
 
-## Done so far (exporter)
+## Done
 
-- `scripts/eval/common/capabilities.py`: `build(notes, generated)` turns curated notes into
-  `capability-profiles.json` (schema 1) and `render(data)` into `docs/what-to-use.md`.
-  Checks: capability in the vocabulary, licence in the four categories, a basis for every
-  candidate, no model twice in one capability, no local paths. List order is the rank.
-- `scripts/eval/capability-notes.toml`: the owner's blind-test findings per capability
-  (`image.generate`, `image.edit`, `image.text`), each with the evidence it rests on.
-- `capabilities export --notes ... --out ... --page ...` command in `scripts/eval/evaluate.py`.
-- `docs/capability-profiles.example.json` (made-up numbers, for the Rust tests),
-  `docs/what-to-use.md` (generated).
-- Vocabulary gained `image.text` (pictures with exact words), which the tests showed is a
-  different skill from `image.generate`.
-- Tests: `tests/test_capabilities.py` (11).
+- **Exporter:** `scripts/eval/common/capabilities.py` turns curated notes
+  (`scripts/eval/capability-notes.toml`) into `capability-profiles.json` (schema 1) and
+  `docs/what-to-use.md`; `capabilities export` command; 11 tests. Checks: capability in the
+  vocabulary (which gained `image.text`), licence in the four categories, a basis for every
+  candidate, no model twice, no local paths. List order is the rank.
+- **Server:** `[profiles] capabilities_file`; `GET /v1/capabilities` (what can run now, top 3 per
+  capability) and `GET /v1/recommend?capability=...` (licence filter, prefer quality or speed,
+  limit; `?task=` answers as `/v1/models/recommend`). A model counts as set up when
+  `/v1/media/models` offers it (so upscalers, speech, music and 3D count, not only
+  `[[media.models]]`). 16 tests in `capabilities/` and `routes/capabilities.rs`.
+- **Notes for 14 capabilities:** `image.generate`, `image.edit`, `image.text`, `image.upscale`,
+  `image.reflection-removal`, `image.similarity`, `video.generate`, `video.upscale`,
+  `speech.read-aloud`, `audio.music`, `audio.stems`, `audio.notes`, `audio.sound-effect`,
+  `mesh.generate`. Image, music and sound-effect rankings come from blind rounds read by the
+  owner; the others rest on recorded measurements and say so in their basis.
+- Docs: README sections "Choosing what to use for a capability" and "Choosing an image model",
+  `config.example.toml` `[profiles]` block, `docs/testing.md` section 8.
 
 ## Still to do
 
-- Rust: `[profiles] capabilities_file`, `GET /v1/capabilities`, `GET /v1/recommend`.
-- Notes for the other media (upscale, speech, music, video, mesh) after their tests.
+- Blind rankings for speech, video, upscalers and 3D (their entries say "no blind ranking").
 - Stale detection for media files (phase D of the plan).
+- The sprite sheet in one picture failed on every model tested; see the registry.
 
 ## Assumptions and risks
 

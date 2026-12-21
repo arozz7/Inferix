@@ -64,7 +64,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Music from music you have: [extend a clip, replace part of it, restyle it, make a new tune that matches it, or merge two clips](#working-from-a-clip) with a written transition
 - [Add an instrument](#adding-an-instrument) to a track (drums, bass, strings and more), returned as a track of its own
 - [Stems](#stems) (`/v1/audio/stems`): split any song into vocals, drums, bass and the rest with Demucs, on the CPU while chat keeps running
-- [Note-by-note editing](#note-by-note-editing) (`/v1/audio/midi`, `/v1/audio/notes`): get the notes of a melody or bass line as JSON or MIDI, change some, and have only those bars replaced in the recording
+- [Note-by-note editing](#note-by-note-editing) (`/v1/audio/midi`, `/v1/audio/notes`): get the notes of a melody or bass line as JSON or MIDI, change some, and have only those bars replaced in the recording Drum kits too, and notes can be played with no recording at all.
 - Sound effects (`/v1/audio/sfx`): Stable Audio Open, borrowing the NVIDIA GPU
 - `/v1/media/models`: models on offer, GPU holder and memory
 - Daily rolling log files with retention cleanup
@@ -379,6 +379,17 @@ Stable Audio Open is offered for music wherever `[media.sfx]` sets it up.
 | `max_seconds` | `30` | Longest clip (the model's limit) |
 | `latent_margin_seconds` | `4` | Seconds added to a clip's length to size the model's working latent |
 
+**`[profiles]`** (measured advice for apps; see
+[Choosing a model](#choosing-a-model) and
+[Choosing what to use for a capability](#choosing-what-to-use-for-a-capability))
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `file` | unset | `model-profiles.json` from `jobs export`; unset turns `/v1/models/profiles` and `/v1/models/recommend` off |
+| `capabilities_file` | unset | `capability-profiles.json` from `capabilities export`; unset turns `/v1/capabilities` and `/v1/recommend` off |
+
+Both files are read on every request, so a new export needs no restart.
+
 **`[[models]]`** (array — one entry per named model)
 
 | Setting | Required | Description |
@@ -418,7 +429,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 |--------|------|-------------|
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
-| `GET` | `/v1/models` | List available models |
+| `GET` | `/v1/models` | List available models; `"active": true` marks the one that is loaded (the entry whose file is the loaded file) |
 | `GET` | `/v1/models/profiles` | What the tests found about each model (optional, see [Choosing a model](#choosing-a-model)) |
 | `GET` | `/v1/models/recommend` | Models ranked for a task (optional) |
 | `GET` | `/v1/capabilities` | What this server can do now and the top 3 models for each, with licence, time and settings (optional, see [Choosing what to use](#choosing-what-to-use-for-a-capability)) |
@@ -443,7 +454,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/audio/sfx` | Make a sound effect; swaps the NVIDIA GPU to a Python worker (see [Sound effects](#sound-effects)) |
 | `POST` | `/v1/audio/stems` | Split a track into vocals, drums, bass and other (202); follow it at `/v1/audio/stems/jobs/{id}`, fetch each at `.../content/{stem}`, stop it at `.../cancel` (see [Stems](#stems)) |
 | `POST` | `/v1/audio/midi` | The notes in a melody or bass line, as JSON or a MIDI file (see [Note-by-note editing](#note-by-note-editing)) |
-| `POST` | `/v1/audio/notes` | A recording with some of its bars replaced by edited notes (see [Note-by-note editing](#note-by-note-editing)) |
+| `POST` | `/v1/audio/notes` | A recording with some of its bars replaced by edited notes, or notes (drum kits too) played over silence with no recording (see [Note-by-note editing](#note-by-note-editing)) |
 | `POST` | `/v1/audio/music` | Start a music job: a track, a song with lyrics or a seamless loop (202); follow it at `/v1/audio/music/jobs/{id}`, fetch the WAV or Ogg at `.../content`, stop it at `.../cancel` (see [Music](#music)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
@@ -2184,7 +2195,7 @@ for reading alone, because the reply ran long.
 
 | Model | GPUs | Context | First request | Reply speed at that depth |
 |-------|------|---------|------------|---------------------------|
-| **Qwen3.8-27B** UD-Q6_K_M, f16 cache (default) | both | 256K | 256K tokens in 504 s | 10.6 tok/s |
+| **Qwen3.8-27B** UD-Q6_K_M, f16 cache (the default then) | both | 256K | 256K tokens in 504 s | 10.6 tok/s |
 | Qwen3.8-27B | both | 128K | 125K in 175 s | 14.1 tok/s |
 | Qwen3.8-27B | B70 | 128K | 125K in 260 s | 13.7 tok/s |
 | Inkling 2 Mini UD-Q4_K_XL, f16, `ubatch_size` 256 | B70 | 128K | 125K in 595 s | 24.9 tok/s |
@@ -2290,12 +2301,20 @@ For both cards, use `devices = ["Vulkan0", "Vulkan1"]` and add
 
 ## Current default
 
-Since 4 December 2026 the default is **Qwen4-35B-A3B** (Unsloth UD-Q6_K, a mixture of
-experts with 3B active parameters, with vision), split across both cards at 192K
-context (`context_size = 196608`), llama.cpp b12995 (Vulkan), `reasoning_effort` low,
-`type_k`/`type_v` f16. Short replies run at about 65 tok/s (11 December, interleaved
-control runs of the drafting test). The table above was measured with Qwen3.8-27B, the
-earlier default.
+Since 20 December 2026 the default is **Muse-Glimmer 1.5 30B** (Unsloth UD-Q4_K_XL, dense,
+text only), split across both cards on Vulkan at 192K context (`context_size = 196608`),
+llama.cpp b12995, `reasoning_effort` high, temperature 1.0, `top_k` 64. It scored the same as
+Qwen4 on the four prompts and the coding tasks and first in the blind page tests; replies are
+about 2.4 times slower (about 31 tok/s short, 19 at 188K). Its vision projector only works on the
+CUDA build, so the `Muse-Glimmer-vision` entry runs it there.
+
+The other models are in `[[models]]` and load when a request names them. Mixture-of-experts models
+(Qwen4, Gemma 4 26B, GLM-4.7-Flash, NemoChonk, gpt-oss) are configured on the CUDA build with
+`devices = ["CUDA0", "Vulkan1"]` and `ubatch_size = 1024`, where reading was up to 79% faster;
+dense models stay on the Vulkan split, where it gave no gain. Measurements and the reasons are in
+[docs/model-registry.md](docs/model-registry.md) and
+[docs/optimization-history.md](docs/optimization-history.md). The table above was measured with
+Qwen3.8-27B, the first default (until 4 December), then Qwen4 until 20 December.
 
 ## Speculative Decoding
 
