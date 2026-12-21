@@ -2,19 +2,25 @@
 
     python -I notes.py transcribe --input <track.wav> --part <melody|bass|all> --out <notes.json> --midi <notes.mid>
     python -I notes.py render --request <request.json> --soundfont <file.sf2> --out <notes.wav>
+    python -I notes.py midi --input <song.mid> --out <tracks.json>
 
 `transcribe` listens with Basic Pitch and writes the notes twice: as JSON and as a MIDI file. The
-JSON is `{"notes": [...], "tempo": {...} or null}`; the tempo is an estimate (librosa) of the
+JSON is `{"notes": [...], "tempo": {...} or null}`; a note may carry `bends`: the pitch in
+semitones (up or down from the note) at evenly spaced moments from its start to its end, when it
+bends enough to hear and nothing else sounds with it; the tempo is an estimate (librosa) of the
 beats per minute, the beats and the first beat of each bar, in seconds, and is null when the
 recording is too short or has no clear beat.
 
 `render` plays notes with a SoundFont. The request is
-`{"rate": ..., "frames": ..., "tracks": [{"bank": ..., "program": ..., "notes": [{"start", "end", "pitch", "velocity"}]}]}`
+`{"rate": ..., "frames": ..., "tracks": [{"bank": ..., "program": ..., "notes": [{"start", "end", "pitch", "velocity", "bends"}]}]}`
 (up to 16 tracks, each on a channel of its own), and the result is a 16-bit stereo WAV of
 exactly `frames` samples per channel. `bank` is 0 for the General MIDI instruments and 128 for
 the drum kits, whose `program` is the kit number and whose pitches name drums (36 is the bass
 drum, 38 the snare). `bank` may be left out (0). A request may also be one instrument without
-`tracks`: `{"rate", "frames", "bank", "program", "notes"}`.
+`tracks`: `{"rate", "frames", "bank", "program", "notes"}`. `bends` is optional and, as in
+`transcribe`, is semitones at evenly spaced moments over the note.
+
+`midi` reads a MIDI file as `[{"instrument": ..., "notes": [...]}]`, the `tracks` of a request.
 
 Both run on the CPU. Needs `basic-pitch` with `onnxruntime`, `pretty_midi`, `tinysoundfont` and
 `soundfile`.
@@ -39,6 +45,13 @@ PARTS = {
     "all": (None, None, False),
 }
 SHORTEST_NOTE_MS = 120
+# Basic Pitch measures bends in thirds of a semitone; smaller ones are noise, not music.
+BEND_UNIT = 3.0
+AUDIBLE_BEND = 0.5
+# The pitch wheel of a synth channel reaches this far, in semitones, either way.
+BEND_REACH = 12.0
+# The General MIDI drums.
+DRUM_PITCHES = range(27, 88)
 # Shorter recordings, in seconds, have too few beats to say a tempo.
 MIN_TEMPO_SECONDS = 4.0
 BEATS_PER_BAR = 4
@@ -54,8 +67,28 @@ def one_at_a_time(notes: list[dict]) -> list[dict]:
             kept.append(note)
     kept.sort(key=lambda n: n["start"])
     for note, following in zip(kept, kept[1:]):
-        note["end"] = min(note["end"], following["start"])
+        shortened = min(note["end"], following["start"])
+        if "bends" in note and shortened < note["end"]:
+            share = max(0.0, (shortened - note["start"]) / (note["end"] - note["start"]))
+            note["bends"] = note["bends"][: max(1, round(len(note["bends"]) * share))]
+        note["end"] = shortened
     return [n for n in kept if n["end"] > n["start"]]
+
+
+def bends_of(raw) -> list[float] | None:
+    """The bends of a note, in semitones, or None when there is nothing to hear."""
+    if raw is None or len(raw) < 2:
+        return None
+    semitones = [round(float(b) / BEND_UNIT, 2) for b in raw]
+    return semitones if max(abs(b) for b in semitones) >= AUDIBLE_BEND else None
+
+
+def alone(note: dict, notes: list[dict]) -> bool:
+    """Whether nothing else sounds while `note` does: a channel has one pitch wheel."""
+    return not any(
+        other is not note and other["start"] < note["end"] and other["end"] > note["start"]
+        for other in notes
+    )
 
 
 def estimate_tempo(path) -> dict | None:
@@ -113,8 +146,15 @@ def transcribe(args: argparse.Namespace) -> None:
         }
         for start, end, pitch, loudness, _ in events
     ]
+    for note, event in zip(notes, events):
+        bends = bends_of(event[4])
+        if bends:
+            note["bends"] = bends
     notes = one_at_a_time(notes) if single else notes
     notes.sort(key=lambda n: (n["start"], n["pitch"]))
+    for note in notes:
+        if "bends" in note and not alone(note, notes):
+            del note["bends"]
 
     # Written from the same list, so that the file and the JSON say the same thing.
     midi = pretty_midi.PrettyMIDI()
@@ -131,6 +171,39 @@ def transcribe(args: argparse.Namespace) -> None:
     args.out.write_text(json.dumps({"notes": notes, "tempo": tempo}), encoding="utf-8")
 
 
+def wheel(semitones: float) -> int:
+    """The pitch wheel position (0 to 16383, 8192 in the middle) for a bend in semitones."""
+    position = 8192 + round(max(-BEND_REACH, min(BEND_REACH, semitones)) / BEND_REACH * 8191)
+    return max(0, min(16383, position))
+
+
+def midi_to_tracks(args: argparse.Namespace) -> None:
+    """Write the instruments of a MIDI file as `[{"instrument": ..., "notes": [...]}]`.
+
+    Times are seconds, with the file's tempo changes applied. A drum part is `drums`, any other
+    part its program number. Drum notes outside the General MIDI drum map are left out.
+    """
+    import pretty_midi
+
+    midi = pretty_midi.PrettyMIDI(str(args.input))
+    tracks = []
+    for part in midi.instruments:
+        notes = [
+            {
+                "start": round(float(n.start), 3),
+                "end": round(float(n.end), 3),
+                "pitch": int(n.pitch),
+                "velocity": max(1, min(127, int(n.velocity))),
+            }
+            for n in sorted(part.notes, key=lambda n: (n.start, n.pitch))
+            if n.end > n.start and (not part.is_drum or n.pitch in DRUM_PITCHES)
+        ]
+        if notes:
+            instrument = "drums" if part.is_drum else str(part.program)
+            tracks.append({"instrument": instrument, "notes": notes})
+    args.out.write_text(json.dumps(tracks), encoding="utf-8")
+
+
 def render(args: argparse.Namespace) -> None:
     import numpy
     import soundfile
@@ -143,27 +216,39 @@ def render(args: argparse.Namespace) -> None:
     font = synth.sfload(str(args.soundfont))
     for channel, track in enumerate(tracks):
         synth.program_select(channel, font, track.get("bank", 0), track["program"])
+        synth.pitchbend_range(channel, BEND_REACH)
 
-    # At one moment, notes that end are released before notes that begin are struck.
+    # At one moment, notes that end are released first, then the pitch wheel is set, then notes
+    # begin: a bent note starts at its first bend, and the wheel is centred when it has ended.
+    # The running count keeps what happens at the same moment in the order it was written.
     events = []
     for channel, track in enumerate(tracks):
-        for note in track["notes"]:
-            events.append((int(note["start"] * rate), 1, channel, note["pitch"], note["velocity"]))
-            events.append((int(note["end"] * rate), 0, channel, note["pitch"], 0))
+        for note in sorted(track["notes"], key=lambda n: n["start"]):
+            start, end = int(note["start"] * rate), int(note["end"] * rate)
+            bends = note.get("bends") or []
+            for index, semitones in enumerate(bends):
+                at = start + (end - start) * index // max(1, len(bends) - 1)
+                events.append((at, 1, len(events), channel, wheel(semitones), 0))
+            events.append((start, 2, len(events), channel, note["pitch"], note["velocity"]))
+            events.append((end, 0, len(events), channel, note["pitch"], 0))
+            if bends:
+                events.append((end, 1, len(events), channel, wheel(0.0), 0))
     events.sort()
 
     audio = numpy.zeros((frames, 2), dtype=numpy.float32)
     now = 0
-    for at, struck, channel, pitch, velocity in events + [(frames, None, 0, 0, 0)]:
+    for at, kind, _, channel, value, velocity in events + [(frames, 3, 0, 0, 0, 0)]:
         at = min(at, frames)
         if at > now:
             block = numpy.frombuffer(bytes(synth.generate(at - now)), dtype=numpy.float32)
             audio[now:at] = block.reshape(-1, 2)
             now = at
-        if struck == 1:
-            synth.noteon(channel, pitch, velocity)
-        elif struck == 0:
-            synth.noteoff(channel, pitch)
+        if kind == 2:
+            synth.noteon(channel, value, velocity)
+        elif kind == 0:
+            synth.noteoff(channel, value)
+        elif kind == 1:
+            synth.pitchbend(channel, value)
 
     peak = float(numpy.abs(audio).max()) if frames else 0.0
     if peak > 0.99:
@@ -185,6 +270,10 @@ def main() -> None:
     play.add_argument("--soundfont", type=Path, required=True)
     play.add_argument("--out", type=Path, required=True)
     play.set_defaults(run=render)
+    read = commands.add_parser("midi")
+    read.add_argument("--input", type=Path, required=True)
+    read.add_argument("--out", type=Path, required=True)
+    read.set_defaults(run=midi_to_tracks)
     args = parser.parse_args()
     args.run(args)
 

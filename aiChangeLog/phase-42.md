@@ -123,8 +123,28 @@ Behavior change: none for existing requests.
 
 Behavior change: a new route; nothing existing changes.
 
+## Slice 8 (done): the rest of the notes items
+
+- Limits and choices in `GET /v1/media/models`: the notes entry gains `limits` (notes, tracks,
+  bends, bend range, audio seconds, MIDI bytes), `sample_rates` and `soundfonts`.
+- `sample_rate` on `/v1/audio/notes` (`notes_rate.rs`): 22050 to 48000 Hz, converted with ffmpeg
+  after the splice.
+- `soundfont` on `/v1/audio/notes`: `[media.music.notes.soundfonts]` names more SoundFonts
+  (`NotesConfig::soundfont_named`); `default` is `soundfont`.
+- `midi` on `/v1/audio/notes`: a MIDI file read by `notes.py midi` (pretty_midi) into `tracks`;
+  parts become tracks, drum parts the `drums` kit, drum notes outside the GM map are dropped.
+- Pitch bends: `Note.bends` (semitones at evenly spaced moments over the note). `transcribe`
+  returns them for notes that bend by half a semitone or more and have nothing else sounding;
+  `render` moves the channel's pitch wheel (range 12 semitones) and centres it afterwards. Drums
+  are not bent. The MIDI file written by `/v1/audio/midi` has no bends.
+- Refactor: the instrument and drum-kit tables moved from `notes_patch.rs` to `notes_voices.rs`
+  (`Voice`, `voice_for`, `check_drum_pitches`, `instrument_list`); `notes_patch` re-exports them.
+- Tests: Rust for bends, rates, SoundFont names, limits; Python for bend pitch (an FFT of the
+  rendered note), bends of the transcriber, and reading MIDI files.
+
+Behavior change: none for requests that use none of the new fields; the notes reply of
+`/v1/audio/midi` can have `bends` on notes.
+
 ## Still to do (see the plan)
 
-Notes: pitch bends, and the low items (MIDI-file input, output sample rate, SoundFont choice, limits in the models listing).
-Segmentation: `mode=subject|background` (BiRefNet, already served by
-`/v1/images/background-removal`).
+Phase 42 has nothing left. Ideas, not planned: bends for overlapping notes (a channel each), bends in the MIDI file.

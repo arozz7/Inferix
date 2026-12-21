@@ -343,7 +343,8 @@ Stable Audio Open is offered for music wherever `[media.sfx]` sets it up.
 | Key | Default | Description |
 |---|---|---|
 | `python` | unset | Python with `basic-pitch` and `tinysoundfont`. Unset turns note editing off |
-| `soundfont` | unset | The General MIDI SoundFont (`.sf2`) that plays edited notes |
+| `soundfont` | unset | The General MIDI SoundFont (`.sf2`) that plays edited notes; a request can name it `default` |
+| `soundfonts` | none | More SoundFonts a request can choose by name: a table of `name = "path/to/file.sf2"` |
 | `script` | `scripts/media/notes.py` | The script that runs both |
 | `timeout_secs` | `300` | Longest wait for one request |
 
@@ -1951,7 +1952,11 @@ curl http://127.0.0.1:7432/v1/audio/midi -F audio=@bass.ogg -F part=bass
 | `format` | `json` | `json`, or `mid` for a MIDI file of the same notes |
 
 Times are in seconds from the start of the file. `pitch` is a MIDI note number (60 is middle C)
-and `velocity` is 1 to 127.
+and `velocity` is 1 to 127. A note may also carry `bends`: its pitch in semitones above or below
+the note, at evenly spaced moments from its start to its end (`[0, 0.4, 1.1, 1.9]` is a slide up
+by nearly two semitones). Only a note that bends by half a semitone or more has it, and only when
+nothing else sounds with it, because a channel has one pitch wheel. A `format=mid` file has no
+bends.
 
 `tempo` is an **estimate** of the whole recording, for drawing a piano roll on a grid: `bpm`, the
 time of every `beat`, and the `downbeats` (the first beat of each bar). The tempo is the mean
@@ -1978,11 +1983,14 @@ curl -o bass-edited.wav http://127.0.0.1:7432/v1/audio/notes \
 | `length` | none | Seconds of silence to play the notes over, 0.1 to 600. Required when there is no `audio`; refused when there is |
 | `notes` | required (or `tracks`) | JSON list of `{start, end, pitch, velocity}`, in seconds from the start of the file. `velocity` is optional. The whole list can be sent: only notes that sound in the edited seconds are used. Up to 20,000 |
 | `instrument` | required with `notes` | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth`; or a drum kit: `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush` or `drums-orchestra` (see [Drums](#drums)) |
+| `midi` | none | A MIDI file (up to 1 MB) to play, instead of `notes`, `instrument` and `tracks`: each part becomes a track, a drum part plays on a drum kit, and times follow the file's tempo. Drum notes outside the General MIDI drum map are left out |
 | `tracks` | none | Several instruments at once, instead of `notes` and `instrument`: a JSON list of `{instrument, notes}`, up to 16 tracks and 20,000 notes in all (see [Several instruments](#several-instruments)) |
 | `start`, `end` | required with `audio` | The seconds to replace. With no `audio` they default to the whole `length` |
+| `soundfont` | `default` | Which SoundFont plays the notes: `default`, or a name from `soundfonts` in `[media.music.notes]`. `GET /v1/media/models` lists them |
+| `sample_rate` | `48000` | `22050`, `24000`, `32000`, `44100` or `48000` Hz, for games that keep small files. The recording is held at 48 kHz while the notes are put in and converted at the end, so a lower rate also changes the part outside the edit |
 | `format` | `wav` | `wav` or `ogg` |
 
-The reply is the audio itself: the same length as what was sent, at 48 kHz stereo. From 0.15 s
+The reply is the audio itself: the same length as what was sent, at 48 kHz stereo unless `sample_rate` says otherwise. From 0.15 s
 before `start` it fades over to the played notes, and by 0.25 s after `end` it is the recording
 again. With a 48 kHz 16-bit wav in and wav out, every sample outside that stretch is identical
 to the upload. The notes are set to the level of the music around them.
@@ -2016,6 +2024,8 @@ The reply is 4 seconds of 48 kHz stereo audio. With no recording there is no lev
 so the notes sound as the SoundFont plays them, scaled down only if they would clip.
 
 ### Choosing an instrument
+
+`bends` on notes are played too (up to 2,000 numbers per note, each within 12 semitones); a drum is not bent.
 
 `GET /v1/audio/notes/instruments` lists everything `instrument` accepts, for a picker: all 128 General MIDI programs (`program`, `name`, `group`, and `alias`, the short name such as `piano` or `bass` that can be sent instead, or `null`), the `drum_kits` (`name` and `kit` number) and the `drum_pitches` range. It answers 404 when note editing is not set up.
 
