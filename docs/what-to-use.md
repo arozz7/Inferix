@@ -95,8 +95,10 @@ A short sound effect from a prompt.
 
 | # | Model | Licence | Time | Basis | Notes |
 |---|---|---|---|---|---|
-| 1 | moss-soundeffect-v2 | commercial | not measured | measured only; quality is different from Stable Audio Open and not blind ranked | Apache-2.0; 48 kHz mono; caveat: up to 30 seconds |
-| 2 | stable-audio-open | conditional | 20 s | measured: 16 to 30 s a clip at 100 steps; not blind ranked | caveat: Stability AI Community License: revenue limit; caveat: up to 47 seconds |
+| 1 | stable-audio-open | conditional | 9 s | blind sound-effect round 1, five prompts, 5 s each: better on all five | recognisable rain on metal, gravel, door and sword; up to 47 seconds; caveat: Stability AI Community License: revenue limit; caveat: the spell clip sounded reversed |
+| 2 | moss-soundeffect-v2 | commercial | 8 s | blind sound-effect round 1, five prompts: worse on all five (gravel sounded like a door, sword like a bell, rain like a tape machine, spell clip almost silent) | Apache-2.0; 48 kHz mono; caveat: not usable on these prompts; caveat: up to 30 seconds |
+
+Settings tested: stable-audio-open: steps 100, duration_seconds 5; moss-soundeffect-v2: steps 50, duration_seconds 5.
 
 ## audio.music
 
@@ -104,8 +106,10 @@ A music track from a prompt, with optional lyrics, loops and extension.
 
 | # | Model | Licence | Time | Basis | Notes |
 |---|---|---|---|---|---|
-| 1 | ace-step-xl | commercial | 11 s | measured: 30 s track in 11 s, 3 minutes in 24 s, 10 minutes in about a minute; not blind ranked | MIT; lyrics; loops; extend, replace and match modes |
-| 2 | musicgen | research-personal | 29 s | measured: a 15 s track in 29 s; not blind ranked | caveat: CC BY-NC 4.0 weights: not for something you sell |
+| 1 | ace-step-xl | commercial | 11 s | blind music round 1, four prompts, 30 s each: first on piano, tied first on tavern, third on dungeon and boss; score 11.5 of 16 | MIT; lyrics, loops, extend, replace and match modes; best piano; caveat: tracks peak at full scale: normalise the level; caveat: dungeon came out too angelic for some games |
+| 2 | musicgen | research-personal | 51 s | blind music round 1, four prompts: first on dungeon and boss, third on tavern, last on piano; score 11 of 16 | best dungeon ambience; dramatic boss track; caveat: CC BY-NC 4.0 weights: not for something you sell; caveat: the piano track had more than piano in it; caveat: 32 kHz, 30 s at most |
+| 3 | ace-step | commercial | 12 s | blind music round 1, four prompts: second on piano and boss, tied first on tavern, last on dungeon; score 10.5 of 16 | MIT; the smaller, quicker ACE-Step; caveat: tracks peak at full scale: normalise the level |
+| 4 | stable-audio-open | conditional | 12 s | blind music round 1, four prompts: last on tavern and boss, second on dungeon; score 7 of 16 | caveat: Stability AI Community License: revenue limit; caveat: instruments drift out of sync on tavern and boss; caveat: up to 47 seconds |
 
 Settings tested: ace-step-xl: duration_seconds 30.
 
