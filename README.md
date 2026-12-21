@@ -284,7 +284,8 @@ Full `config.toml` settings:
 `[[media.models]]` has one entry per image or video model: `name`, `kind` (`image` by
 default, or `video`), `args` (the `sd-server` arguments that load it) and `accepts_guidance`
 (default `false`). A video model may add a `[media.models.video]` table of limits; see
-[Video](#video).
+[Video](#video). An image model may add a `[media.models.sizes]` table; see
+[Picture sizes](#picture-sizes).
 
 **`[media.speech]`** (see [Speech](#speech))
 
@@ -713,6 +714,30 @@ waits for the chat reply in progress, then swaps. Chat requests get 503 with
 starts the language model again. Expect the first image to take a few minutes when the
 model files are not yet in memory, and give the client a long time limit. If the first
 job on a newly loaded model fails, the language model is started again straight away.
+
+### Picture sizes
+
+By default every image model takes any `size` from 64x64 to 2048x2048. A model that cannot do
+that can say so, and an app reads it from `/v1/media/models` to grey out the sizes it cannot
+offer:
+
+```toml
+[[media.models]]
+name = "klein"
+args = ["--diffusion-model", "..."]
+
+[media.models.sizes]
+min_side   = 256                           # default 64
+max_side   = 1536                          # default 2048
+step       = 16                            # sides must be a multiple of this
+max_pixels = 1048576                       # width times height
+presets    = ["1024x1024", "768x1344"]     # sizes to offer in a menu
+```
+
+Everything is optional. The limits are enforced on `/v1/images/generations` and
+`/v1/images/edits` (a size outside them gets 400 naming the model and the rule); `presets` only
+suggests. A preset that the limits would refuse, or limits that contradict each other, stop the
+server at startup.
 
 ### Choosing an image model
 
@@ -2003,7 +2028,8 @@ The worker's tests run without a GPU:
   "vram_used_mb": 3963,
   "loaded_model": null,
   "available_models": [
-    {"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true, "loras": ["comic"]},
+    {"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true, "loras": ["comic"],
+     "sizes": {"min_side": 64, "max_side": 2048, "step": 16, "presets": ["1024x1024", "768x1344"]}},
     {"id": "kokoro-82m", "type": "tts", "supports_edit": false, "voices": ["af_heart", "..."]},
     {"id": "stable-audio-open", "type": "sfx", "supports_edit": false}
   ]
@@ -2019,6 +2045,8 @@ The worker's tests run without a GPU:
 - Only configured models are listed. The `voices` list
   (not in the shared spec) holds the Kokoro voices, or the clip names for `zipvoice` and
   `pocket-tts`.
+- An image model's `sizes` says what it accepts: `min_side` and `max_side` (always present),
+  `step`, `max_pixels` and `presets` when set (see [Picture sizes](#picture-sizes)).
 - `loaded_model` is the image or sound model that holds the GPU, or `null` while the
   language model has it.
 - Memory comes from `nvidia-smi` and covers the first NVIDIA card. If `nvidia-smi` is not
