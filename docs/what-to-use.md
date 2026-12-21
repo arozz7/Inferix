@@ -12,12 +12,13 @@ A new picture from words.
 
 | # | Model | Licence | Time | Basis | Notes |
 |---|---|---|---|---|---|
-| 1 | qwen-image-2.1-turbo | research-personal | 7.8 s | blind round 2, six prompts: good on five (not the sprite sheet) | best speed and quality together; caveat: Qwen Research License: not for commercial use; caveat: sprite sheet failed |
-| 2 | qwen-image-2512 | commercial | 100 s | blind rounds 1 and 2: first on four of six in round 1; mixed in round 2 | Apache-2.0; exact words in pictures; caveat: slow; caveat: extra fingers on hands; caveat: portrait slightly fake in round 2 |
-| 3 | flux2-klein-mossfet | commercial | 3.1 s | blind round 2: good on landscape, portrait and product; MOSSFET sharper in 9 of 12 pairs | fastest; Apache-2.0; caveat: wrong sign text; caveat: extra fingers on hands; caveat: sprite sheet failed |
-| 4 | ideogram-mossfet | conditional | 12 s | blind round 2: good on landscape, portrait, product and sign text | caveat: commercial use only below a revenue limit; caveat: extra fingers on hands; caveat: sprite sheet did not follow the prompt |
+| 1 | qwen-image-2512 | commercial | 100 s | blind rounds 1 to 3: first on portrait, second on landscape and best exact words; 23 of 30 in the five-way round 3 | Apache-2.0; exact words in pictures; caveat: slow; caveat: extra fingers on hands |
+| 2 | qwen-image-2.1-turbo | research-personal | 7.8 s | blind rounds 2 and 3: good on five of six in round 2; 21 of 30 in the five-way round 3 (best hands, weakest landscape) | best speed and quality together; caveat: Qwen Research License: not for commercial use; caveat: sprite sheet failed |
+| 3 | minimax-h3-image | conditional | 21 s | blind round 3, six prompts: best landscape, good sign text, third on portrait, worst hands; 18 of 30 | best landscape; 6 steps, no guidance; caveat: MiniMax H3 Image Community License: not authorised in the EU, UK, South Korea or the USA; written authorization above US$1M annual revenue; display the name on commercial products; caveat: hands came out two zoomed hands with a messy clock; caveat: sprite sheet showed 16 sprites, not a knight; caveat: 32B text encoder: first picture takes minutes to load |
+| 4 | ideogram-mossfet | conditional | 12 s | blind rounds 2 and 3: good on landscape, portrait, product and sign text; 15 of 30 in round 3 | caveat: commercial use only below a revenue limit; caveat: extra fingers on hands; caveat: sprite sheet did not follow the prompt |
+| 5 | flux2-klein-mossfet | commercial | 3.1 s | blind rounds 2 and 3: good on landscape, portrait and product in round 2; 13 of 30 in the five-way round 3 (misspelled the sign, weakest portrait) | fastest; Apache-2.0; caveat: wrong sign text; caveat: extra fingers on hands |
 
-Settings tested: qwen-image-2.1-turbo: steps 8, cfg 1, size 1024x1024; qwen-image-2512: steps 30, cfg 2.5, size 1024x1024; flux2-klein-mossfet: steps 4, cfg 1, size 1024x1024; ideogram-mossfet: steps 12, cfg 1, size 1024x1024.
+Settings tested: qwen-image-2512: steps 30, cfg 2.5, size 1024x1024; qwen-image-2.1-turbo: steps 8, cfg 1, size 1024x1024; minimax-h3-image: steps 6, cfg 1, size 1024x1024; ideogram-mossfet: steps 12, cfg 1, size 1024x1024; flux2-klein-mossfet: steps 4, cfg 1, size 1024x1024.
 
 ## image.edit
 
@@ -95,8 +96,10 @@ A short sound effect from a prompt.
 
 | # | Model | Licence | Time | Basis | Notes |
 |---|---|---|---|---|---|
-| 1 | moss-soundeffect-v2 | commercial | not measured | measured only; quality is different from Stable Audio Open and not blind ranked | Apache-2.0; 48 kHz mono; caveat: up to 30 seconds |
-| 2 | stable-audio-open | conditional | 20 s | measured: 16 to 30 s a clip at 100 steps; not blind ranked | caveat: Stability AI Community License: revenue limit; caveat: up to 47 seconds |
+| 1 | stable-audio-open | conditional | 9 s | blind sound-effect round 1, five prompts, 5 s each: better on all five | recognisable rain on metal, gravel, door and sword; up to 47 seconds; caveat: Stability AI Community License: revenue limit; caveat: the spell clip sounded reversed |
+| 2 | moss-soundeffect-v2 | commercial | 8 s | blind sound-effect round 1, five prompts: worse on all five (gravel sounded like a door, sword like a bell, rain like a tape machine, spell clip almost silent) | Apache-2.0; 48 kHz mono; caveat: not usable on these prompts; caveat: up to 30 seconds |
+
+Settings tested: stable-audio-open: steps 100, duration_seconds 5; moss-soundeffect-v2: steps 50, duration_seconds 5.
 
 ## audio.music
 
@@ -104,8 +107,10 @@ A music track from a prompt, with optional lyrics, loops and extension.
 
 | # | Model | Licence | Time | Basis | Notes |
 |---|---|---|---|---|---|
-| 1 | ace-step-xl | commercial | 11 s | measured: 30 s track in 11 s, 3 minutes in 24 s, 10 minutes in about a minute; not blind ranked | MIT; lyrics; loops; extend, replace and match modes |
-| 2 | musicgen | research-personal | 29 s | measured: a 15 s track in 29 s; not blind ranked | caveat: CC BY-NC 4.0 weights: not for something you sell |
+| 1 | ace-step-xl | commercial | 11 s | blind music round 1, four prompts, 30 s each: first on piano, tied first on tavern, third on dungeon and boss; score 11.5 of 16 | MIT; lyrics, loops, extend, replace and match modes; best piano; caveat: tracks peak at full scale: normalise the level; caveat: dungeon came out too angelic for some games |
+| 2 | musicgen | research-personal | 51 s | blind music round 1, four prompts: first on dungeon and boss, third on tavern, last on piano; score 11 of 16 | best dungeon ambience; dramatic boss track; caveat: CC BY-NC 4.0 weights: not for something you sell; caveat: the piano track had more than piano in it; caveat: 32 kHz, 30 s at most |
+| 3 | ace-step | commercial | 12 s | blind music round 1, four prompts: second on piano and boss, tied first on tavern, last on dungeon; score 10.5 of 16 | MIT; the smaller, quicker ACE-Step; caveat: tracks peak at full scale: normalise the level |
+| 4 | stable-audio-open | conditional | 12 s | blind music round 1, four prompts: last on tavern and boss, second on dungeon; score 7 of 16 | caveat: Stability AI Community License: revenue limit; caveat: instruments drift out of sync on tavern and boss; caveat: up to 47 seconds |
 
 Settings tested: ace-step-xl: duration_seconds 30.
 

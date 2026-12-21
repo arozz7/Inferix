@@ -8,39 +8,48 @@
 description = "A new picture from words."
 
 [[capability."image.generate".candidates]]
+model = "qwen-image-2512"
+licence = "commercial"
+seconds = 100
+basis = "blind rounds 1 to 3: first on portrait, second on landscape and best exact words; 23 of 30 in the five-way round 3"
+strengths = ["Apache-2.0", "exact words in pictures"]
+caveats = ["slow", "extra fingers on hands"]
+settings = { steps = 30, cfg = 2.5, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
 model = "qwen-image-2.1-turbo"
 licence = "research-personal"
 seconds = 7.8
-basis = "blind round 2, six prompts: good on five (not the sprite sheet)"
+basis = "blind rounds 2 and 3: good on five of six in round 2; 21 of 30 in the five-way round 3 (best hands, weakest landscape)"
 strengths = ["best speed and quality together"]
 caveats = ["Qwen Research License: not for commercial use", "sprite sheet failed"]
 settings = { steps = 8, cfg = 1, size = "1024x1024" }
 
 [[capability."image.generate".candidates]]
-model = "qwen-image-2512"
-licence = "commercial"
-seconds = 100
-basis = "blind rounds 1 and 2: first on four of six in round 1; mixed in round 2"
-strengths = ["Apache-2.0", "exact words in pictures"]
-caveats = ["slow", "extra fingers on hands", "portrait slightly fake in round 2"]
-settings = { steps = 30, cfg = 2.5, size = "1024x1024" }
-
-[[capability."image.generate".candidates]]
-model = "flux2-klein-mossfet"
-licence = "commercial"
-seconds = 3.1
-basis = "blind round 2: good on landscape, portrait and product; MOSSFET sharper in 9 of 12 pairs"
-strengths = ["fastest", "Apache-2.0"]
-caveats = ["wrong sign text", "extra fingers on hands", "sprite sheet failed"]
-settings = { steps = 4, cfg = 1, size = "1024x1024" }
+model = "minimax-h3-image"
+licence = "conditional"
+seconds = 21
+basis = "blind round 3, six prompts: best landscape, good sign text, third on portrait, worst hands; 18 of 30"
+strengths = ["best landscape", "6 steps, no guidance"]
+caveats = ["MiniMax H3 Image Community License: not authorised in the EU, UK, South Korea or the USA; written authorization above US$1M annual revenue; display the name on commercial products", "hands came out two zoomed hands with a messy clock", "sprite sheet showed 16 sprites, not a knight", "32B text encoder: first picture takes minutes to load"]
+settings = { steps = 6, cfg = 1, size = "1024x1024" }
 
 [[capability."image.generate".candidates]]
 model = "ideogram-mossfet"
 licence = "conditional"
 seconds = 12
-basis = "blind round 2: good on landscape, portrait, product and sign text"
+basis = "blind rounds 2 and 3: good on landscape, portrait, product and sign text; 15 of 30 in round 3"
 caveats = ["commercial use only below a revenue limit", "extra fingers on hands", "sprite sheet did not follow the prompt"]
 settings = { steps = 12, cfg = 1, size = "1024x1024" }
+
+[[capability."image.generate".candidates]]
+model = "flux2-klein-mossfet"
+licence = "commercial"
+seconds = 3.1
+basis = "blind rounds 2 and 3: good on landscape, portrait and product in round 2; 13 of 30 in the five-way round 3 (misspelled the sign, weakest portrait)"
+strengths = ["fastest", "Apache-2.0"]
+caveats = ["wrong sign text", "extra fingers on hands"]
+settings = { steps = 4, cfg = 1, size = "1024x1024" }
 
 [capability."image.edit"]
 description = "Change one thing in a picture and keep the rest, from a reference picture."
@@ -207,16 +216,33 @@ description = "A music track from a prompt, with optional lyrics, loops and exte
 model = "ace-step-xl"
 licence = "commercial"
 seconds = 11
-basis = "measured: 30 s track in 11 s, 3 minutes in 24 s, 10 minutes in about a minute; not blind ranked"
-strengths = ["MIT", "lyrics", "loops", "extend, replace and match modes"]
+basis = "blind music round 1, four prompts, 30 s each: first on piano, tied first on tavern, third on dungeon and boss; score 11.5 of 16"
+strengths = ["MIT", "lyrics, loops, extend, replace and match modes", "best piano"]
+caveats = ["tracks peak at full scale: normalise the level", "dungeon came out too angelic for some games"]
 settings = { duration_seconds = 30 }
 
 [[capability."audio.music".candidates]]
 model = "musicgen"
 licence = "research-personal"
-seconds = 29
-basis = "measured: a 15 s track in 29 s; not blind ranked"
-caveats = ["CC BY-NC 4.0 weights: not for something you sell"]
+seconds = 51
+basis = "blind music round 1, four prompts: first on dungeon and boss, third on tavern, last on piano; score 11 of 16"
+strengths = ["best dungeon ambience", "dramatic boss track"]
+caveats = ["CC BY-NC 4.0 weights: not for something you sell", "the piano track had more than piano in it", "32 kHz, 30 s at most"]
+
+[[capability."audio.music".candidates]]
+model = "ace-step"
+licence = "commercial"
+seconds = 12
+basis = "blind music round 1, four prompts: second on piano and boss, tied first on tavern, last on dungeon; score 10.5 of 16"
+strengths = ["MIT", "the smaller, quicker ACE-Step"]
+caveats = ["tracks peak at full scale: normalise the level"]
+
+[[capability."audio.music".candidates]]
+model = "stable-audio-open"
+licence = "conditional"
+seconds = 12
+basis = "blind music round 1, four prompts: last on tavern and boss, second on dungeon; score 7 of 16"
+caveats = ["Stability AI Community License: revenue limit", "instruments drift out of sync on tavern and boss", "up to 47 seconds"]
 
 [capability."audio.stems"]
 description = "A track split into vocals, drums, bass and the rest."
@@ -241,18 +267,22 @@ strengths = ["Apache-2.0"]
 description = "A short sound effect from a prompt."
 
 [[capability."audio.sound-effect".candidates]]
-model = "moss-soundeffect-v2"
-licence = "commercial"
-basis = "measured only; quality is different from Stable Audio Open and not blind ranked"
-strengths = ["Apache-2.0", "48 kHz mono"]
-caveats = ["up to 30 seconds"]
-
-[[capability."audio.sound-effect".candidates]]
 model = "stable-audio-open"
 licence = "conditional"
-seconds = 20
-basis = "measured: 16 to 30 s a clip at 100 steps; not blind ranked"
-caveats = ["Stability AI Community License: revenue limit", "up to 47 seconds"]
+seconds = 9
+basis = "blind sound-effect round 1, five prompts, 5 s each: better on all five"
+strengths = ["recognisable rain on metal, gravel, door and sword", "up to 47 seconds"]
+caveats = ["Stability AI Community License: revenue limit", "the spell clip sounded reversed"]
+settings = { steps = 100, duration_seconds = 5 }
+
+[[capability."audio.sound-effect".candidates]]
+model = "moss-soundeffect-v2"
+licence = "commercial"
+seconds = 8
+basis = "blind sound-effect round 1, five prompts: worse on all five (gravel sounded like a door, sword like a bell, rain like a tape machine, spell clip almost silent)"
+strengths = ["Apache-2.0", "48 kHz mono"]
+caveats = ["not usable on these prompts", "up to 30 seconds"]
+settings = { steps = 50, duration_seconds = 5 }
 
 [capability."mesh.generate"]
 description = "A textured 3D model (.glb) from a picture or a prompt."
