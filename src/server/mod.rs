@@ -309,6 +309,7 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::reflection::create),
         )
         .route("/v1/images/similarity", post(routes::similarity::create))
+        .route("/v1/images/segment", post(routes::segment::create))
         .route("/v1/3d/generations", post(routes::mesh::create))
         .route("/v1/3d/jobs/:id", get(routes::mesh::status))
         .route("/v1/3d/jobs/:id/content", get(routes::mesh::content))

@@ -48,6 +48,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image generation (`/v1/images/generations`), borrowing the GPUs
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
+- Select things in a picture (`/v1/images/segment`): by name ("the knight's helmet"), by box or by click, with SAM 3, giving a mask ready for masked edits
 - Upscaling (`/v1/images/upscale`) with Real-ESRGAN on the CPU or the GPU, or with Kandinsky ImageSR for real detail in photographs, keeping transparency
 - Reflection removal (`/v1/images/reflection-removal`): glass and window reflections taken out of a photograph, with WindowSeat
 - Style LoRAs by name, per request
@@ -287,6 +288,19 @@ default, or `video`), `args` (the `sd-server` arguments that load it) and `accep
 [Video](#video). An image model may add a `[media.models.sizes]` table; see
 [Picture sizes](#picture-sizes).
 
+**`[media.segment]`** (see [Selecting things in a picture](#selecting-things-in-a-picture))
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `python` | unset | Python with `torch`, `transformers` (with SAM 3) and `pillow`. Unset turns segmentation off |
+| `weights` | unset | The SAM 3 folder (Hugging Face layout) |
+| `worker` | `scripts/media/segment_worker.py` | The worker script |
+| `internal_port` | `7436` | Port the worker listens on, on this machine only |
+| `startup_timeout_secs` | `600` | Longest wait for the worker to load the model (a cold first read of 3.4 GB took a minute) |
+| `request_timeout_secs` | `120` | Longest wait for one request |
+| `max_instances` | `8` | Most instances one name may return |
+| `threshold` | `0.5` | Score an instance needs to be returned |
+
 **`[media.speech]`** (see [Speech](#speech))
 
 | Setting | Default | Description |
@@ -444,6 +458,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/images/background-removal` | A transparent PNG of a picture's subject; CPU (see [Transparent pictures](#transparent-pictures)) |
 | `POST` | `/v1/images/reflection-removal` | A photograph without the reflections in glass (see [Reflection removal](#reflection-removal)) |
 | `POST` | `/v1/images/upscale` | A picture at 2x or 4x its size; CPU or GPU (see [Upscaling](#upscaling)) |
+| `POST` | `/v1/images/segment` | A mask of what a name, a box or a click selects, ready for masked edits; GPU (see [Selecting things in a picture](#selecting-things-in-a-picture)) |
 | `POST` | `/v1/images/similarity` | How alike pictures look to a reference picture; CPU (see [Picture similarity](#picture-similarity)) |
 | `POST` | `/v1/3d/generations` | Start a 3D job from a picture or a prompt (202); follow it at `/v1/3d/jobs/{id}`, fetch the `.glb` at `.../content`, stop it at `.../cancel` (see [3D models](#3d-models)) |
 | `POST` | `/v1/video/generations` | Start a video job (202); follow it at `/v1/video/jobs/{id}`, fetch the WebM at `.../content`, stop it at `.../cancel` (see [Video](#video)) |
@@ -1037,6 +1052,67 @@ curl http://127.0.0.1:7432/v1/images/edits \
   closer to what was there when lowered.
 - Leave some room around the thing to change; the model draws to fit the mask.
 - A transparent sprite stays as it was outside the mask, alpha included.
+
+## Selecting things in a picture
+
+`POST /v1/images/segment` says which pixels belong to something: by name, by a box around it, or
+by clicking on it. The answer is a mask, ready for the `mask` of
+[masked edits](#editing-part-of-a-picture), so "put a crown on the knight's helmet" needs no
+hand-drawn mask. It uses [SAM 3](https://github.com/facebookresearch/sam3) and only makes masks,
+never pixels.
+
+```bash
+# every helmet in the picture, as an edit mask (transparent where the helmets are, grown by 8 px)
+curl http://127.0.0.1:7432/v1/images/segment -F image=@knight.png -F "name=helmet" -o helmet-mask.png
+
+# the object inside a box, or at a click
+curl http://127.0.0.1:7432/v1/images/segment -F image=@knight.png -F "box=120,40,260,190" -o mask.png
+curl http://127.0.0.1:7432/v1/images/segment -F image=@knight.png -F "point=200,110" -o mask.png
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `image` | required | The picture, up to 8192 pixels on a side. The mask matches its pixels as stored: turn a phone photo upright first |
+| `name` | | A few words for what to select: every instance above the score threshold is returned |
+| `box` | | `x0,y0,x1,y1` in pixels: the one object inside it |
+| `point` | | `x,y` in pixels, or `x,y,0` for a click that is *not* on the object. Repeat it for several clicks (at most 16, at least one on the object) |
+| `output` | `edit-mask` | `edit-mask`: a PNG transparent where the object is, for `/v1/images/edits`. `matte`: a grey PNG, white where the object is. `json`: every candidate with its score, box, area and matte |
+| `grow` | `8` for `edit-mask`, else `0` | Pixels to grow the mask by (0 to 64), as a disc: an edit needs room around the object |
+| `candidate` | best | 0 to 2: use that candidate instead of the best (see below) |
+
+Send exactly one of `name`, `box` or `point`. For a name the mask is the **union of all
+instances**, or one instance if `candidate` says which. A click or a box is ambiguous, so the
+worker gives three candidates from the part to the whole; a click on a dog's harness strap selects
+the strap first. By default the best-scoring one is used; ask for `output=json` to see all three
+(with their scores) and send the one you want as `candidate`.
+
+The reply is the PNG, with `X-Model`, `X-License` and `X-Instances` headers; `json` adds the
+model, its `license` and `commercial_use`. A name that is not found is a 422 saying so (in `json`
+the candidate list is simply empty). It is 404 until `[media.segment]` is set up.
+
+**The worker keeps SAM 3 loaded.** It takes the GPU like an image job, loading the model once
+(a minute on the first read of the weights, a few seconds afterwards), and answers each later
+request in about a fifth of a second until chat needs the GPU back after the quiet period. A run
+of requests pays the load once. It needs about 3 GiB of video memory for names and 2 GiB more
+once the first click or box has loaded the second model.
+
+SAM 3 is under the Meta SAM License: commercial use is allowed, there is no revenue limit, and
+use for military, weapons, nuclear, espionage and other prohibited ends is not. Anyone you give
+the weights to gets the licence text. See [docs/model-registry.md](docs/model-registry.md).
+
+### Setup
+
+A Python environment with `torch`, `transformers` (a version with SAM 3) and `pillow`, and the
+SAM 3 weights folder (3.4 GB):
+
+```toml
+[media.segment]
+python  = "/path/to/venv/bin/python"
+weights = "/path/to/sam3"
+# worker               = "scripts/media/segment_worker.py"
+# internal_port        = 7436
+# startup_timeout_secs = 600
+```
 
 ## Picture similarity
 

@@ -11,6 +11,7 @@ use super::lora::LoraConfig;
 use super::mesh::MeshConfig;
 use super::music::MusicConfig;
 use super::reflection::ReflectionConfig;
+use super::segment::SegmentConfig;
 use super::similarity::SimilarityConfig;
 use super::sizes::SizeLimits;
 use super::upscale::UpscaleConfig;
@@ -41,6 +42,8 @@ pub struct MediaConfig {
     pub speech: SpeechConfig,
     /// Sound effects (`[media.sfx]`).
     pub sfx: SfxConfig,
+    /// Selecting things in a picture by name, box or click (`[media.segment]`).
+    pub segment: SegmentConfig,
     /// Background removal (`[media.background]`).
     pub background: BackgroundConfig,
     /// How alike pictures look (`[media.similarity]`).
@@ -143,6 +146,8 @@ pub enum MediaKind {
     Video,
     /// Music, from a program run for each track. Nothing stays loaded.
     Music,
+    /// Selecting things in a picture, from the Python worker with SAM 3.
+    Segment,
 }
 
 /// The name clients send to ask for Stable Audio Open.
@@ -429,6 +434,7 @@ impl Default for MediaConfig {
             models: Vec::new(),
             speech: SpeechConfig::default(),
             sfx: SfxConfig::default(),
+            segment: SegmentConfig::default(),
             background: BackgroundConfig::default(),
             similarity: SimilarityConfig::default(),
             upscale: UpscaleConfig::default(),

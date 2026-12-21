@@ -334,3 +334,24 @@ fn picture_similarity_is_listed_by_its_name() {
         json!([{"id": "dinov3-vits16", "type": "similarity", "supports_edit": false}])
     );
 }
+
+#[test]
+fn segmentation_is_listed_when_it_is_set_up() {
+    assert!(ids(&build(&MediaConfig::default(), None, None)).is_empty());
+    let media = MediaConfig {
+        segment: crate::config::SegmentConfig {
+            python: Some("python".into()),
+            weights: Some("sam3".into()),
+            ..crate::config::SegmentConfig::default()
+        },
+        ..MediaConfig::default()
+    };
+
+    let catalog = build(&media, None, None);
+
+    assert_eq!(ids(&catalog), [("sam3".to_string(), "segment".to_string())]);
+    let entry = &catalog["available_models"][0];
+    assert_eq!(entry["license"], "SAM License");
+    assert_eq!(entry["prompts"], json!(["name", "box", "point"]));
+    assert_eq!(entry["outputs"], json!(["edit-mask", "matte", "json"]));
+}
