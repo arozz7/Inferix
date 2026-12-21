@@ -15,7 +15,7 @@ use futures::FutureExt;
 use serde_json::{json, Value};
 
 use super::images::{error, read_parts};
-use crate::config::SEGMENT_MODEL;
+use crate::config::{BACKGROUND_LICENSE, BACKGROUND_MODEL, SEGMENT_MODEL};
 use crate::server::media::cutout::Cutter;
 use crate::server::media::cutout_process::Rembg;
 use crate::server::media::media_process::segment_holder;
@@ -28,14 +28,10 @@ use crate::server::AppState;
 /// The licence of SAM 3, repeated in every answer as the other media endpoints do.
 const LICENSE: &str = "SAM License";
 const COMMERCIAL_USE: &str = "yes, not for military, weapons or other uses it prohibits";
-/// What answers a `mode` request, and its licence: BiRefNet-lite, on the CPU.
-const SUBJECT_MODEL: &str = "birefnet-lite";
-const SUBJECT_LICENSE: &str = "MIT";
-
 /// The model that answered, and its licence.
 fn answered_by(prompt: &Prompt) -> (&'static str, &'static str) {
     if prompt.is_whole_picture() {
-        (SUBJECT_MODEL, SUBJECT_LICENSE)
+        (BACKGROUND_MODEL, BACKGROUND_LICENSE)
     } else {
         (SEGMENT_MODEL, LICENSE)
     }

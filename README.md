@@ -2153,7 +2153,7 @@ The worker's tests run without a GPU:
 }
 ```
 
-- `type` is `image`, `video`, `video-upscale`, `voice-design`, `reflection-removal`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
+- `type` is `image`, `video`, `video-upscale`, `voice-design`, `reflection-removal`, `background-removal`, `segment`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
   (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
@@ -2168,6 +2168,10 @@ The worker's tests run without a GPU:
   hold and choose: `limits` (`max_notes`, `max_tracks`, `max_bends_per_note`,
   `max_bend_semitones`, `max_audio_seconds`, `max_midi_bytes`), `sample_rates` (the values of
   `sample_rate`) and `soundfonts` (the names `soundfont` accepts, `default` first).
+- The `background-removal` model (BiRefNet-lite, MIT, CPU only) is listed when
+  `[media.background]` is set up. It also answers `mode=subject` and `mode=background` of
+  `/v1/images/segment`; its `segment_modes` says so. The `segment` model (SAM 3) is listed when
+  `[media.segment]` is set up, with the `prompts` and `outputs` it takes.
 - `loaded_model` is the image or sound model that holds the GPU, or `null` while the
   language model has it.
 - Memory comes from `nvidia-smi` and covers the first NVIDIA card. If `nvidia-smi` is not

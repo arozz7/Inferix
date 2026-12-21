@@ -25,7 +25,7 @@ mod video_upscale;
 mod voice_design;
 
 pub use backend::BackendConfig;
-pub use background::BackgroundConfig;
+pub use background::{BackgroundConfig, BACKGROUND_LICENSE, BACKGROUND_MODEL};
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};
 pub use logging::LoggingConfig;
 pub use lora::LoraConfig;

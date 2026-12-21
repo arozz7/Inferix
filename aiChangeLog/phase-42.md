@@ -166,3 +166,12 @@ Phase 42 has nothing left. Ideas, not planned: bends for overlapping notes (a ch
 
 README: the `/v1/media/models` section now describes the notes entry (`limits`, `sample_rates`,
 `soundfonts`), so an app can read what a request may hold and choose.
+
+## Docs follow-up: background removal in the catalog
+
+- `GET /v1/media/models` now lists `birefnet-lite` (type `background-removal`, MIT, `devices`
+  `["cpu"]`, `segment_modes`) when `[media.background]` is set up. Before, an app could not
+  tell that it was there or that `mode=subject|background` worked.
+- The model name and licence moved to `src/config/background.rs` (`BACKGROUND_MODEL`,
+  `BACKGROUND_LICENSE`); `routes/segment.rs` and the catalog both use them.
+- The README names the `background-removal` and `segment` types.
