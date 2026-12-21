@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::body::Bytes;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::Semaphore;
 
@@ -26,9 +27,37 @@ pub(crate) const PARTS: [&str; 3] = ["melody", "bass", "all"];
 
 static ONE_AT_A_TIME: Semaphore = Semaphore::const_new(1);
 
-/// The notes heard in a track, and the same notes as a MIDI file.
+/// An estimate of a recording's beats, in seconds from its start. The bar lines are a guess:
+/// bars are taken as four beats long.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Tempo {
+    pub bpm: f64,
+    pub beats_per_bar: u32,
+    pub beats: Vec<f64>,
+    pub downbeats: Vec<f64>,
+    pub estimated: bool,
+}
+
+/// What the script writes: the notes, and the tempo when it could find one.
+#[derive(Deserialize)]
+struct Transcript {
+    notes: Vec<Note>,
+    #[serde(default)]
+    tempo: Option<Tempo>,
+}
+
+/// The notes and the tempo in the script's answer.
+pub(crate) fn read_transcript(json: &[u8]) -> Result<(Vec<Note>, Option<Tempo>)> {
+    let transcript: Transcript =
+        serde_json::from_slice(json).context("the notes could not be read")?;
+    Ok((transcript.notes, transcript.tempo))
+}
+
+/// The notes heard in a track, the tempo (when there was a clear beat), and the same notes as
+/// a MIDI file.
 pub(crate) struct Heard {
     pub notes: Vec<Note>,
+    pub tempo: Option<Tempo>,
     pub midi: Bytes,
 }
 
@@ -56,8 +85,10 @@ pub(crate) async fn transcribe(config: &NotesConfig, track: &Pcm, part: &str) ->
     let notes = tokio::fs::read(&out)
         .await
         .context("no notes were written")?;
+    let (notes, tempo) = read_transcript(&notes)?;
     Ok(Heard {
-        notes: serde_json::from_slice(&notes).context("the notes could not be read")?,
+        notes,
+        tempo,
         midi: tokio::fs::read(&midi)
             .await
             .context("no MIDI file was written")?
@@ -160,5 +191,42 @@ impl Drop for JobFolder {
         if let Err(error) = std::fs::remove_dir_all(&self.path) {
             tracing::warn!(%error, "could not remove the notes job's folder");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_transcript_has_the_notes_and_the_tempo() {
+        let json = br#"{"notes": [{"start": 0.5, "end": 1.0, "pitch": 40, "velocity": 71}],
+            "tempo": {"bpm": 120.0, "beats_per_bar": 4, "beats": [0.5, 1.0, 1.5, 2.0],
+                      "downbeats": [0.5], "estimated": true}}"#;
+
+        let (notes, tempo) = read_transcript(json).unwrap();
+
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].pitch, 40);
+        let tempo = tempo.unwrap();
+        assert_eq!(tempo.bpm, 120.0);
+        assert_eq!(tempo.downbeats, [0.5]);
+        assert!(tempo.estimated);
+    }
+
+    #[test]
+    fn a_recording_with_no_clear_beat_has_notes_and_no_tempo() {
+        let (notes, tempo) = read_transcript(br#"{"notes": [], "tempo": null}"#).unwrap();
+
+        assert!(notes.is_empty());
+        assert_eq!(tempo, None);
+        // A transcript that leaves the tempo out altogether means the same.
+        assert_eq!(read_transcript(br#"{"notes": []}"#).unwrap().1, None);
+    }
+
+    #[test]
+    fn something_that_is_not_a_transcript_is_an_error() {
+        assert!(read_transcript(b"[]").is_err());
+        assert!(read_transcript(b"nope").is_err());
     }
 }

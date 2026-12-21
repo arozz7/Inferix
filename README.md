@@ -1862,7 +1862,9 @@ SoundFont. Both run on the CPU and answer directly, in seconds: there is no job 
 
 ```bash
 curl http://127.0.0.1:7432/v1/audio/midi -F audio=@bass.ogg -F part=bass
-# {"notes": [{"start": 0.52, "end": 1.01, "pitch": 40, "velocity": 71}, ...], ...}
+# {"notes": [{"start": 0.52, "end": 1.01, "pitch": 40, "velocity": 71}, ...],
+#  "tempo": {"bpm": 118.4, "beats_per_bar": 4, "beats": [0.52, 1.03, ...], "downbeats": [0.52, 2.55, ...],
+#            "estimated": true}, ...}
 ```
 
 | Field | Default | Description |
@@ -1873,6 +1875,16 @@ curl http://127.0.0.1:7432/v1/audio/midi -F audio=@bass.ogg -F part=bass
 
 Times are in seconds from the start of the file. `pitch` is a MIDI note number (60 is middle C)
 and `velocity` is 1 to 127.
+
+`tempo` is an **estimate** of the whole recording, for drawing a piano roll on a grid: `bpm`, the
+time of every `beat`, and the `downbeats` (the first beat of each bar). The tempo is the mean
+spacing of the beats, so it is good to about a percent on music with a steady beat. The bar lines
+are a guess that bars are four beats long and begin on the loudest of the four positions, so check
+them by ear; music in three, or with a loud second beat, will come out wrong. Beat trackers also
+lose octaves: a slow piece may come back at double its felt tempo (a calm piano track did), so let
+the user halve or double it. `tempo` is `null`
+for a recording of under four seconds, silence, or music with no clear beat. Notes are always
+returned.
 
 **2. Change them**, in your app.
 
