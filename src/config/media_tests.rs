@@ -167,3 +167,81 @@ fn default_steps_without_a_schedule_are_refused_at_startup() {
     let message = with_schedules(8, "\"2\" = [1.0, 0.4, 0.0]").unwrap_err();
     assert!(message.contains("steps = 8"), "{message}");
 }
+
+#[test]
+fn a_model_without_a_sizes_table_offers_the_server_wide_limits() {
+    let media = parse("[[models]]\nname = \"klein\"\n");
+
+    let sizes = &media.models[0].sizes;
+
+    assert_eq!(
+        sizes.describe(),
+        serde_json::json!({"min_side": 64, "max_side": 2048})
+    );
+    assert!(sizes.allows(64, 2048).is_ok());
+}
+
+#[test]
+fn a_sizes_table_is_read_and_described() {
+    let media = parse(
+        "[[models]]\nname = \"klein\"\n[models.sizes]\nmin_side = 256\nmax_side = 1536\nstep = 16\n\
+         max_pixels = 1048576\npresets = [\"1024x1024\", \"768x1344\"]\n",
+    );
+
+    assert_eq!(
+        media.models[0].sizes.describe(),
+        serde_json::json!({
+            "min_side": 256, "max_side": 1536, "step": 16, "max_pixels": 1_048_576,
+            "presets": ["1024x1024", "768x1344"],
+        })
+    );
+    assert!(media.check().is_ok());
+}
+
+#[test]
+fn a_size_outside_a_models_limits_is_refused_with_the_reason() {
+    let media = parse(
+        "[[models]]\nname = \"klein\"\n[models.sizes]\nmin_side = 256\nmax_side = 1536\nstep = 16\n\
+         max_pixels = 1048576\n",
+    );
+    let sizes = &media.models[0].sizes;
+
+    assert!(sizes.allows(1024, 1024).is_ok());
+    assert!(sizes.allows(768, 1344).is_ok());
+    assert!(sizes
+        .allows(128, 1024)
+        .unwrap_err()
+        .contains("from 256 to 1536"));
+    assert!(sizes
+        .allows(1024, 2048)
+        .unwrap_err()
+        .contains("from 256 to 1536"));
+    assert!(sizes
+        .allows(1000, 1024)
+        .unwrap_err()
+        .contains("multiples of 16"));
+    assert!(sizes
+        .allows(1536, 1024)
+        .unwrap_err()
+        .contains("1048576 pixels"));
+}
+
+#[test]
+fn sizes_that_could_never_work_are_refused_at_startup() {
+    for (table, word) in [
+        ("min_side = 512\nmax_side = 256", "min_side"),
+        ("step = 0", "step"),
+        ("max_side = 4096", "max_side"),
+        ("min_side = 8", "min_side"),
+        ("presets = [\"big\"]", "big"),
+        ("max_side = 512\npresets = [\"1024x1024\"]", "1024x1024"),
+    ] {
+        let media = parse(&format!(
+            "[[models]]\nname = \"klein\"\n[models.sizes]\n{table}\n"
+        ));
+
+        let error = media.check().expect_err(table);
+
+        assert!(error.contains(word) && error.contains("klein"), "{error}");
+    }
+}

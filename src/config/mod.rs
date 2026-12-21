@@ -15,6 +15,7 @@ mod server;
 #[cfg(test)]
 mod server_tests;
 mod similarity;
+mod sizes;
 mod switch;
 #[cfg(test)]
 mod switch_tests;
@@ -43,6 +44,9 @@ pub use profiles::ProfilesConfig;
 pub use reflection::ReflectionConfig;
 pub use server::{ApiKey, ServerConfig};
 pub use similarity::SimilarityConfig;
+#[cfg(test)]
+pub use sizes::SizeLimits;
+pub use sizes::{MAX_SIDE, MIN_SIDE};
 pub use switch::{apply_definition, apply_load_request};
 pub use upscale::{KandinskyConfig, UpscaleConfig};
 pub use video_upscale::VideoUpscaleConfig;

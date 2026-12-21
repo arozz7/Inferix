@@ -586,3 +586,18 @@ Turbo 21, minimax-h3-image 18, ideogram-mossfet 15, flux2-klein-mossfet 13. mini
 about 21 s a picture after loading (326 s for the first, with the 32B text encoder). Best
 landscape, weak hands and sprites: a mid-pack option, not a first choice. One picture per
 prompt per model: a signal.
+
+### SAM 3 (Meta, segmentation; Part A of phase 42; spiked 2026-12-20)
+
+- Installed copy of the Hugging Face model, used with `transformers` 5.20.2; the repository
+  revision was not recorded when it was installed. `model.safetensors` 3,439,938,512 bytes,
+  sha256 `6d06f0a5f84e435071fe6603e61d0b4cc7b40e0d39d487cfd4d67d8cc11cc14a`.
+- Licence: Meta SAM License (19 November 2025): commercial use allowed, no revenue limit,
+  field-of-use limits (ITAR, military or warfare, nuclear, espionage, weapons), the licence text
+  goes with any copy of the weights. Category `conditional`. Not copied into this repository.
+- Prompts: a name, a box or a click (a second model class from the same weights, so no SAM 2.1 is
+  needed). Memory 3.1 GiB (name and box) or 1.9 GiB (click) in half precision on the 16 GB card;
+  about 0.15 s a mask once loaded, 3 to 63 s to load.
+- Quality on three pictures: box and name masks agree at 0.98 to 1.00 overlap; a click gives the
+  part under it (the harness strap on a dog) and not always the whole object. Details in
+  `docs/plan-phase-42-segmentation-and-notes.md`.

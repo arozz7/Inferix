@@ -12,6 +12,7 @@ use super::mesh::MeshConfig;
 use super::music::MusicConfig;
 use super::reflection::ReflectionConfig;
 use super::similarity::SimilarityConfig;
+use super::sizes::SizeLimits;
 use super::upscale::UpscaleConfig;
 use super::video_upscale::VideoUpscaleConfig;
 use super::voice_design::VoiceDesignConfig;
@@ -409,6 +410,10 @@ pub struct MediaModel {
     /// What a `video` model can make (`[media.models.video]`). Ignored for the others.
     #[serde(default)]
     pub video: VideoLimits,
+    /// The picture sizes an `image` model accepts (`[media.models.sizes]`), listed on
+    /// `/v1/media/models` and checked on every request. Ignored for the others.
+    #[serde(default)]
+    pub sizes: SizeLimits,
 }
 
 impl Default for MediaConfig {
@@ -440,6 +445,12 @@ impl Default for MediaConfig {
 impl MediaConfig {
     /// Settings that parse but could never work, said at startup and not on the first job.
     pub fn check(&self) -> Result<(), String> {
+        for model in self.image_models() {
+            model
+                .sizes
+                .check()
+                .map_err(|problem| format!("image model `{}`: sizes: {problem}", model.name))?;
+        }
         for model in self.video_models() {
             let (name, limits) = (&model.name, &model.video);
             if limits.frame_step == 0 {

@@ -1,9 +1,9 @@
 # Plan, phase 42: pick masks by click or name, and finish the note renderer
 
-**Status:** scope approved by the user on 2026-12-19 (decisions below). Nothing is built.
-Work starts after the optimization sweeps now running are done. Part A starts with its
-spike, and its endpoint is built only if the spike shows the model works and its licence
-allows serving it.
+**Status:** scope approved by the user on 2026-12-19 (decisions below). Part B slice 1 (drums
+and rendering without a recording) is built and merged (PR #60). The Part A spike has run: see
+"Spike results" below. Everything else is still to do. The Part A endpoint is built only if the
+spike shows the model works and its licence allows serving it.
 
 Origin: two optional requests from an app that uses Inferix (2026-12-17 and 2026-12-19),
 plus an audit of what else the notes endpoints lack.
@@ -64,6 +64,39 @@ do. The mask is never used to change pixels; it only selects them.
 Each image model lists the sizes it accepts (or a minimum, maximum and step), so an app can
 grey out presets. Needs the allowed sizes per model in config (some already limit pixels for
 video). Small; one test per model type.
+
+## Spike results (2026-12-20): Part A tasks 1 and the open questions
+
+Run by hand on three pictures (a 2667x4000 bird, a 1024x768 dog, a 1024x1024 mug), half precision on
+the RTX 4070 Ti Super, Hugging Face `transformers` 5.20.2.
+
+1. **Prompt types.** The installed copy supports all of them, from the same weights folder:
+   `Sam3Model` takes a **name** and also **box** prompts, and `Sam3TrackerModel` takes **point**
+   (click) prompts and boxes. So clicks do **not** need SAM 2.1 as a second install.
+2. **Memory and time.** The name and box model peaks at 3.1 GiB and the tracker at 1.9 GiB
+   (they were run one after the other). After the weights are in memory a 1024-pixel mask takes
+   0.15 s by name or box and 0.12 to 0.28 s by click. Loading took 63 s the first time the 3.4 GB
+   file was read from disk and 3 to 5 s afterwards. The first request on the 2667x4000 bird took 80 s
+   (warm-up); the next took 0.6 s. As a process of its own per request, as the helper does it,
+   every request would pay the load.
+3. **Quality (three pictures, so a signal).** A box around the object gave a mask that matched the
+   named mask at 0.98 (bird), 0.99 (dog) and 1.00 (mug) intersection over union. A click near the
+   object's centre matched at 0.96 (bird) and 0.99 (mug). On the dog the click landed on the black
+   harness strap and the model correctly outlined the strap (0.9% of the picture): **a click names
+   a part, and a single answer may be the part and not the whole.** The endpoint should return
+   several candidates from part to whole (the tracker's `multimask_output`) and let the app pick;
+   not tested yet.
+4. **Licence.** The Meta SAM License (updated 19 November 2025) grants a worldwide, royalty-free
+   licence to use, reproduce, distribute and modify the SAM Materials, with no revenue limit and no
+   restriction on what the masks are used for. Conditions: anyone you give the weights to gets the
+   licence text; no reverse engineering; compliance with trade controls and privacy law; and no use
+   for ITAR items, military or warfare, nuclear, espionage or weapons. Category: `conditional`
+   (commercial use allowed, with a field-of-use limit). The weights are not copied into this
+   repository.
+
+**Decision for the endpoint:** one process per request would pay a 3 to 63 s load each time; a
+long-lived worker that keeps the model in memory would answer in about a fifth of a second, but must
+give the GPU back for chat and image jobs like the other media models. Design that before building.
 
 ## Part B: note renderer
 

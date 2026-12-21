@@ -53,7 +53,32 @@ fn image_models_can_edit() {
 
     assert_eq!(
         catalog["available_models"],
-        json!([{"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true}])
+        json!([{
+            "id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true,
+            "sizes": {"min_side": 64, "max_side": 2048},
+        }])
+    );
+}
+
+#[test]
+fn an_image_model_lists_the_sizes_it_is_set_up_for() {
+    let mut media = images();
+    media.models[0].sizes = crate::config::SizeLimits {
+        min_side: Some(256),
+        max_side: Some(1536),
+        step: Some(16),
+        presets: vec!["1024x1024".into(), "768x1344".into()],
+        ..crate::config::SizeLimits::default()
+    };
+
+    let catalog = build(&media, None, None);
+
+    assert_eq!(
+        catalog["available_models"][0]["sizes"],
+        json!({
+            "min_side": 256, "max_side": 1536, "step": 16,
+            "presets": ["1024x1024", "768x1344"],
+        })
     );
 }
 
@@ -281,7 +306,8 @@ fn video_models_are_listed_with_their_limits_and_no_paths() {
     assert_eq!(
         catalog["available_models"],
         json!([
-            {"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true},
+            {"id": "klein", "type": "image", "supports_edit": true, "supports_tileable": true,
+             "sizes": {"min_side": 64, "max_side": 2048}},
             {"id": "ltx", "type": "video", "supports_edit": false, "max_frames": 97,
              "steps": {"default": 8, "max": 50},
              "min_frames": 9, "frame_step": 8, "frame_offset": 1, "image_input": true,

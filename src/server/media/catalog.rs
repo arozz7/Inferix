@@ -81,6 +81,7 @@ pub(crate) fn build(
             let mut entry = json!({
                 "id": model.name, "type": "image",
                 "supports_edit": true, "supports_tileable": true,
+                "sizes": model.sizes.describe(),
             });
             if !loras.is_empty() {
                 entry["loras"] = json!(loras);

@@ -1,7 +1,10 @@
 # Plan: a guide to what to use for every capability (phase 43)
 
-Status: **approved 2026-12-20** with the decisions below. Phase A (image measurements) is
-starting; nothing is served yet.
+Status: **approved 2026-12-20** with the decisions below. Built and merged: the image, music and
+sound-effect measurements (blind rounds, recorded in `docs/model-registry.md`), the exporter
+(`capabilities export`), the notes for every media family, `GET /v1/capabilities` and
+`GET /v1/recommend`, and `docs/what-to-use.md`. Still to do: blind rankings for speech, video,
+upscalers and 3D; stale detection for media files (phase D).
 
 ## Goal
 
