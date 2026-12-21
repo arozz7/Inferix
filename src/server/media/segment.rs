@@ -23,11 +23,12 @@ const MAX_NAME: usize = 200;
 /// A click or a box has three candidates, from the part to the whole.
 const MAX_CANDIDATE: usize = 2;
 
-const FIELDS: [&str; 7] = [
+const FIELDS: [&str; 8] = [
     "image",
     "name",
     "box",
     "point",
+    "mode",
     "output",
     "grow",
     "candidate",
@@ -42,6 +43,17 @@ pub(crate) enum Prompt {
     Box([f64; 4]),
     /// The object at some clicks.
     Points(Vec<Point>),
+    /// The main subject of the picture, found without a prompt (BiRefNet, not SAM 3).
+    Subject,
+    /// Everything but the main subject.
+    Background,
+}
+
+impl Prompt {
+    /// Whether this is answered by the background-removal model and not by SAM 3.
+    pub(crate) fn is_whole_picture(&self) -> bool {
+        matches!(self, Self::Subject | Self::Background)
+    }
 }
 
 /// One click, in pixels from the top left of the picture.
@@ -125,11 +137,20 @@ pub(crate) fn parse_request(parts: Vec<(String, Bytes)>) -> Result<SegmentReques
         .collect();
     let kinds = usize::from(get("name").is_some())
         + usize::from(get("box").is_some())
-        + usize::from(!points.is_empty());
+        + usize::from(!points.is_empty())
+        + usize::from(get("mode").is_some());
     let prompt = match kinds {
-        0 => return Err("send one of `name`, `box` or `point` to say what to select".into()),
+        0 => {
+            return Err("send one of `name`, `box`, `point` or `mode` to say what to select".into())
+        }
         1 => {
-            if let Some(name) = get("name") {
+            if let Some(mode) = get("mode") {
+                match mode.trim() {
+                    "subject" => Prompt::Subject,
+                    "background" => Prompt::Background,
+                    _ => return Err("`mode` must be subject or background".into()),
+                }
+            } else if let Some(name) = get("name") {
                 Prompt::Name(read_name(name)?)
             } else if let Some(text) = get("box") {
                 Prompt::Box(read_box(text, width, height)?)
@@ -137,7 +158,7 @@ pub(crate) fn parse_request(parts: Vec<(String, Bytes)>) -> Result<SegmentReques
                 Prompt::Points(read_points(&points, width, height)?)
             }
         }
-        _ => return Err("send only one of `name`, `box` or `point`".into()),
+        _ => return Err("send only one of `name`, `box`, `point` or `mode`".into()),
     };
 
     let output = match get("output") {
@@ -168,6 +189,9 @@ pub(crate) fn parse_request(parts: Vec<(String, Bytes)>) -> Result<SegmentReques
                 .ok_or(format!("`candidate` must be from 0 to {MAX_CANDIDATE}"))?,
         ),
     };
+    if prompt.is_whole_picture() && candidate.is_some() {
+        return Err("`candidate` is for a `box` or `point`; a `mode` has only one answer".into());
+    }
     Ok(SegmentRequest {
         picture,
         width,
@@ -260,6 +284,8 @@ pub(crate) fn worker_body(request: &SegmentRequest, max_instances: u32, threshol
                 .collect();
             json!({"points": list})
         }
+        // These are answered without the worker and never sent to it.
+        Prompt::Subject | Prompt::Background => json!({}),
     };
     json!({
         "image": base64::engine::general_purpose::STANDARD.encode(&request.picture),
@@ -320,6 +346,8 @@ pub(crate) fn choose(
     if found.is_empty() {
         return Err(match prompt {
             Prompt::Name(name) => format!("no `{name}` was found in the picture"),
+            Prompt::Subject => "no subject was found in the picture".into(),
+            Prompt::Background => "the subject fills the picture: there is no background".into(),
             _ => "nothing was selected there".into(),
         });
     }
@@ -336,6 +364,39 @@ pub(crate) fn choose(
         }
         (None, _) => Ok(found[0].mask.clone()),
     }
+}
+
+/// The subject (or the background) in the answer of the background-removal model: a PNG whose
+/// transparency says where the subject is. Empty when there is none.
+pub(crate) fn subject_found(
+    cut: &[u8],
+    prompt: &Prompt,
+    width: u32,
+    height: u32,
+) -> Result<Vec<Found>> {
+    let cut = image::load_from_memory(cut)
+        .context("the cut-out is not a picture")?
+        .to_rgba8();
+    if cut.dimensions() != (width, height) {
+        return Err(anyhow!(
+            "the cut-out has the wrong size: {}x{}, not {width}x{height}",
+            cut.width(),
+            cut.height()
+        ));
+    }
+    let want_subject = *prompt == Prompt::Subject;
+    let mask = GrayImage::from_fn(width, height, |x, y| {
+        let is_subject = cut.get_pixel(x, y)[3] > 127;
+        Luma([if is_subject == want_subject { 255 } else { 0 }])
+    });
+    Ok(bbox_of(&mask)
+        .map(|bbox| Found {
+            score: 1.0,
+            bbox,
+            mask,
+        })
+        .into_iter()
+        .collect())
 }
 
 /// The pixels set in any of `masks`, which are all one size.

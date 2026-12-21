@@ -123,8 +123,21 @@ Behavior change: none for existing requests.
 
 Behavior change: a new route; nothing existing changes.
 
+## Slice 7 (done): `mode=subject|background` on `/v1/images/segment`
+
+- `segment.rs`: `Prompt::Subject` and `Prompt::Background` (the `mode` field, a fourth kind of
+  prompt, refused together with the others and with `candidate`), `subject_found` (the cut-out's
+  transparency, cut at half, inverted for the background), words for "no subject" and "no background".
+- `routes/segment.rs`: a `mode` request goes to the background-removal model (`Rembg`, CPU) and
+  never to SAM 3; the 404 names whichever part is missing; `X-Model` is `birefnet-lite` and
+  `X-License` `MIT` for these.
+- Tests: three in `segment_tests.rs` plus the request rules.
+- README: the `mode` row and notes.
+
+Behavior change: none for name, box and click requests.
+
 ## Still to do (see the plan)
 
-Notes: pitch bends, and the low items (MIDI-file input, output sample rate, SoundFont choice, limits in the models listing).
-Segmentation: `mode=subject|background` (BiRefNet, already served by
-`/v1/images/background-removal`).
+Notes: pitch bends, and the low items (MIDI-file input,
+output sample rate, SoundFont choice, limits in the models listing).
+Segmentation: nothing.
