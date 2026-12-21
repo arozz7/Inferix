@@ -113,9 +113,18 @@ loaded. Box and click candidates depend on the model's own ranking.
 
 Behavior change: none for existing requests.
 
+## Slice 6 (done): instrument list and the SAM 3 rating
+
+- `GET /v1/audio/notes/instruments` (`routes/notes.rs`, `notes_patch.rs::instrument_list`): the 128
+  General MIDI programs with group and short alias, the drum kits and the drum pitch range; 404
+  when note editing is not set up. One test.
+- `capability-notes.toml`: `image.segment` (sam3, `conditional`, 0.2 s once loaded);
+  `docs/what-to-use.md` regenerated; README capability list.
+
+Behavior change: a new route; nothing existing changes.
+
 ## Still to do (see the plan)
 
-Notes: pitch bends, and the low items (instrument list,
-MIDI-file input, output sample rate, SoundFont choice, limits in the models listing).
+Notes: pitch bends, and the low items (MIDI-file input, output sample rate, SoundFont choice, limits in the models listing).
 Segmentation: `mode=subject|background` (BiRefNet, already served by
-`/v1/images/background-removal`), and a rating of SAM 3 in `capability-notes.toml`.
+`/v1/images/background-removal`).

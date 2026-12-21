@@ -59,6 +59,14 @@ A photograph taken through glass without the reflections.
 |---|---|---|---|---|---|
 | 1 | windowseat | commercial | 50 s | the only model; tried on window photographs, a 1024 px photograph takes about 50 s, most of it loading | Apache-2.0; caveat: takes the GPU; chat waits |
 
+## image.segment
+
+The outline of a thing in a picture, found by name, box or click.
+
+| # | Model | Licence | Time | Basis | Notes |
+|---|---|---|---|---|---|
+| 1 | sam3 | conditional | 0.2 s | the only model; end to end through Inferix on a dog photo: name, box and click all found the right thing, 13 s the first time (the model loads), 0.2 s after; a masked edit with the mask changed no pixel outside it | by name, box or click; box and name agree (IoU 0.98 to 1.00); three candidates from part to whole for a click; caveat: SAM License: commercial use allowed, but keep the licence text, no weapons, military or espionage use; caveat: a click returns the part under it (a harness strap, not the dog), so ask for the whole candidate; caveat: takes the GPU; chat waits |
+
 ## video.generate
 
 A clip from a prompt or a picture.

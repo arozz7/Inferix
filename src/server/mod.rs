@@ -365,6 +365,10 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/v1/audio/midi", post(routes::notes::transcribe))
         .route("/v1/audio/notes", post(routes::notes::replay))
+        .route(
+            "/v1/audio/notes/instruments",
+            get(routes::notes::instruments),
+        )
         .route("/v1/audio/stems", post(routes::stems::create))
         .route("/v1/audio/stems/jobs/:id", get(routes::stems::status))
         .route(

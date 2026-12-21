@@ -72,6 +72,158 @@ const INSTRUMENTS: [(&str, u8); 20] = [
     ("synth", 80),
 ];
 
+/// The General MIDI instruments, by program number, in groups of eight.
+const GENERAL_MIDI: [&str; 128] = [
+    "Acoustic Grand Piano",
+    "Bright Acoustic Piano",
+    "Electric Grand Piano",
+    "Honky-tonk Piano",
+    "Electric Piano 1",
+    "Electric Piano 2",
+    "Harpsichord",
+    "Clavinet",
+    "Celesta",
+    "Glockenspiel",
+    "Music Box",
+    "Vibraphone",
+    "Marimba",
+    "Xylophone",
+    "Tubular Bells",
+    "Dulcimer",
+    "Drawbar Organ",
+    "Percussive Organ",
+    "Rock Organ",
+    "Church Organ",
+    "Reed Organ",
+    "Accordion",
+    "Harmonica",
+    "Tango Accordion",
+    "Nylon Guitar",
+    "Steel Guitar",
+    "Jazz Guitar",
+    "Clean Electric Guitar",
+    "Muted Electric Guitar",
+    "Overdriven Guitar",
+    "Distortion Guitar",
+    "Guitar Harmonics",
+    "Acoustic Bass",
+    "Fingered Bass",
+    "Picked Bass",
+    "Fretless Bass",
+    "Slap Bass 1",
+    "Slap Bass 2",
+    "Synth Bass 1",
+    "Synth Bass 2",
+    "Violin",
+    "Viola",
+    "Cello",
+    "Contrabass",
+    "Tremolo Strings",
+    "Pizzicato Strings",
+    "Orchestral Harp",
+    "Timpani",
+    "String Ensemble 1",
+    "String Ensemble 2",
+    "Synth Strings 1",
+    "Synth Strings 2",
+    "Choir Aahs",
+    "Voice Oohs",
+    "Synth Voice",
+    "Orchestra Hit",
+    "Trumpet",
+    "Trombone",
+    "Tuba",
+    "Muted Trumpet",
+    "French Horn",
+    "Brass Section",
+    "Synth Brass 1",
+    "Synth Brass 2",
+    "Soprano Sax",
+    "Alto Sax",
+    "Tenor Sax",
+    "Baritone Sax",
+    "Oboe",
+    "English Horn",
+    "Bassoon",
+    "Clarinet",
+    "Piccolo",
+    "Flute",
+    "Recorder",
+    "Pan Flute",
+    "Blown Bottle",
+    "Shakuhachi",
+    "Whistle",
+    "Ocarina",
+    "Square Lead",
+    "Sawtooth Lead",
+    "Calliope Lead",
+    "Chiff Lead",
+    "Charang Lead",
+    "Voice Lead",
+    "Fifths Lead",
+    "Bass and Lead",
+    "New Age Pad",
+    "Warm Pad",
+    "Polysynth Pad",
+    "Choir Pad",
+    "Bowed Pad",
+    "Metallic Pad",
+    "Halo Pad",
+    "Sweep Pad",
+    "Rain FX",
+    "Soundtrack FX",
+    "Crystal FX",
+    "Atmosphere FX",
+    "Brightness FX",
+    "Goblins FX",
+    "Echoes FX",
+    "Sci-fi FX",
+    "Sitar",
+    "Banjo",
+    "Shamisen",
+    "Koto",
+    "Kalimba",
+    "Bagpipe",
+    "Fiddle",
+    "Shanai",
+    "Tinkle Bell",
+    "Agogo",
+    "Steel Drums",
+    "Woodblock",
+    "Taiko Drum",
+    "Melodic Tom",
+    "Synth Drum",
+    "Reverse Cymbal",
+    "Guitar Fret Noise",
+    "Breath Noise",
+    "Seashore",
+    "Bird Tweet",
+    "Telephone Ring",
+    "Helicopter",
+    "Applause",
+    "Gunshot",
+];
+
+/// The names of the 16 groups of eight General MIDI instruments.
+const GROUPS: [&str; 16] = [
+    "Piano",
+    "Chromatic Percussion",
+    "Organ",
+    "Guitar",
+    "Bass",
+    "Strings",
+    "Ensemble",
+    "Brass",
+    "Reed",
+    "Pipe",
+    "Synth Lead",
+    "Synth Pad",
+    "Synth Effects",
+    "Ethnic",
+    "Percussive",
+    "Sound Effects",
+];
+
 /// The bank of a SoundFont that holds the General MIDI drum kits.
 pub(crate) const DRUM_BANK: u16 = 128;
 
@@ -132,6 +284,34 @@ pub(crate) fn voice_for(instrument: &str) -> Result<Voice, String> {
             ))
         }
     }
+}
+
+/// Everything `instrument` can be, for a picker: every General MIDI program (with its group
+/// and the short name that can be sent in its place, when it has one), and the drum kits.
+pub(crate) fn instrument_list() -> serde_json::Value {
+    let programs: Vec<_> = GENERAL_MIDI
+        .iter()
+        .enumerate()
+        .map(|(program, name)| {
+            let alias = INSTRUMENTS.iter().find(|(_, p)| usize::from(*p) == program);
+            serde_json::json!({
+                "program": program,
+                "name": name,
+                "group": GROUPS[program / 8],
+                "alias": alias.map(|(alias, _)| alias),
+            })
+        })
+        .collect();
+    let drums: Vec<_> = DRUM_KITS
+        .iter()
+        .map(|(name, kit)| serde_json::json!({"name": name, "kit": kit}))
+        .collect();
+    serde_json::json!({
+        "object": "audio.instruments",
+        "instruments": programs,
+        "drum_kits": drums,
+        "drum_pitches": {"from": DRUM_PITCHES.start(), "to": DRUM_PITCHES.end()},
+    })
 }
 
 /// Drum notes name a drum by pitch (36 is the bass drum, 38 the snare): outside the General
