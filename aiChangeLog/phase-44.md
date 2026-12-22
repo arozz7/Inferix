@@ -26,9 +26,10 @@ on stock llama.cpp b13489 instead. Every result is a row in
   restart instead of 33 s.
 - No effect: CPU thread counts 6, 12, 16; `--fit-target 1024` is a small gain (+3%).
 
-## Not changed
-No `config.toml` or code change was made. Adopting any of this (profiles with n-gram or DFlash,
-`--cache-disk`, the KV choice) needs the owner's approval and, for q8_0 KV, a quality check.
+## Applied to the live config (2026-12-22, owner approved; `config.toml` is not in the repo)
+- New entry `Muse-Glimmer-1.5-30B-dflash`: b13489 Vulkan build, `spec_type = draft-dflash` and the drafter file. Checked through Inferix: 40 and 36 tok/s on short replies (baseline 31), drafts accepted. The startup Glimmer entry is unchanged (b12995, no drafting) as the fallback.
+- `NemoChonk-Nano-95B`: `--fit-target 1024`, 4096 MiB RAM prompt cache and a 20 GiB disk prompt cache folder. Checked through Inferix: 35 and 36 tok/s. The disk folder stays empty until a prompt is evicted from the RAM cache.
+- Not applied: q8_0 KV and the 131,072 context for NemoChonk (a recall test is not a quality test, and 131K goes against the 192K default), n-gram (no benefit at depth) and thread counts (no effect).
 
 ## Still to test
 - Whether a disk cache written by one model is ignored by another.
