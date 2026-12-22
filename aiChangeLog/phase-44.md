@@ -18,6 +18,8 @@ on stock llama.cpp b13489 instead. Every result is a row in
   NemoChonk for replies that repeat the prompt, no cost elsewhere, text identical.
 - DFlash drafter on Glimmer: +42% to +94% at the configured sampling; with n-gram on top, edits
   reach +200%. Not byte-identical to no drafting.
+- Glimmer at 196,608 context, effort `high`, configured sampling: baseline 31 tok/s; DFlash +32% to +59%; n-gram alone about +0% to +17% (only one edit run gained); DFlash plus n-gram no better than DFlash alone.
+- NemoChonk at depth (1 run): q8_0 KV found 9 of 9 codewords at 90K and 180K, same as f16, and read faster at 90K. n-gram at depth: +14% on an edit after 60K tokens but slower on other long prompts, so not recommended for long sessions.
 - RAM speed 2667 to 3333 MT/s (memory clock raised in firmware settings): NemoChonk replies +12.6%.
 - NemoChonk with q8_0 KV or a 131,072 context: +5% to +8.5% replies, +17% to +36% reading.
 - Disk prompt cache (`--cache-disk`): a 44,000-token prompt returns in 3 s after a full server
@@ -29,8 +31,6 @@ No `config.toml` or code change was made. Adopting any of this (profiles with n-
 `--cache-disk`, the KV choice) needs the owner's approval and, for q8_0 KV, a quality check.
 
 ## Still to test
-- n-gram and DFlash at the full 196,608 context and reasoning effort `high`.
-- Quality of q8_0 KV on NemoChonk at depth.
 - Whether a disk cache written by one model is ignored by another.
 - DeepSeek V4 Flash (shelved: needs more RAM than 128 GB plus 48 GB video memory at 131K).
 - Outside llama.cpp: ik_llama.cpp, KTransformers, the OpenVINO backend, a cascade of models.
