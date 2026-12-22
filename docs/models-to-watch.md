@@ -357,3 +357,25 @@ Switch tests (2026-12-09 to 10), Qwen4 and Inkling:
   previous model is started again, and the exit status of a failed llama-server is logged.
 - Pi cannot call the admin route, so switching from Pi is **not reliable yet**. For now use
   `/v1/admin/load` (or restart with the other model as the startup model).
+
+## Higgs Audio v3 TTS 4B (Boson AI, found 2026-12-21): voice cloning to test
+
+Source: `multimodalart/higgs-audio-v3-tts-4b-transformers` on Hugging Face, a packaging of
+`bosonai/higgs-audio-v3-tts-4b` (weights copied unchanged). Some users say its voice cloning
+is close to ElevenLabs; not checked by us. Not downloaded, loaded or benchmarked.
+
+- A Qwen3-4B backbone with a multi-codebook audio head, so it should fit one card in bf16.
+  Needs `transformers >= 5.5` and the `bosonai/higgs-audio-v2-tokenizer` for reference audio
+  and decoding. English only per the card.
+- Clones a voice from a reference clip, with an optional transcript of it.
+- **Licence: research and non-commercial only** (Boson Higgs Audio v3 licence, 2026-05-21).
+  Any commercial or hosted use needs a separate written licence from Boson. In our
+  capability guide this is `research-personal`, not usable for a product.
+- **It loads code from the repository (`trust_remote_code`).** Read `modeling_*.py` and
+  `configuration_*.py` first, or use the upstream `bosonai` repository, and run it in its
+  own virtual environment as with the other media workers.
+
+To test: blind comparison of cloned voices against Qwen3-TTS, ZipVoice and Pocket-TTS on the
+same reference clips and sentences (similarity, naturalness, speed), then decide whether it
+is worth a worker and a catalog entry given the licence. Add the result to
+[`model-results.md`](model-results.md).
