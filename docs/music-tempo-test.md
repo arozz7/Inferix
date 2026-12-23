@@ -117,7 +117,17 @@ Two of three fall, one rises, and the low-band level goes up and down: not relia
 not offered. The unreadable key (`B?? major`) appeared in a run with no negative prompt too, so it is
 not caused by it.
 
+## Negative prompt, stronger guidance (2026-12-23)
+`lm_cfg_scale` sets how hard the planner follows its prompts, so the negative prompt was tried at the
+default, 5 and 10 (four seeds each, "drums, kick drum, percussion, hi-hats").
+- With a kick in the caption: kick pulse (mean) 24.3 to 20.7 at the default, 19.4 to 19.5 at 5,
+  19.7 to 15.7 at 10; hat-band level 0.029 to 0.030, 0.029 to 0.019, 0.021 to 0.019. A weak, noisy
+  nudge; the kick stays.
+- With no drums asked for (the case where it should matter): kick pulse 1.4 to 4.6 at the default and
+  7.2 to 9.6 at 5. It went the wrong way.
+Seeds vary more than the effect. `negative_prompt` is **not offered**: it cannot take an instrument
+out. To get a track without drums, leave drums out of the prompt and say "no drums, beatless" in it.
+
 ## Next (needs approval)
-Open: more SoundFonts for electronic sounds (a second search found nothing new: GeneralUser GS,
-FluidR3 and MuseScore General are the clearly licensed ones; Hypersound, Cymatics and others state
-no licence), and 24-bit for loops and clip uploads.
+Open: more SoundFonts for electronic sounds (nothing clearly licensed found twice), 24-bit for loops
+and clip uploads, a sung-vocal test of `accompany`.
