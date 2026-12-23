@@ -56,6 +56,9 @@ pub(crate) mod music_upload;
 pub(crate) mod notes_patch;
 #[cfg(test)]
 mod notes_patch_tests;
+pub(crate) mod notes_presets;
+#[cfg(test)]
+mod notes_presets_tests;
 pub(crate) mod notes_process;
 pub(crate) mod notes_rate;
 pub(crate) mod notes_voices;

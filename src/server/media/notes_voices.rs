@@ -2,6 +2,7 @@
 //! use for them.
 
 use super::notes_patch::Note;
+use super::notes_presets::{Catalog, Preset};
 
 /// The instruments that have a name, with their General MIDI program numbers.
 const INSTRUMENTS: [(&str, u8); 20] = [
@@ -179,6 +180,11 @@ const GROUPS: [&str; 16] = [
     "Sound Effects",
 ];
 
+/// The group of the General MIDI program `program`.
+pub(crate) fn group_of(program: u8) -> &'static str {
+    GROUPS[usize::from(program) / 8]
+}
+
 /// The bank of a SoundFont that holds the General MIDI drum kits.
 pub(crate) const DRUM_BANK: u16 = 128;
 
@@ -234,11 +240,65 @@ pub(crate) fn voice_for(instrument: &str) -> Result<Voice, String> {
                 .chain(DRUM_KITS.iter().map(|(name, _)| *name))
                 .collect();
             Err(format!(
-                "`instrument` must be a General MIDI program from 0 to 127, or one of: {}",
+                "`instrument` must be a General MIDI program from 0 to 127, a `bank:program` such \
+                 as 8:25, a preset name from GET /v1/audio/notes/instruments, or one of: {}",
                 names.join(", ")
             ))
         }
     }
+}
+
+/// The voice for `instrument` in the SoundFont whose presets are `presets`: anything
+/// `voice_for` takes, a `bank:program` (such as `8:25`, or `128:25` for a drum kit), or the name
+/// of a preset (in any case). The error is for the client.
+pub(crate) fn voice_in(instrument: &str, presets: &Catalog) -> Result<Voice, String> {
+    let text = instrument.trim();
+    let voice = match text.split_once(':') {
+        Some((bank, program)) => bank_and_program(bank, program)?,
+        None => match voice_for(text) {
+            Ok(voice) => voice,
+            Err(not_a_name) => presets.named(text).map(Preset::voice).ok_or(not_a_name)?,
+        },
+    };
+    if presets.has(voice.bank, voice.program) {
+        Ok(voice)
+    } else {
+        Err(format!(
+            "the SoundFont has no preset {}:{}; GET /v1/audio/notes/instruments lists what it has",
+            voice.bank, voice.program
+        ))
+    }
+}
+
+/// The voice of `bank:program`. The error is for the client.
+fn bank_and_program(bank: &str, program: &str) -> Result<Voice, String> {
+    let bank = bank.trim().parse::<u16>().ok().filter(|b| *b <= DRUM_BANK);
+    let program = program.trim().parse::<u8>().ok().filter(|p| *p < 128);
+    match (bank, program) {
+        (Some(bank), Some(program)) => Ok(Voice { bank, program }),
+        _ => Err(
+            "`instrument` as `bank:program` needs a bank from 0 to 128 (128 holds the drum kits) \
+             and a program from 0 to 127"
+                .into(),
+        ),
+    }
+}
+
+/// The General MIDI programs and drum kits, as a SoundFont that holds just those.
+#[cfg(test)]
+pub(crate) fn general_midi() -> Catalog {
+    let programs = (0..128u8).map(|program| (0, program));
+    let kits = DRUM_KITS.iter().map(|(_, kit)| (DRUM_BANK, *kit));
+    Catalog::new(
+        programs
+            .chain(kits)
+            .map(|(bank, program)| Preset {
+                bank,
+                program,
+                name: format!("{bank}:{program}"),
+            })
+            .collect(),
+    )
 }
 
 /// Everything `instrument` can be, for a picker: every General MIDI program (with its group

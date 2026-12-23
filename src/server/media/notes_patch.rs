@@ -57,7 +57,8 @@ fn default_velocity() -> u8 {
     100
 }
 
-pub(crate) use super::notes_voices::{check_drum_pitches, instrument_list, voice_for, Voice};
+use super::notes_presets::Catalog;
+pub(crate) use super::notes_voices::{check_drum_pitches, instrument_list, voice_in, Voice};
 
 /// Silence `length` seconds long, to play notes over when there is no recording.
 pub(crate) fn blank(length: f64) -> Result<Pcm, String> {
@@ -129,18 +130,19 @@ struct TrackRequest {
 
 /// The instruments of a request and the notes each plays. Either `notes` with `instrument`
 /// (one instrument) or `tracks` (a JSON list of `{instrument, notes}`) is wanted, not both.
-/// The error is for the client.
+/// The error is for the client. `presets` are the ones in the SoundFont that will play them.
 pub(crate) fn parts_of(
+    presets: &Catalog,
     notes: Option<&str>,
     instrument: Option<&str>,
     tracks: Option<&str>,
 ) -> Result<Vec<Part>, String> {
     let parts = match (notes, instrument, tracks) {
         (Some(notes), Some(instrument), None) => vec![Part {
-            voice: voice_for(instrument)?,
+            voice: voice_in(instrument, presets)?,
             notes: parse_notes(notes.as_bytes())?,
         }],
-        (None, None, Some(tracks)) => parse_tracks(tracks.as_bytes())?,
+        (None, None, Some(tracks)) => parse_tracks(tracks.as_bytes(), presets)?,
         (_, _, Some(_)) => {
             return Err("send `tracks`, or `notes` with `instrument`, and not both".into())
         }
@@ -165,7 +167,7 @@ pub(crate) fn parts_of(
     Ok(parts)
 }
 
-fn parse_tracks(json: &[u8]) -> Result<Vec<Part>, String> {
+fn parse_tracks(json: &[u8], presets: &Catalog) -> Result<Vec<Part>, String> {
     let tracks: Vec<TrackRequest> = serde_json::from_slice(json)
         .map_err(|e| format!("`tracks` must be a JSON list of {{instrument, notes}}: {e}"))?;
     if tracks.is_empty() || tracks.len() > MAX_TRACKS {
@@ -182,7 +184,7 @@ fn parse_tracks(json: &[u8]) -> Result<Vec<Part>, String> {
         .into_iter()
         .enumerate()
         .map(|(index, track)| {
-            let voice = voice_for(&track.instrument).map_err(|e| label(index, count, e))?;
+            let voice = voice_in(&track.instrument, presets).map_err(|e| label(index, count, e))?;
             check_notes(&track.notes).map_err(|e| label(index, count, e))?;
             Ok(Part {
                 voice,
