@@ -654,6 +654,10 @@ model, the 4B planner `acestep-5Hz-lm-4B-Q8_0.gguf` and the VAE.
 
 - `acestep-v15-xl-sft-Q8_0.gguf`, 5,305,828,704 bytes, SHA-256
   `d7b06fadab214375ef5ebcfa44bf4a10489ea364b119f5b9ecbcd870408bdab9`. Added 2026-12-23, verified
-  against Hugging Face, **not in use**. Result of the one test: it does not make a repaint follow
-  the prompt (`docs/music-tempo-test.md`). Not tried for new tracks.
+  against Hugging Face. **In use** as model `ace-step-xl-sft` (phase 51) for new tracks: same tempo as
+  turbo, listening says it sits higher in frequency and turbo lower, both clear. It does not make a
+  repaint follow the prompt (`docs/music-tempo-test.md`). Rendered with 50 steps, guidance 4.0.
+
+Output format (phase 52): tracks are 48 kHz stereo; 16-bit WAV by default with the peak at 0 dBFS
+(measured). `bit_depth` 24 or 32 (float) and `peak_dbfs` change that; see the README, "File quality".
 
