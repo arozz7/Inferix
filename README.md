@@ -325,6 +325,7 @@ default, or `video`), `args` (the `sd-server` arguments that load it) and `accep
 | `model_dir` | unset | Folder with the GGUF weights |
 | `device` | `CUDA0` | Device the programs run on, as acestep.cpp names it |
 | `lm` | `acestep-5Hz-lm-4B-Q8_0.gguf` | File name of the model that composes |
+| `lm_small` | `acestep-5Hz-lm-1.7B-Q8_0.gguf` | File name of the smaller planner; `planner: 1.7b` is offered if it is there |
 | `xl` | `acestep-v15-xl-turbo-Q8_0.gguf` | File name of the XL model; `ace-step-xl` is offered if it is there |
 | `xl_sft` | `acestep-v15-xl-sft-Q8_0.gguf` | File name of the XL SFT model; `ace-step-xl-sft` is offered if it is there |
 | `standard` | `acestep-v15-turbo-Q8_0.gguf` | File name of the standard model; `ace-step` is offered if it is there |
@@ -1820,11 +1821,24 @@ curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
 | `bpm` | chosen by the model | ACE-Step only: tempo, 30 to 300. See [Tempo, key and style](#tempo-key-and-style) |
 | `time_signature` | chosen by the model | ACE-Step only: `2/4`, `3/4`, `4/4` or `6/8` |
 | `keyscale` | chosen by the model | ACE-Step only: a key such as `C major`, `A minor`, `F# minor` or `Bb major` |
+| `planner` | `4b` | ACE-Step only: which planner composes a new track, `4b` or `1.7b` (offered if its file is there; listed as `planners` in `/v1/media/models`). New tracks only. See [Planner and temperature](#planner-and-temperature) |
+| `temperature` | planner's own (0.85) | ACE-Step only: how freely the planner chooses, 0.1 to 1.5. New tracks only |
 | `style` | none | A named style that supplies words and a tempo to start from; `prompt` then adds to it and may be left out |
 | `bit_depth` | `16` | `16`, `24` or `32` (32-bit floating point), for WAV from the ACE-Step models. See [File quality](#file-quality) |
 | `peak_dbfs` | none | Turn a track down so its highest sample is at most this many dB below full scale, from `-24` to `0`. See [File quality](#file-quality) |
 | `format` | `wav` | `wav`, or `ogg` (Ogg Vorbis, what Godot streams; needs `ffmpeg_path`) |
 | `loop` | `false` | `true` makes a seamless loop of `duration_seconds`. See below |
+
+### Planner and temperature
+
+A new ACE-Step track is first planned (tempo, key, structure) by a language model, then rendered.
+`planner` picks the 4-billion-parameter planner (`4b`, the default) or the 1.7-billion one (`1.7b`,
+faster and, in a test, less sticky about tempo); `temperature` sets how freely it chooses. Measured
+on one prompt over four seeds: the 4B planner chose 81 to 88 BPM at every temperature, so temperature
+widens the **sound** (the spread of brightness grew from 144 to 1198 Hz between 0.4 and 1.3), not the
+tempo; the 1.7B chose 75 to 130 BPM. Send `bpm` when tempo matters. Both fields apply only to a track
+the planner composes (no `mode`, or `mode: match`). The reply echoes `planner` and `temperature`.
+Details in `docs/music-tempo-test.md`.
 
 ### File quality
 

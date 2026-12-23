@@ -677,6 +677,10 @@ Source: `Serveurperso/ACE-Step-1.5-GGUF` at revision `666ac70204440867d8c01ba4b1
 `acestep-v15-xl-base-Q8_0.gguf` (`add` and `accompany`, 5,305,828,704 bytes), the standard turbo
 model, the 4B planner `acestep-5Hz-lm-4B-Q8_0.gguf` and the VAE.
 
+- `acestep-5Hz-lm-1.7B-Q8_0.gguf`, 1,975,837,568 bytes, SHA-256
+  `726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6`. Added 2026-12-23, verified
+  against Hugging Face (same repository and revision, MIT). **In use** as `planner: 1.7b`: the smaller
+  planner, 2.9 s against 4.8 s, with a wider spread of tempos (`docs/music-tempo-test.md`).
 - `acestep-v15-xl-sft-Q8_0.gguf`, 5,305,828,704 bytes, SHA-256
   `d7b06fadab214375ef5ebcfa44bf4a10489ea364b119f5b9ecbcd870408bdab9`. Added 2026-12-23, verified
   against Hugging Face. **In use** as model `ace-step-xl-sft` (phase 51) for new tracks: same tempo as

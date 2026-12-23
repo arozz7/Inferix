@@ -114,7 +114,7 @@ Only the planner has a negative prompt (`lm_negative_prompt`); `ace-synth` has n
 does not change what it does. Rendered with SFT (50 steps, guidance 4.0), "no drums, kick,
 percussion, hi-hats" against none, three seeds, beat pulse: 12.9 to 2.9, 9.9 to 7.7, 8.8 to 18.2.
 Two of three fall, one rises, and the low-band level goes up and down: not reliable, so it is still
-not offered. The unreadable key (`B?? major`) appeared in a run with no negative prompt too, so it is
+not offered. The odd-looking key (`B?? major`) appeared in a run with no negative prompt too, so it is
 not caused by it.
 
 ## Negative prompt, stronger guidance (2026-12-23)
@@ -156,5 +156,21 @@ a weaker, shorter repeat. So this measure cannot tell the meters apart, and the 
 result was luck. The planner echoes the meter back, but whether the music follows it is **not
 established**: treat `time_signature` as a hint and check by ear.
 
+## Planner size and temperature (phase 57)
+Correction first: the keys that looked unreadable in earlier runs (`A?? major`) are flat signs.
+The planner writes `A♭ major` in UTF-8 and my script read the file as Windows-1252. Nothing is wrong.
+
+Prompt "chill electronic track with piano, warm bass and soft drums", 20 s, seeds 1 to 4, no `bpm`,
+planner default temperature 0.85 (cfg 2.0, top_p 0.9). Planned tempo against measured:
+- 4B at 0.4: planned 81, 81, 81, 81; centroid spread 144 Hz. At 0.85: 86, 86, 86, 88; spread 515 Hz.
+  At 1.3: 88, 88, 86, 88; spread 1198 Hz. So temperature changes how varied the sound is, and
+  barely changes the tempo: **the 4B planner picks 81 to 88 BPM for this prompt at any temperature.**
+- 1.7B at 0.85: planned 97, 77, 130, 75 (two tracks in 2/4); measured 98.7, 152 (twice 77), 130.8,
+  152 (twice 75). Planner time 2.9 s against 4.8 s for the 4B. More varied tempos and meters, and
+  whether they suit the prompt was not judged.
+Through Inferix, 20 s tracks took 10 s with the 4B and 8 s with the 1.7B.
+Advice for apps: send `bpm` when tempo matters; use `planner: 1.7b` for a wider spread of
+tempos, `temperature` above the default for more varied sound. Not listened to.
+
 ## Next (needs approval)
-Open: listening to accompany results (needs a person), exposing the planner's size and temperature.
+Open: listening to accompany results (needs a person).

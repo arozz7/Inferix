@@ -9,6 +9,7 @@ use super::music_clip::{self, ClipOptions, ClipWork, Mode};
 use super::music_loop::Pcm;
 use super::music_loop::EXTRA_SECONDS;
 use super::music_meta::Meta;
+use super::music_planner::Planner;
 use super::music_styles;
 use super::music_wav::{Depth, Finish};
 use crate::config::MediaConfig;
@@ -167,6 +168,8 @@ struct MusicRequest {
     time_signature: Option<String>,
     keyscale: Option<String>,
     style: Option<String>,
+    planner: Option<String>,
+    temperature: Option<f64>,
     bit_depth: Option<u64>,
     peak_dbfs: Option<f64>,
     start: Option<f64>,
@@ -191,6 +194,8 @@ pub(crate) struct MusicJob {
     pub clips: Option<ClipWork>,
     /// The tempo, time signature and key the client fixed (or the style's tempo).
     pub meta: Meta,
+    /// Which planner composes the track and how freely.
+    pub planner: Planner,
     /// The style the client named.
     pub style: Option<&'static str>,
     /// The bit depth and peak level of the file that is delivered.
@@ -333,6 +338,18 @@ pub(crate) fn prepare_with_clips(
              track: leave out `mode`, or use `mode: match`",
         ));
     }
+    let planner = Planner::parse(
+        request.planner.as_deref(),
+        request.temperature,
+        &media.music.ace,
+    )
+    .map_err(invalid)?;
+    if !composed && !planner.is_default() {
+        return Err(invalid(
+            "`planner` and `temperature` need `ace-step-xl` or `ace-step` making a new track: \
+             leave out `mode`, or use `mode: match`",
+        ));
+    }
     if composed && meta.bpm.is_none() {
         meta.bpm = style.map(|style| style.bpm);
     }
@@ -431,6 +448,7 @@ pub(crate) fn prepare_with_clips(
         loops: request.loops,
         clips: plan.map(|plan| plan.work),
         meta,
+        planner,
         style: style.map(|style| style.name),
         finish,
     })

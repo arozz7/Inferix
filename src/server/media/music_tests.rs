@@ -20,7 +20,7 @@ impl Setup {
         std::fs::create_dir(&folder).unwrap();
         let mut media = MediaConfig::default();
         let ace = &mut media.music.ace;
-        for file in [&ace.lm, &ace.xl, &ace.xl_sft, &ace.standard] {
+        for file in [&ace.lm, &ace.lm_small, &ace.xl, &ace.xl_sft, &ace.standard] {
             std::fs::write(folder.join(file), b"").unwrap();
         }
         ace.bin_dir = Some(folder.clone());
@@ -237,6 +237,39 @@ fn the_parts_of_an_accompaniment_are_joined_the_way_the_renderer_reads_them() {
 }
 
 #[test]
+fn a_planner_and_a_temperature_go_to_the_composer() {
+    use super::music_process::request_for_composer;
+    let setup = Setup::all();
+    let plain = setup.ask(json!({"prompt": "a"})).unwrap();
+    let request = request_for_composer(&plain, &setup.media.music.ace);
+    assert_eq!(request["lm_model"], "acestep-5Hz-lm-4B-Q8_0.gguf");
+    assert!(request.get("lm_temperature").is_none());
+    let job = setup
+        .ask(json!({"prompt": "a", "planner": "1.7b", "temperature": 1.2}))
+        .unwrap();
+    let request = request_for_composer(&job, &setup.media.music.ace);
+    assert_eq!(request["lm_model"], "acestep-5Hz-lm-1.7B-Q8_0.gguf");
+    assert_eq!(request["lm_temperature"], 1.2);
+}
+
+#[test]
+fn a_planner_is_for_a_new_track_not_for_a_clip_or_a_model_without_one() {
+    let setup = Setup::all();
+    assert!(setup
+        .ask(json!({"prompt": "a", "model": "ace-step-xl-sft", "temperature": 0.5}))
+        .is_ok());
+    assert!(!setup
+        .refused(json!({"prompt": "a", "model": "musicgen", "temperature": 0.5}))
+        .is_empty());
+    assert!(setup
+        .refused(json!({"prompt": "a", "temperature": 3.0}))
+        .contains("temperature"));
+    assert!(setup
+        .refused(json!({"prompt": "a", "planner": "9b"}))
+        .contains("planner"));
+}
+
+#[test]
 fn nothing_set_up_means_no_music() {
     let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);
     assert!(matches!(answer, Err(Rejected::NotConfigured)));
@@ -339,11 +372,11 @@ fn a_field_that_does_not_exist_is_not_silently_ignored() {
 fn a_track_without_words_is_asked_for_as_instrumental() {
     let setup = Setup::all();
     let job = setup.ask(json!({"prompt": "town", "seed": 7})).unwrap();
-    let request = request_for_composer(&job, "lm.gguf");
+    let request = request_for_composer(&job, &setup.media.music.ace);
     assert_eq!(
         request,
         json!({"caption": "town", "lyrics": "[Instrumental]", "duration": 30.0,
-               "seed": 7, "lm_model": "lm.gguf"})
+               "seed": 7, "lm_model": "acestep-5Hz-lm-4B-Q8_0.gguf"})
     );
 }
 
@@ -435,12 +468,14 @@ fn the_tempo_time_signature_and_key_go_to_the_composer() {
     let job = setup
         .ask(json!({"prompt": "town", "seed": 7, "bpm": 124, "time_signature": "3/4", "keyscale": "A minor"}))
         .unwrap();
-    let request = request_for_composer(&job, "lm.gguf");
+    let request = request_for_composer(&job, &setup.media.music.ace);
     assert_eq!(request["bpm"], 124);
     assert_eq!(request["timesignature"], "3");
     assert_eq!(request["keyscale"], "A minor");
     let plain = setup.ask(json!({"prompt": "town"})).unwrap();
-    assert!(request_for_composer(&plain, "lm.gguf").get("bpm").is_none());
+    assert!(request_for_composer(&plain, &setup.media.music.ace)
+        .get("bpm")
+        .is_none());
 }
 
 #[test]

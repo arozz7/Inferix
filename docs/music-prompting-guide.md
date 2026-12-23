@@ -8,7 +8,7 @@ here was measured on this server with ACE-Step 1.5 XL (turbo, SFT and base); the
 
 | You want | Do this | Why |
 |---|---|---|
-| A tempo | send `bpm` | Tempo written in `prompt` is ignored (planner chose 81 BPM for "124 BPM" text). With `bpm` set the track landed within 2% of it. |
+| A tempo | send `bpm` (without it the default planner chose 81 to 88 BPM for a "chill electronic" prompt on every seed; `planner: 1.7b` varied 75 to 130) | Tempo written in `prompt` is ignored (planner chose 81 BPM for "124 BPM" text). With `bpm` set the track landed within 2% of it. |
 | A meter or key | `time_signature`, `keyscale` | The server passes them to the model and echoes them back, but a four-seed measurement could not tell 4/4, 3/4 and 6/8 tracks apart. Treat meter as a hint and check by ear. |
 | A genre starting point | `style` (see `/v1/media/models`) | Supplies words and a default tempo; `bpm` overrides it. Ambient has no beat, so its tempo cannot be checked. |
 | Peak headroom | `peak_dbfs` (for example `-1`) | Tracks come out peaking at 0 dBFS. |
@@ -50,6 +50,12 @@ words in the prompt as things to include.
   `accompany` writes a band of the right length with none of the source in it, but it does not wait
   for a singer: in a spoken-line test its loudness did not follow the voice's pauses.
 - `bpm`, `time_signature`, `keyscale` and `style` apply to new tracks and `match`, not to clip modes.
+
+## Planner and temperature
+
+`planner` (`4b` default, `1.7b` smaller and faster) and `temperature` (0.1 to 1.5) shape how a new track
+is planned. Temperature changes the sound's variety (brightness varied far more at 1.3 than at 0.4)
+but not the tempo. Both are for new tracks only. Measurements in `docs/music-tempo-test.md`.
 
 ## Choosing a model
 

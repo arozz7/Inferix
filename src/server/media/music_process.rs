@@ -16,7 +16,7 @@ use super::child_run;
 use super::music::{Engine, MusicJob};
 use super::music_clip::{ClipWork, Task};
 use super::music_loop;
-use crate::config::MusicConfig;
+use crate::config::{AceConfig, MusicConfig};
 
 /// The files a job's clips are handed to `ace-synth` as, in the job's folder.
 const SOURCE_FILE: &str = "source.wav";
@@ -72,15 +72,16 @@ pub(super) fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob, engine: E
 }
 
 /// What `ace-lm` is asked for. It answers with a composition for `ace-synth` to render.
-pub(super) fn request_for_composer(job: &MusicJob, lm: &str) -> Value {
+pub(super) fn request_for_composer(job: &MusicJob, ace: &AceConfig) -> Value {
     let mut request = json!({
         "caption": job.prompt,
         "lyrics": job.lyrics.as_deref().unwrap_or("[Instrumental]"),
         "duration": job.generated_seconds(),
         "seed": job.seed,
-        "lm_model": lm,
+        "lm_model": job.planner.model(ace),
     });
     job.meta.add_to(&mut request);
+    job.planner.add_to(&mut request);
     request
 }
 
@@ -166,7 +167,7 @@ impl Run<'_> {
             Some(asked) => (request, asked),
             None => {
                 stage("composing");
-                write_json(&request, &request_for_composer(job, &ace.lm)).await?;
+                write_json(&request, &request_for_composer(job, ace)).await?;
                 let composer = program("ace-lm", &request);
                 if !self.finished(composer, "music composer", limit).await? {
                     return Ok(Made::Cancelled);
