@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 use crate::model::registry::ModelRegistry;
 use crate::server::error::ApiError;
+use crate::server::model_availability::unavailable_reason;
 use crate::server::AppState;
 
 /// Whether `path` is the file of the loaded model, whose name (`current`) is the file stem
@@ -37,13 +38,19 @@ pub async fn list_models(State(state): State<AppState>) -> Result<Json<Value>, A
     // 1. Named registry entries (highest priority — they have explicit settings).
     for def in &cfg.models {
         seen.insert(def.name.to_lowercase());
-        data.push(json!({
+        let mut entry = json!({
             "id": def.name,
             "object": "model",
             "created": 0,
             "owned_by": "inferix",
             "active": is_loaded_file(&def.path, &current),
-        }));
+            "available": true,
+        });
+        if let Some(reason) = unavailable_reason(&state, def) {
+            entry["available"] = json!(false);
+            entry["unavailable_reason"] = json!(reason);
+        }
+        data.push(entry);
     }
 
     // 2. Filesystem scan — add any model not already in the registry.
@@ -56,6 +63,7 @@ pub async fn list_models(State(state): State<AppState>) -> Result<Json<Value>, A
                     "created": 0,
                     "owned_by": "inferix",
                     "active": entry.name.to_lowercase() == current.to_lowercase(),
+                    "available": true,
                 }));
             }
         }

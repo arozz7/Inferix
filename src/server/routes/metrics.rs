@@ -76,6 +76,12 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
     Json(json!({
         "status": status,
         "image_model": image_model,
+        "startup": {
+            "wanted": state.startup.wanted,
+            "loaded": state.startup.loaded,
+            "fell_back": state.startup.fell_back(),
+            "skipped": state.startup.skipped,
+        },
         "backend": {
             "state": format!("{backend_state:?}"),
             "pid": pid,
