@@ -147,6 +147,14 @@ requests (most of its energy below 200 Hz, which includes artefacts of subtracti
 names did not measurably change which instruments came out. One part alone fails, so Inferix needs
 two or more. An unknown name gets a 400 that lists the valid ones. Not listened to.
 
+## Meter again, four seeds each (2026-12-23)
+96 BPM, 40 s, steady-groove prompts, the strength of the rhythm's repeat at 1 to 12 beats.
+Strongest repeat per seed (beats): 4/4 gave 2, 4, 2, 2; 3/4 gave 2, 8, 3, 2; 6/8 gave 2, 6, 2, 3. Mean
+repeat strength at 3 and 4 beats: 4/4 0.49 and 0.50; 3/4 0.34 and 0.36; 6/8 0.20 and 0.12. A 4/4 track
+should show 4 over 3 and a 3/4 track 3 over 4; the numbers do not separate them, and 6/8 simply has
+a weaker, shorter repeat. So this measure cannot tell the meters apart, and the earlier two-seed 3/4
+result was luck. The planner echoes the meter back, but whether the music follows it is **not
+established**: treat `time_signature` as a hint and check by ear.
+
 ## Next (needs approval)
-Open: listening to accompany results (needs a person), exposing the planner's size and temperature,
-a meter check that is not ambiguous for 6/8.
+Open: listening to accompany results (needs a person), exposing the planner's size and temperature.
