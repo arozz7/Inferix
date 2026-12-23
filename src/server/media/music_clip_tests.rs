@@ -180,17 +180,73 @@ fn adding_an_instrument_writes_it_against_the_whole_clip() {
 #[test]
 fn an_accompaniment_is_written_against_the_whole_clip() {
     let plan = planned(options(Mode::Accompany), vec![clip(20.0, 5)]);
-    assert_eq!(plan.work.task, Task::Accompany);
+    assert_eq!(
+        plan.work.task,
+        Task::Accompany {
+            parts: vec!["drums", "bass", "guitar", "keyboard"]
+        }
+    );
     assert_eq!(plan.work.source.unwrap().samples[0], 5);
     assert_eq!(plan.work.reference, None.map(std::sync::Arc::new));
     assert_eq!(plan.seconds, Some(20.0));
     refused(options(Mode::Accompany), vec![]);
     refused(options(Mode::Accompany), vec![clip(20.0, 1), clip(20.0, 2)]);
-    let ask = ClipOptions {
-        instrument: Some("drums".into()),
+}
+
+fn accompany_with(parts: &str) -> ClipOptions {
+    ClipOptions {
+        instrument: Some(parts.into()),
         ..options(Mode::Accompany)
-    };
-    assert!(refused(ask, vec![clip(20.0, 1)]).contains("`instrument`"));
+    }
+}
+
+#[test]
+fn an_accompaniment_can_name_its_parts() {
+    let plan = planned(accompany_with("Strings, synth"), vec![clip(20.0, 1)]);
+    assert_eq!(
+        plan.work.task,
+        Task::Accompany {
+            parts: vec!["strings", "synth"]
+        }
+    );
+}
+
+#[test]
+fn a_part_named_twice_is_written_once() {
+    let plan = planned(accompany_with("drums,bass, drums"), vec![clip(20.0, 1)]);
+    assert_eq!(
+        plan.work.task,
+        Task::Accompany {
+            parts: vec!["drums", "bass"]
+        }
+    );
+}
+
+#[test]
+fn an_unknown_part_is_refused_with_the_ones_there_are() {
+    let said = refused(accompany_with("drums, kazoo"), vec![clip(20.0, 1)]);
+    assert!(
+        said.contains("kazoo") && said.contains("woodwinds"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_accompaniment_has_at_least_two_parts() {
+    let said = refused(accompany_with("drums"), vec![clip(20.0, 1)]);
+    assert!(
+        said.contains("at least 2") && said.contains("`add`"),
+        "{said}"
+    );
+    refused(accompany_with("drums, drums"), vec![clip(20.0, 1)]);
+}
+
+#[test]
+fn an_accompaniment_has_at_most_six_parts() {
+    let seven = "drums, bass, guitar, keyboard, strings, synth, brass";
+    assert!(refused(accompany_with(seven), vec![clip(20.0, 1)]).contains("at most 6"));
+    let six = "drums, bass, guitar, keyboard, strings, synth";
+    planned(accompany_with(six), vec![clip(20.0, 1)]);
 }
 
 #[test]

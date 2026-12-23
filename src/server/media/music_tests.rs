@@ -143,12 +143,18 @@ fn an_accompaniment_needs_the_base_model_and_has_a_prompt_of_its_own() {
 
 #[test]
 fn an_accompaniment_is_asked_of_the_base_model_for_a_complete_mix() {
-    use super::music_clip::Task;
+    use super::music_clip::{Task, DEFAULT_PARTS};
     use super::music_process::request_for_clip;
     let setup = Setup::all();
     std::fs::write(setup.folder.join(&setup.media.music.ace.base), b"").unwrap();
     let job = setup.ask(json!({"prompt": "drums and pads"})).unwrap();
-    let request = request_for_clip(&job, &Task::Accompany).unwrap();
+    let request = request_for_clip(
+        &job,
+        &Task::Accompany {
+            parts: DEFAULT_PARTS.to_vec(),
+        },
+    )
+    .unwrap();
     assert_eq!(request["task_type"], "complete");
     assert_eq!(request["track"], "drums | bass | guitar | keyboard");
     assert_eq!(request["caption"], "drums and pads");
@@ -215,6 +221,19 @@ fn a_bit_depth_or_peak_that_cannot_be_made_is_refused() {
     assert!(setup
         .ask(json!({"prompt": "a", "peak_dbfs": -1.0, "model": "musicgen"}))
         .is_ok());
+}
+
+#[test]
+fn the_parts_of_an_accompaniment_are_joined_the_way_the_renderer_reads_them() {
+    use super::music_clip::Task;
+    use super::music_process::request_for_clip;
+    let setup = Setup::all();
+    let job = setup.ask(json!({"prompt": "a"})).unwrap();
+    let task = Task::Accompany {
+        parts: vec!["strings", "synth"],
+    };
+    let request = request_for_clip(&job, &task).unwrap();
+    assert_eq!(request["track"], "strings | synth");
 }
 
 #[test]

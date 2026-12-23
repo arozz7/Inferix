@@ -139,6 +139,14 @@ source at 0.62, band 0.118. The spoken clip (Kokoro) had no source in the result
 include vocals, backing_vocals, drums, bass, guitar, keyboard, percussion, strings, synth, fx,
 brass, woodwinds. Inferix now sends drums, bass, guitar and keyboard.
 
+## Choosing the parts of an `accompany` (phase 56)
+Sung 23 s clip, base model, 50 steps, seed 5, through Inferix. Clip left in the result / rms of the
+new sound: default band 0.27 / 0.190; `strings, synth` 0.25 / 0.158; `drums, bass` 0.25 / 0.172;
+`drums` alone 0.94 / 0.017. The new sound had about the same spectrum for all three multi-part
+requests (most of its energy below 200 Hz, which includes artefacts of subtracting the clip), so the
+names did not measurably change which instruments came out. One part alone fails, so Inferix needs
+two or more. An unknown name gets a 400 that lists the valid ones. Not listened to.
+
 ## Next (needs approval)
-Open: let a client choose the parts of an `accompany` (a field for the track names), and listen to
-the result.
+Open: listening to accompany results (needs a person), exposing the planner's size and temperature,
+a meter check that is not ambiguous for 6/8.
