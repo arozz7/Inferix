@@ -1828,6 +1828,9 @@ curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
 
 ### File quality
 
+For what steers a result and what does not, including why there is no negative prompt, see
+`docs/music-prompting-guide.md`.
+
 ACE-Step tracks are 48 kHz stereo. By default they are 16-bit WAV, and **their highest sample is at
 full scale (0 dBFS)**: there is no headroom for a mastering chain, and an ogg encoder or any
 gain can clip them. Two fields change that:
