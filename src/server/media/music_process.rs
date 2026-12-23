@@ -48,7 +48,10 @@ pub(crate) async fn make(
         cancel,
     };
     let result = match job.engine {
-        Engine::AceXl => run.ace(config, job, xl_renderer(config, job), &stage).await,
+        Engine::AceXl | Engine::AceXlSft => {
+            run.ace(config, job, xl_renderer(config, job, job.engine), &stage)
+                .await
+        }
         Engine::Ace => run.ace(config, job, &config.ace.standard, &stage).await,
         Engine::MusicGen => run.musicgen(config, job, &stage).await,
         Engine::StableAudio => Err(anyhow::anyhow!("Stable Audio is not run as a program")),
@@ -60,9 +63,10 @@ pub(crate) async fn make(
 }
 
 /// The XL model that renders `job`: the turbo one, except for an added instrument.
-fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob) -> &'a str {
+pub(super) fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob, engine: Engine) -> &'a str {
     match job.clips.as_ref().map(|clips| &clips.task) {
         Some(Task::Layer { .. } | Task::Accompany) => &config.ace.base,
+        _ if engine == Engine::AceXlSft => &config.ace.xl_sft,
         _ => &config.ace.xl,
     }
 }
@@ -174,6 +178,12 @@ impl Run<'_> {
             }
         };
         composition["synth_model"] = json!(renderer);
+        if renderer == ace.xl_sft {
+            // The SFT model takes the long schedule, not the turbo one's eight steps.
+            composition["inference_steps"] = json!(50);
+            composition["guidance_scale"] = json!(4.0);
+            composition["shift"] = json!(1.0);
+        }
         composition["output_format"] = json!("wav16");
         write_json(&composed, &composition).await?;
 

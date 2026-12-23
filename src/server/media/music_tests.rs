@@ -20,7 +20,7 @@ impl Setup {
         std::fs::create_dir(&folder).unwrap();
         let mut media = MediaConfig::default();
         let ace = &mut media.music.ace;
-        for file in [&ace.lm, &ace.xl, &ace.standard] {
+        for file in [&ace.lm, &ace.xl, &ace.xl_sft, &ace.standard] {
             std::fs::write(folder.join(file), b"").unwrap();
         }
         ace.bin_dir = Some(folder.clone());
@@ -156,6 +156,30 @@ fn an_accompaniment_is_asked_of_the_base_model_for_a_complete_mix() {
 }
 
 #[test]
+fn the_sft_model_is_its_own_choice_and_the_turbo_one_stays_the_default() {
+    use super::music_process::xl_renderer;
+    let setup = Setup::all();
+    let default = setup.ask(json!({"prompt": "a"})).unwrap();
+    assert_eq!(default.engine, Engine::AceXl);
+    let sft = setup
+        .ask(json!({"prompt": "a", "model": "ace-step-xl-sft"}))
+        .unwrap();
+    let ace = &setup.media.music.ace;
+    assert_eq!(
+        xl_renderer(&setup.media.music, &sft, sft.engine),
+        ace.xl_sft
+    );
+    assert_eq!(
+        xl_renderer(&setup.media.music, &default, default.engine),
+        ace.xl
+    );
+    std::fs::remove_file(setup.folder.join(&ace.xl_sft)).unwrap();
+    assert!(setup
+        .refused(json!({"prompt": "a", "model": "ace-step-xl-sft"}))
+        .contains("available:"));
+}
+
+#[test]
 fn nothing_set_up_means_no_music() {
     let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);
     assert!(matches!(answer, Err(Rejected::NotConfigured)));
@@ -172,7 +196,13 @@ fn a_bare_prompt_gets_thirty_seconds_of_xl_as_wav() {
 #[test]
 fn every_model_can_be_asked_for_by_name() {
     let setup = Setup::all();
-    for name in ["ace-step-xl", "ace-step", "stable-audio-open", "musicgen"] {
+    for name in [
+        "ace-step-xl",
+        "ace-step-xl-sft",
+        "ace-step",
+        "stable-audio-open",
+        "musicgen",
+    ] {
         let job = setup.ask(json!({"prompt": "a", "model": name})).unwrap();
         assert_eq!(job.engine.name(), name);
     }

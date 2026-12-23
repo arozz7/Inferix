@@ -326,6 +326,7 @@ default, or `video`), `args` (the `sd-server` arguments that load it) and `accep
 | `device` | `CUDA0` | Device the programs run on, as acestep.cpp names it |
 | `lm` | `acestep-5Hz-lm-4B-Q8_0.gguf` | File name of the model that composes |
 | `xl` | `acestep-v15-xl-turbo-Q8_0.gguf` | File name of the XL model; `ace-step-xl` is offered if it is there |
+| `xl_sft` | `acestep-v15-xl-sft-Q8_0.gguf` | File name of the XL SFT model; `ace-step-xl-sft` is offered if it is there |
 | `standard` | `acestep-v15-turbo-Q8_0.gguf` | File name of the standard model; `ace-step` is offered if it is there |
 | `timeout_secs` | `600` | Longest wait for each of the two programs |
 
@@ -1788,6 +1789,7 @@ set up on its own; a request that names none gets the first one in this table th
 | `model` | Made with | Length | Lyrics | License of the weights | In something you sell? |
 |---|---|---|---|---|---|
 | `ace-step-xl` | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) XL, 48 kHz stereo | 10 s to 10 min | yes | MIT | yes |
+| `ace-step-xl-sft` | ACE-Step 1.5 XL SFT: the same size, a different sound (brighter than turbo in listening), 50 steps so slower | 10 s to 10 min | yes | MIT | yes |
 | `ace-step` | ACE-Step 1.5, the standard size | 10 s to 10 min | yes | MIT | yes |
 | `stable-audio-open` | [Stable Audio Open 1.0](https://huggingface.co/stabilityai/stable-audio-open-1.0), 44.1 kHz stereo | 1 to 47 s | no | Stability AI Community License | under its revenue limit |
 | `musicgen` | [MusicGen](https://huggingface.co/facebook/musicgen-stereo-medium), 32 kHz stereo | 1 to 30 s | no | CC BY-NC 4.0 | **no**, personal use only |

@@ -138,6 +138,9 @@ pub struct AceConfig {
     pub lm: String,
     /// File name of the XL model that renders. It is offered if the file is there.
     pub xl: String,
+    /// File name of the XL SFT model, a second XL sound. `ace-step-xl-sft` is offered if the
+    /// file is there.
+    pub xl_sft: String,
     /// File name of the standard model that renders. It is offered if the file is there.
     pub standard: String,
     /// File name of the XL base model, which writes an added instrument. `add` is offered
@@ -155,6 +158,7 @@ impl Default for AceConfig {
             device: "CUDA0".into(),
             lm: "acestep-5Hz-lm-4B-Q8_0.gguf".into(),
             xl: "acestep-v15-xl-turbo-Q8_0.gguf".into(),
+            xl_sft: "acestep-v15-xl-sft-Q8_0.gguf".into(),
             standard: "acestep-v15-turbo-Q8_0.gguf".into(),
             base: "acestep-v15-xl-base-Q8_0.gguf".into(),
             timeout_secs: 600,
