@@ -62,6 +62,10 @@ pub(crate) async fn make(
     result
 }
 
+/// The parts an accompaniment is asked to have, as `ace-synth` wants them: standard track names
+/// joined by ` | `. Without names the `complete` task adds next to nothing to the clip.
+const ACCOMPANY_TRACKS: &str = "drums | bass | guitar | keyboard";
+
 /// The XL model that renders `job`: the turbo one, except for an added instrument.
 pub(super) fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob, engine: Engine) -> &'a str {
     match job.clips.as_ref().map(|clips| &clips.task) {
@@ -100,7 +104,7 @@ pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
             "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
         }),
         Task::Accompany => json!({
-            "task_type": "complete",
+            "task_type": "complete", "track": ACCOMPANY_TRACKS,
             "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
         }),
     };

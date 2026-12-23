@@ -1953,16 +1953,19 @@ Details in `docs/music-tempo-test.md`.
 
 #### What `accompany` does
 
-`accompany` writes a full band to go with a single track, such as a voice, a melody or one
-instrument, using the ACE-Step base model (the same one `add` needs, so it is offered where `add`
-is). The result is the backing **alone**, as long as the clip: mix it with your clip in your app,
-as with `add`. In a test, a 12-second bass line with "house drums, warm pads, crisp hi-hats"
-came back as a new 12-second track whose energy above 2 kHz rose from 0.000 to 0.007 and whose
-level was almost four times the bass line's; the bass line itself was not in the waveform. A
-backing for a spoken line (10.5 s) came back 10.5 s long with none of the voice in it, but its loudness
-did not follow the voice's pauses (envelope correlation 0.01): it is a backing of the right length, not
-one that waits for the singer. `add` writes one named instrument;
-`accompany` writes the lot.
+`accompany` writes a full band (drums, bass, guitar and keyboard) to go with a single track, such
+as a voice, a melody or one instrument, using the ACE-Step base model (the same one `add` needs, so
+it is offered where `add` is). It is a new take of the whole piece, as long as your clip, built
+around the clip. **It is not guaranteed to be the backing alone**: measured against a 23-second
+sung line (made by ACE-Step), the clip appeared in the result at about a quarter of its level,
+probably reworked, with the new band at about one and a half times the clip's level. Against a
+spoken line (Kokoro) none of the voice was in it. So listen before mixing the result over your
+clip: either use it as the track, or lower or drop the original under it. Its loudness does not
+follow the singer's pauses.
+
+Before phase 55 the request did not name the parts, and the model then added next to nothing:
+a sung line came back at 0.99 of its own level with a band at 0.02. Details in
+`docs/music-tempo-test.md`. `add` writes one named instrument; `accompany` writes the lot.
 
 ```bash
 curl http://127.0.0.1:7432/v1/audio/music \
