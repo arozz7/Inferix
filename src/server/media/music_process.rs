@@ -184,7 +184,10 @@ impl Run<'_> {
             composition["guidance_scale"] = json!(4.0);
             composition["shift"] = json!(1.0);
         }
-        composition["output_format"] = json!("wav16");
+        // A track that is to be finished is rendered in floating point, so nothing is lost on
+        // the way. A loop is cut from 16-bit audio, so it is rendered in that.
+        let float = job.finish.is_needed() && !job.loops;
+        composition["output_format"] = json!(if float { "wav32" } else { "wav16" });
         write_json(&composed, &composition).await?;
 
         stage("rendering");

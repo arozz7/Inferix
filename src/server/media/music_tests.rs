@@ -180,6 +180,40 @@ fn the_sft_model_is_its_own_choice_and_the_turbo_one_stays_the_default() {
 }
 
 #[test]
+fn a_bit_depth_and_a_peak_can_be_asked_for_of_the_ace_models() {
+    use super::music_wav::Depth;
+    let setup = Setup::all();
+    let plain = setup.ask(json!({"prompt": "a"})).unwrap();
+    assert!(!plain.finish.is_needed());
+    let job = setup
+        .ask(json!({"prompt": "a", "bit_depth": 24, "peak_dbfs": -1.0}))
+        .unwrap();
+    assert_eq!(
+        (job.finish.depth, job.finish.peak_dbfs),
+        (Depth::Bits24, Some(-1.0))
+    );
+}
+
+#[test]
+fn a_bit_depth_or_peak_that_cannot_be_made_is_refused() {
+    let setup = Setup::all();
+    for body in [
+        json!({"prompt": "a", "bit_depth": 20}),
+        json!({"prompt": "a", "peak_dbfs": 1.0}),
+        json!({"prompt": "a", "peak_dbfs": -30.0}),
+        json!({"prompt": "a", "bit_depth": 24, "loop": true}),
+        json!({"prompt": "a", "bit_depth": 24, "format": "ogg"}),
+        json!({"prompt": "a", "bit_depth": 24, "model": "musicgen"}),
+    ] {
+        assert!(!setup.refused(body.clone()).is_empty(), "{body}");
+    }
+    // The level can still be set where the depth cannot.
+    assert!(setup
+        .ask(json!({"prompt": "a", "peak_dbfs": -1.0, "model": "musicgen"}))
+        .is_ok());
+}
+
+#[test]
 fn nothing_set_up_means_no_music() {
     let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);
     assert!(matches!(answer, Err(Rejected::NotConfigured)));

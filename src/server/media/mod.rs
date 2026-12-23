@@ -57,6 +57,9 @@ pub(crate) mod music_styles;
 #[cfg(test)]
 mod music_tests;
 pub(crate) mod music_upload;
+pub(crate) mod music_wav;
+#[cfg(test)]
+mod music_wav_tests;
 pub(crate) mod notes_patch;
 #[cfg(test)]
 mod notes_patch_tests;

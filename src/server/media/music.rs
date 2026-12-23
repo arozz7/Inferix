@@ -10,6 +10,7 @@ use super::music_loop::Pcm;
 use super::music_loop::EXTRA_SECONDS;
 use super::music_meta::Meta;
 use super::music_styles;
+use super::music_wav::{Depth, Finish};
 use crate::config::MediaConfig;
 
 /// Longest prompt, in characters.
@@ -166,6 +167,8 @@ struct MusicRequest {
     time_signature: Option<String>,
     keyscale: Option<String>,
     style: Option<String>,
+    bit_depth: Option<u64>,
+    peak_dbfs: Option<f64>,
     start: Option<f64>,
     end: Option<f64>,
     strength: Option<f64>,
@@ -190,6 +193,8 @@ pub(crate) struct MusicJob {
     pub meta: Meta,
     /// The style the client named.
     pub style: Option<&'static str>,
+    /// The bit depth and peak level of the file that is delivered.
+    pub finish: Finish,
 }
 
 impl MusicJob {
@@ -245,6 +250,8 @@ pub(crate) fn prepare_with_clips(
                 ))
             })?,
     };
+
+    let finish = finish_of(&request, engine)?;
 
     let plan = match request.mode {
         Some(mode) => {
@@ -425,5 +432,46 @@ pub(crate) fn prepare_with_clips(
         clips: plan.map(|plan| plan.work),
         meta,
         style: style.map(|style| style.name),
+        finish,
+    })
+}
+
+/// The lowest peak a client may ask for, in dB below full scale.
+const LOWEST_PEAK_DBFS: f64 = -24.0;
+
+/// The bit depth and peak level asked for, if the engine and the other options allow them.
+fn finish_of(request: &MusicRequest, engine: Engine) -> Result<Finish, Rejected> {
+    let depth = match request.bit_depth {
+        None => Depth::Bits16,
+        Some(bits) => Depth::from_bits(bits)
+            .ok_or_else(|| invalid("`bit_depth` must be 16, 24 or 32 (32 is floating point)"))?,
+    };
+    if let Some(peak) = request.peak_dbfs {
+        if !(LOWEST_PEAK_DBFS..=0.0).contains(&peak) {
+            return Err(invalid(format!(
+                "`peak_dbfs` must be from {LOWEST_PEAK_DBFS} to 0 (dB below full scale)"
+            )));
+        }
+    }
+    if depth != Depth::Bits16 {
+        let why = if !matches!(engine, Engine::AceXl | Engine::AceXlSft | Engine::Ace) {
+            Some("only the ACE-Step models make more than 16 bits")
+        } else if request.loops {
+            Some("a loop is made in 16 bits")
+        } else if request.format == Format::Ogg {
+            Some("ogg is lossy; ask for wav")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return Err(invalid(format!(
+                "`bit_depth: {}` is not available: {why}",
+                depth.bits()
+            )));
+        }
+    }
+    Ok(Finish {
+        depth,
+        peak_dbfs: request.peak_dbfs,
     })
 }
