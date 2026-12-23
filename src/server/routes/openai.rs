@@ -38,6 +38,10 @@ pub async fn chat_completions(
         }
     };
 
+    if let Some(message) = state.unavailable_message(request.model()).await {
+        return Ok(model_unavailable(message));
+    }
+
     // 503 while the GPU is busy with images, or when the client asks for another
     // model: the change is started and the client retries after it.
     if state.hold_for_model(request.model()).await {
@@ -85,6 +89,13 @@ fn invalid_request(message: String) -> Response {
         "error": {"message": message, "type": "invalid_request_error"}
     });
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
+fn model_unavailable(message: String) -> Response {
+    let body = json!({
+        "error": {"message": message, "type": "invalid_request_error", "code": "model_unavailable"}
+    });
+    (StatusCode::NOT_FOUND, Json(body)).into_response()
 }
 
 fn switching_503() -> Response {

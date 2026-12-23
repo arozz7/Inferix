@@ -112,11 +112,17 @@ pub struct ModelConfig {
     pub batch_size: u32,
     /// CPU thread count for prompt evaluation (default: half of logical CPUs).
     pub threads: u32,
-    /// Name of the model from the `[[models]]` registry to load at startup.
+    /// Name of the model from the `[[models]]` registry to load at startup, the same as
+    /// a `default_models` list of one.
     ///
-    /// If `None` the server uses `model_path` directly.
+    /// If `None` (and `default_models` is empty) the server uses `model_path` directly.
     #[serde(default)]
     pub default_model: Option<String>,
+    /// Names from the `[[models]]` registry to start with, best first. The first one whose
+    /// files are all present is loaded; the others are skipped and `/health` says why.
+    /// Takes the place of `default_model` when set.
+    #[serde(default)]
+    pub default_models: Vec<String>,
     /// Seconds without a request required before a client-requested model switch is
     /// allowed. Prevents mid-session reloads when an agent sends a different
     /// `model` string across requests. Default: `1800` (30 minutes).
@@ -143,6 +149,7 @@ impl Default for ModelConfig {
             batch_size: 512,
             threads: default_thread_count(),
             default_model: None,
+            default_models: vec![],
             model_idle_timeout_secs: default_idle_timeout(),
         }
     }

@@ -55,6 +55,10 @@ batch_size   = 2048
 # ubatch_size = 512    # physical batch size (--ubatch-size)
 threads      = 8
 model_idle_timeout_secs = 1800   # idle time before a client may switch models
+# Models to start with, best first (names from [[models]] below). The first one whose files
+# are all present is loaded; /health says which were skipped and why. Without it, startup
+# uses model_path above.
+# default_models = ["big-with-drafter", "small"]
 
 [kv_cache]
 type_k   = "f16"   # f32 | f16 | bf16 | q8_0 | q4_0 | q4_1 | iq4_nl | q5_0 | q5_1

@@ -17,6 +17,9 @@ mod server;
 mod server_tests;
 mod similarity;
 mod sizes;
+mod startup;
+#[cfg(test)]
+mod startup_tests;
 mod switch;
 #[cfg(test)]
 mod switch_tests;
@@ -49,6 +52,9 @@ pub use similarity::SimilarityConfig;
 #[cfg(test)]
 pub use sizes::SizeLimits;
 pub use sizes::{MAX_SIDE, MIN_SIDE};
+#[cfg(test)]
+pub use startup::Candidate;
+pub use startup::{missing_file, plan, Skipped, StartupPlan, StartupReport};
 pub use switch::{apply_definition, apply_load_request};
 pub use upscale::{KandinskyConfig, UpscaleConfig};
 pub use video_upscale::VideoUpscaleConfig;

@@ -46,6 +46,7 @@ mod llama_args;
 mod llama_output;
 pub mod llama_process;
 mod media;
+mod model_availability;
 mod model_swap;
 mod openai_reply;
 #[cfg(test)]
@@ -67,6 +68,7 @@ mod sse;
 mod sse_decoder;
 #[cfg(test)]
 mod sse_decoder_tests;
+mod startup_launch;
 pub mod stream_parser;
 #[cfg(test)]
 mod test_support;
@@ -84,7 +86,7 @@ use axum::Router;
 use tokio::sync::RwLock;
 use tracing::info;
 
-use crate::config::{apply_definition, AppConfig};
+use crate::config::{apply_definition, AppConfig, StartupReport};
 use crate::conversation_log::ConversationLogger;
 use crate::metrics::MetricsCollector;
 use crate::model::registry::ModelRegistry;
@@ -109,6 +111,8 @@ pub struct AppState {
     pub config: Arc<RwLock<Arc<AppConfig>>>,
     /// Configuration read at startup; every model switch starts from it.
     pub base_config: Arc<AppConfig>,
+    /// Which startup model runs, and the ones passed over before it.
+    pub startup: Arc<StartupReport>,
     /// Rolling request metrics + GPU telemetry.
     pub metrics: Arc<MetricsCollector>,
     /// Set to `true` while a model switch is in progress.
@@ -389,7 +393,12 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/admin/restart", post(routes::admin::restart))
         .route("/v1/admin/load", post(routes::admin::load));
     let policy = AccessPolicy::new(&state.base_config.server);
-    guard(allow_large_requests(router).with_state(state), policy)
+    let router = allow_large_requests(router).with_state(state.clone());
+    let router = router.layer(axum::middleware::from_fn_with_state(
+        state,
+        model_availability::fallback_header,
+    ));
+    guard(router, policy)
 }
 
 /// Polls the subprocess state every 5 s and restarts it when a crash is detected.
@@ -456,10 +465,20 @@ pub async fn serve(config: AppConfig) -> Result<()> {
 
     info!(host = %host, port, "starting Inferix");
 
-    let config = Arc::new(config);
-    let process = LlamaProcess::start(Arc::clone(&config))
-        .await
-        .context("failed to start llama-server subprocess")?;
+    let base_config = Arc::new(config);
+    let plan = crate::config::plan(&base_config);
+    for skipped in &plan.skipped {
+        tracing::warn!(model = %skipped.model, reason = %skipped.reason, "startup model unavailable");
+    }
+    let (process, config, startup) =
+        startup_launch::first_to_start(plan, LlamaProcess::start).await?;
+    if startup.fell_back() {
+        tracing::warn!(
+            wanted = startup.wanted.as_deref().unwrap_or(""),
+            loaded = %startup.loaded,
+            "started with a model after the first choice"
+        );
+    }
 
     info!(
         internal_port = config.backend.internal_port,
@@ -491,8 +510,9 @@ pub async fn serve(config: AppConfig) -> Result<()> {
         video_upscale_jobs: Arc::new(media::jobs::Jobs::new("vup", VIDEO_KEEP).holding(2)),
         voice_jobs: Arc::new(media::jobs::Jobs::new("qtts", VIDEO_KEEP).holding(20)),
         process: Arc::new(RwLock::new(Arc::new(process))),
-        base_config: Arc::clone(&config),
+        base_config,
         config: Arc::new(RwLock::new(config)),
+        startup: Arc::new(startup),
         metrics,
         switching,
         last_request_at: Arc::new(Mutex::new(Instant::now())),

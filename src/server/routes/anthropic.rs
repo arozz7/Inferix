@@ -33,6 +33,10 @@ pub async fn create_message(State(state): State<AppState>, body: axum::body::Byt
         }
     };
 
+    if let Some(message) = state.unavailable_message(request.model()).await {
+        return error(StatusCode::NOT_FOUND, "not_found_error", &message);
+    }
+
     // 503 while the GPU is busy with images, or when the client asks for another
     // model: the change is started and the client retries after it.
     if state.hold_for_model(request.model()).await {

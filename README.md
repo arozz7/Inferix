@@ -250,6 +250,8 @@ Full `config.toml` settings:
 | `ubatch_size` | llama-server default | Physical batch size (`--ubatch-size`); replaces the same flag in `extra_flags` |
 | `threads` | half CPUs | CPU threads for non-GPU ops |
 | `n_gpu_layers` | `-1` | Layers offloaded to GPU (`-1` = all) |
+| `default_models` | none | Names from `[[models]]`, best first. Startup loads the first one whose files are all present (model, drafter, vision projector and the `llama-server` program) and goes on to the next when a launch fails; see [Startup preference list](#startup-preference-list). Without it, startup uses `model_path` and `[backend]` as given |
+| `default_model` | none | One name from `[[models]]`; the same as a `default_models` list of one |
 | `model_idle_timeout_secs` | `1800` | Seconds of inactivity before a client-requested model switch is allowed. Prevents mid-session reloads. Set `0` to disable. |
 
 **`[kv_cache]`**
@@ -444,7 +446,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 |--------|------|-------------|
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming + non-streaming) |
 | `POST` | `/v1/messages` | Anthropic-compatible chat (streaming + non-streaming) |
-| `GET` | `/v1/models` | List available models; `"active": true` marks the one that is loaded (the entry whose file is the loaded file) |
+| `GET` | `/v1/models` | List models; `"active": true` marks the one that is loaded (the entry whose file is the loaded file); `"available"` is `false`, with `"unavailable_reason"`, for an entry with a missing file |
 | `GET` | `/v1/models/profiles` | What the tests found about each model (optional, see [Choosing a model](#choosing-a-model)) |
 | `GET` | `/v1/models/recommend` | Models ranked for a task (optional) |
 | `GET` | `/v1/capabilities` | What this server can do now and the top 3 models for each, with licence, time and settings (optional, see [Choosing what to use](#choosing-what-to-use-for-a-capability)) |
@@ -506,7 +508,7 @@ bodies up to 64 MB.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/health` | Rich JSON health — llama-server status, uptime |
+| `GET` | `/health` | Rich JSON health — llama-server status, uptime, and the `startup` block (first choice, loaded model, skipped models with reasons) |
 | `GET` | `/metrics` | Prometheus text metrics — TPS, TTFT, GPU stats |
 | `GET` | `/v1/admin/stats` | Histogram JSON — p50/p95/p99 TPS and TTFT |
 
@@ -593,6 +595,35 @@ When a recognized model name differs from the currently loaded one:
 2. Background task kills the old llama-server, starts a new one with the resolved model's settings
 3. Client retries after 10 seconds — by then the new model is loaded and health-checked
 4. While switching, all requests return 503 until the new model passes `/health`
+
+### Startup preference list
+
+`[model] default_models` names the models to start with, best first:
+
+```toml
+[model]
+default_models = ["Muse-Glimmer-1.5-30B-Q8-dflash", "Muse-Glimmer-1.5-30B-dflash", "Muse-Glimmer-1.5-30B"]
+```
+
+Each entry must be a `[[models]]` name. Before launching, Inferix checks that the entry's
+files exist: the model (every part of a split model), the drafter (`draft_model`), the
+vision projector (`mmproj_path`) and the `llama-server` program. An entry with a missing file
+is skipped with a reason that names the file, not its folder, and the next entry is tried.
+An entry that is present but fails to start is skipped the same way. When nothing can start,
+Inferix stops and lists every reason. Without the list, startup is unchanged.
+
+Clients can see what happened:
+
+- `GET /health` has a `startup` block: `wanted` (the first choice), `loaded`, `fell_back` and
+  `skipped`, a list of `{"model", "reason"}`.
+- `GET /v1/models` marks every `[[models]]` entry with `"available": true` or `false`, and an
+  unavailable one has `"unavailable_reason"`.
+- While the server runs a later choice, every `/v1/` reply carries a header such as
+  `X-Inferix-Fallback: wanted=Muse-Glimmer-1.5-30B-Q8-dflash; using=Muse-Glimmer-1.5-30B; reason=drafter file dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf not found`.
+  It goes away when a client switches to another model.
+- A request that names an unavailable model is not served by another one. It gets 404
+  (`model_unavailable` for `/v1/chat/completions`, `not_found_error` for `/v1/messages`) with the
+  reason and the list of available models.
 
 ### Idle Guard
 
