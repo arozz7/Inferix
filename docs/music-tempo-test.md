@@ -128,6 +128,17 @@ default, 5 and 10 (four seeds each, "drums, kick drum, percussion, hi-hats").
 Seeds vary more than the effect. `negative_prompt` is **not offered**: it cannot take an instrument
 out. To get a track without drums, leave drums out of the prompt and say "no drums, beatless" in it.
 
+## `accompany` needs track names (phase 55)
+`ace-synth` builds the instruction "Complete the input track with <names>" from `track`, using
+standard names joined by ` | ` (a comma or a bare `|` is read as one unknown name and warned about).
+Sung 23 s clip made by ACE-Step, base model, 50 steps, same seed: no `track` gave the clip back at
+0.99 of its level plus a band at rms 0.018 (against the clip's 0.115). `track: "drums | bass | guitar
+| keyboard"` gave the clip at about 0.23 and a band at rms 0.175. A 20 s techno mix as the clip:
+source at 0.62, band 0.118. The spoken clip (Kokoro) had no source in the result either way.
+`track: "drums"` alone returned the clip nearly unchanged (0.95). The standard names in the binary
+include vocals, backing_vocals, drums, bass, guitar, keyboard, percussion, strings, synth, fx,
+brass, woodwinds. Inferix now sends drums, bass, guitar and keyboard.
+
 ## Next (needs approval)
-Open: more SoundFonts for electronic sounds (nothing clearly licensed found twice), 24-bit for loops
-and clip uploads, a sung-vocal test of `accompany`.
+Open: let a client choose the parts of an `accompany` (a field for the track names), and listen to
+the result.

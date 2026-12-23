@@ -150,6 +150,7 @@ fn an_accompaniment_is_asked_of_the_base_model_for_a_complete_mix() {
     let job = setup.ask(json!({"prompt": "drums and pads"})).unwrap();
     let request = request_for_clip(&job, &Task::Accompany).unwrap();
     assert_eq!(request["task_type"], "complete");
+    assert_eq!(request["track"], "drums | bass | guitar | keyboard");
     assert_eq!(request["caption"], "drums and pads");
     assert_eq!(request["guidance_scale"], 4.0);
     assert_eq!(request["inference_steps"], 50);
