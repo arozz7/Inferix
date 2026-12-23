@@ -2038,7 +2038,7 @@ curl -o bass-edited.wav http://127.0.0.1:7432/v1/audio/notes \
 | `audio` | see `length` | The recording the notes came from. Leave it out to play the notes over silence |
 | `length` | none | Seconds of silence to play the notes over, 0.1 to 600. Required when there is no `audio`; refused when there is |
 | `notes` | required (or `tracks`) | JSON list of `{start, end, pitch, velocity}`, in seconds from the start of the file. `velocity` is optional. The whole list can be sent: only notes that sound in the edited seconds are used. Up to 20,000 |
-| `instrument` | required with `notes` | A General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth`; or a drum kit: `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush` or `drums-orchestra` (see [Drums](#drums)) |
+| `instrument` | required with `notes` | A preset of the SoundFont as `bank:program` (such as `8:38`) or by name (such as `Acid Bass`; see [Choosing an instrument](#choosing-an-instrument)), a General MIDI program (0 to 127), or `piano`, `electric-piano`, `harpsichord`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `bells`, `organ`, `guitar`, `electric-guitar`, `bass`, `electric-bass`, `violin`, `cello`, `strings`, `trumpet`, `sax`, `flute` or `synth`; or a drum kit: `drums`, `drums-room`, `drums-power`, `drums-electronic`, `drums-jazz`, `drums-brush` or `drums-orchestra` (see [Drums](#drums)) |
 | `midi` | none | A MIDI file (up to 1 MB) to play, instead of `notes`, `instrument` and `tracks`: each part becomes a track, a drum part plays on a drum kit, and times follow the file's tempo. Drum notes outside the General MIDI drum map are left out |
 | `tracks` | none | Several instruments at once, instead of `notes` and `instrument`: a JSON list of `{instrument, notes}`, up to 16 tracks and 20,000 notes in all (see [Several instruments](#several-instruments)) |
 | `start`, `end` | required with `audio` | The seconds to replace. With no `audio` they default to the whole `length` |
@@ -2084,6 +2084,24 @@ so the notes sound as the SoundFont plays them, scaled down only if they would c
 `bends` on notes are played too (up to 2,000 numbers per note, each within 12 semitones); a drum is not bent.
 
 `GET /v1/audio/notes/instruments` lists everything `instrument` accepts, for a picker: all 128 General MIDI programs (`program`, `name`, `group`, and `alias`, the short name such as `piano` or `bass` that can be sent instead, or `null`), the `drum_kits` (`name` and `kit` number) and the `drum_pitches` range. It answers 404 when note editing is not set up.
+
+Each SoundFont holds more than those 128 programs: variations of the same instrument (a tine or
+FM electric piano, an acid, techno or FM bass, square and saw leads, a solo or section horn) and
+many more drum kits (808/909, dance, effects, several room, power and jazz kits). They are listed
+under `soundfonts`, one entry per SoundFont (`default`, and the names in `soundfonts`), each with
+its `presets`:
+
+```json
+{"id": "8:38", "bank": 8, "program": 38, "name": "Acid Bass", "group": "Bass", "kind": "variation"}
+```
+
+`kind` is `base` (bank 0, the General MIDI sound), `variation`, or `drum_kit` (bank 128, and bank 120 where a SoundFont keeps kits that play like instruments; a kit has no `group`). Send a
+preset as `instrument` by its `id` (`bank:program`, such as `8:38`, or `128:25` for a drum kit) or
+by its name in any case (`Acid Bass`); the short names and program numbers above still work. A
+preset is looked up in the SoundFont the request chose with `soundfont`, so the same `id` can
+sound different in another one, and a preset it does not hold is refused with a 400, not played
+as silence. Narrow the listing with `?soundfont=<name>`, `?group=Bass` (the General MIDI group)
+and `?kind=variation` or `?kind=drum_kit`.
 
 ### Several instruments
 

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use axum::body::Bytes;
 use axum::extract::multipart::MultipartRejection;
-use axum::extract::{Multipart, State};
+use axum::extract::{Multipart, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -23,6 +23,7 @@ use crate::server::media::music_upload::decode;
 use crate::server::media::notes_patch::{
     blank, instrument_list, parts_of, splice, Note, Part, Window,
 };
+use crate::server::media::notes_presets::Catalog;
 use crate::server::media::notes_process::{self, Tempo, LICENSE, MAX_MIDI_BYTES, MODEL, PARTS};
 use crate::server::media::notes_rate::{at_rate, parse_rate};
 use crate::server::media::video_convert::Ffmpeg;
@@ -75,12 +76,47 @@ fn midi_body(part: &str, seconds: f64, notes: &[Note], tempo: Option<&Tempo>) ->
     })
 }
 
-/// `GET /v1/audio/notes/instruments`: what `instrument` can be.
-pub async fn instruments(State(state): State<AppState>) -> Response {
-    if !state.base_config.media.music.notes.is_configured() {
+/// `GET /v1/audio/notes/instruments`: what `instrument` can be. `soundfont` limits the presets
+/// to one SoundFont, and `group` and `kind` to one group or kind.
+pub async fn instruments(
+    State(state): State<AppState>,
+    Query(filter): Query<HashMap<String, String>>,
+) -> Response {
+    let config = &state.base_config.media.music.notes;
+    if !config.is_configured() {
         return not_configured();
     }
-    Json(instrument_list()).into_response()
+    let mut body = instrument_list();
+    let mut soundfonts = serde_json::Map::new();
+    for name in config.soundfont_names() {
+        if filter
+            .get("soundfont")
+            .is_some_and(|only| only.trim() != name)
+        {
+            continue;
+        }
+        let Ok(path) = config.soundfont_named(Some(name)) else {
+            continue;
+        };
+        let entry = match presets_of(path).await {
+            Ok(presets) => json!({
+                "presets": presets.listing(
+                    filter.get("group").map(String::as_str),
+                    filter.get("kind").map(String::as_str),
+                ),
+            }),
+            Err(message) => json!({ "error": message }),
+        };
+        soundfonts.insert(name.to_string(), entry);
+    }
+    if soundfonts.is_empty() {
+        return invalid(&format!(
+            "`soundfont` must be one of: {}",
+            config.soundfont_names().join(", ")
+        ));
+    }
+    body["soundfonts"] = soundfonts.into();
+    Json(body).into_response()
 }
 
 /// `POST /v1/audio/notes`: a track in `audio`, with `notes` and `instrument` (or `tracks`, to
@@ -222,14 +258,16 @@ async fn read_replay(form: Form, ffmpeg: &Ffmpeg, config: &NotesConfig) -> Resul
             Some(midi_to_tracks(config, midi).await?)
         }
     };
+    let soundfont = config
+        .soundfont_named(fields.text("soundfont")?.as_deref())?
+        .to_path_buf();
+    let presets = presets_of(&soundfont).await?;
     let parts = parts_of(
+        &presets,
         fields.text("notes")?.as_deref(),
         fields.text("instrument")?.as_deref(),
         tracks.as_deref(),
     )?;
-    let soundfont = config
-        .soundfont_named(fields.text("soundfont")?.as_deref())?
-        .to_path_buf();
     let rate = parse_rate(fields.text("sample_rate")?.as_deref())?;
     let format = match fields.text("format")?.as_deref() {
         None | Some("wav") => Format::Wav,
@@ -260,6 +298,13 @@ async fn read_replay(form: Form, ffmpeg: &Ffmpeg, config: &NotesConfig) -> Resul
         rate,
         format,
     })
+}
+
+/// The presets in the SoundFont at `path`. The error is for the client.
+async fn presets_of(path: &std::path::Path) -> Result<Catalog, String> {
+    let path = path.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || Catalog::read(&path)).await;
+    read.map_err(|_| "the SoundFont could not be read".to_string())?
 }
 
 /// The tracks in an uploaded MIDI file, as the JSON `tracks` takes. The error is for the client.
