@@ -25,18 +25,27 @@ const MIN_LOOP_SECONDS: f64 = 10.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Engine {
     AceXl,
+    /// The XL model trained on curated data: a brighter sound than the turbo one.
+    AceXlSft,
     Ace,
     StableAudio,
     MusicGen,
 }
 
 impl Engine {
-    const ALL: [Self; 4] = [Self::AceXl, Self::Ace, Self::StableAudio, Self::MusicGen];
+    const ALL: [Self; 5] = [
+        Self::AceXl,
+        Self::Ace,
+        Self::AceXlSft,
+        Self::StableAudio,
+        Self::MusicGen,
+    ];
 
     /// The name clients send as `model`.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::AceXl => "ace-step-xl",
+            Self::AceXlSft => "ace-step-xl-sft",
             Self::Ace => "ace-step",
             Self::StableAudio => crate::config::SFX_MODEL,
             Self::MusicGen => "musicgen",
@@ -46,7 +55,7 @@ impl Engine {
     /// The license of the model's weights.
     pub(crate) fn license(self) -> &'static str {
         match self {
-            Self::AceXl | Self::Ace => "MIT",
+            Self::AceXl | Self::AceXlSft | Self::Ace => "MIT",
             Self::StableAudio => "Stability AI Community License",
             Self::MusicGen => "CC BY-NC 4.0",
         }
@@ -55,7 +64,7 @@ impl Engine {
     /// Whether a track from this model may go into something that is sold.
     pub(crate) fn commercial_use(self) -> &'static str {
         match self {
-            Self::AceXl | Self::Ace => "yes",
+            Self::AceXl | Self::AceXlSft | Self::Ace => "yes",
             Self::StableAudio => "under a revenue limit",
             Self::MusicGen => "no",
         }
@@ -64,7 +73,7 @@ impl Engine {
     /// How long a track may be, in seconds.
     pub(crate) fn seconds(self, media: &MediaConfig) -> RangeInclusive<f64> {
         match self {
-            Self::AceXl | Self::Ace => 10.0..=600.0,
+            Self::AceXl | Self::AceXlSft | Self::Ace => 10.0..=600.0,
             Self::StableAudio => 1.0..=media.sfx.max_seconds,
             Self::MusicGen => 1.0..=30.0,
         }
@@ -84,7 +93,7 @@ impl Engine {
         // XL of.
         let needs_base = |mode: &Mode| matches!(mode, Mode::Add | Mode::Accompany);
         let offered = |mode: &Mode| match self {
-            Self::AceXl => !needs_base(mode) || ace.has(&ace.base),
+            Self::AceXl | Self::AceXlSft => !needs_base(mode) || ace.has(&ace.base),
             Self::Ace => !needs_base(mode),
             Self::StableAudio | Self::MusicGen => false,
         };
@@ -92,13 +101,14 @@ impl Engine {
     }
 
     pub(crate) fn takes_lyrics(self) -> bool {
-        matches!(self, Self::AceXl | Self::Ace)
+        matches!(self, Self::AceXl | Self::AceXlSft | Self::Ace)
     }
 
     fn is_ready(self, media: &MediaConfig) -> bool {
         let ace = &media.music.ace;
         match self {
             Self::AceXl => ace.has(&ace.lm) && ace.has(&ace.xl),
+            Self::AceXlSft => ace.has(&ace.lm) && ace.has(&ace.xl_sft),
             Self::Ace => ace.has(&ace.lm) && ace.has(&ace.standard),
             Self::StableAudio => media.sfx.stable_ready(),
             Self::MusicGen => media.music.musicgen.is_configured(),
