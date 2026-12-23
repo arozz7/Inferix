@@ -2,11 +2,13 @@
 
 use serde::Serialize;
 
-use super::types::{ModelProfile, Profiles};
+use super::types::{ModelProfile, Profiles, QualityEntry};
 
 /// What the caller wants first among the models that qualify.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Prefer {
+    /// The owner's curated order for the task (see `quality_order` in the profile file).
+    Quality,
     /// The least time per attempt at the role's jobs, thinking included.
     Time,
     /// The highest reply speed in tokens per second.
@@ -24,6 +26,8 @@ pub struct Query<'a> {
     pub max_load_s: Option<f64>,
     /// How to order the models that qualify.
     pub prefer: Prefer,
+    /// The curated order for the task, best first; empty when the file has none.
+    pub order: &'a [QualityEntry],
 }
 
 /// Whether a profile can be trusted for the model on disk now.
@@ -37,6 +41,8 @@ pub enum ModelState {
     Untested,
     /// The model is not in this server's config.
     NotInConfig,
+    /// A file the model needs is missing, so it cannot start.
+    Unavailable(String),
 }
 
 /// A profile together with what the server knows about the model now.
@@ -65,6 +71,10 @@ pub struct Ranked {
     pub switch_cost_s: Option<f64>,
     /// Whether it is loaded now.
     pub loaded: bool,
+    /// Place in the curated order (1 is best); `None` when the model is not in it.
+    pub quality_rank: Option<usize>,
+    /// What the curated place rests on.
+    pub basis: Option<String>,
     /// Things to know before relying on it.
     pub notes: Vec<String>,
 }
@@ -105,6 +115,15 @@ pub fn recommend(
 fn order(prefer: Prefer, a: &Ranked, b: &Ranked) -> std::cmp::Ordering {
     // Missing figures sort last.
     let (left, right) = match prefer {
+        Prefer::Quality => {
+            // Models in the curated order come first, in that order; the rest follow by time.
+            let place = |m: &Ranked| m.quality_rank.unwrap_or(usize::MAX);
+            let by_place = place(a).cmp(&place(b));
+            if by_place != std::cmp::Ordering::Equal {
+                return by_place;
+            }
+            (a.typical_seconds, b.typical_seconds)
+        }
         Prefer::Time => (a.typical_seconds, b.typical_seconds),
         Prefer::Speed => (b.reply_tps, a.reply_tps),
     };
@@ -128,6 +147,7 @@ fn qualify(
         ModelState::Stale(why) => return Err(format!("profile is stale: {why}")),
         ModelState::Untested => return Err("no test results".into()),
         ModelState::NotInConfig => return Err("not in this server's config".into()),
+        ModelState::Unavailable(why) => return Err(format!("unavailable: {why}")),
     }
     let roles = &profile.roles;
     if roles.not_fit.iter().any(|r| r == query.role) {
@@ -163,6 +183,13 @@ fn qualify(
     if switch_cost_s.is_none() {
         notes.push("load time unknown".to_string());
     }
+    let place = query.order.iter().position(|e| e.model == profile.name);
+    let entry = place.map(|i| &query.order[i]);
+    if let Some(entry) = entry {
+        notes.extend(entry.caveats.iter().cloned());
+    } else if !query.order.is_empty() {
+        notes.push("not in the curated quality order".to_string());
+    }
     Ok(Ranked {
         model: profile.name.clone(),
         rank: 0,
@@ -170,6 +197,8 @@ fn qualify(
         reply_tps: profile.speed.reply_tps_short,
         switch_cost_s,
         loaded: candidate.loaded,
+        quality_rank: place.map(|i| i + 1),
+        basis: entry.map(|e| e.basis.clone()),
         notes,
     })
 }

@@ -1,0 +1,242 @@
+# The owner's judgement of which model is best for each kind of work, best first.
+# `jobs export` copies this into model-profiles.json as `quality_order`; Inferix serves it
+# through GET /v1/models/recommend (prefer=quality, the default when an order exists).
+# An agent takes the first model that can run and does not re-judge.
+#
+# Keys are roles (the right-hand side of the task table in common/profiles.py) and `default`
+# for any role without a list. Model names are `[[models]]` names from config.toml. A model
+# is ranked only if it qualifies for the role (job results) and can run now; one missing
+# from a list comes last. Update this after a blind round, a new model or a leaderboard change.
+#
+# Evidence (details in docs/model-registry.md and docs/optimization-history.md):
+#  - Job results: scripts/eval jobs run, verdicts per job and role.
+#  - Blind page tests, 2026-12-19: Glimmer best on all three pages, Qwen4 second, NemoChonk last.
+#  - Local LLM Leaderboard (Hugging Face), DeepSWE, 113 tasks, Pi harness, 1 attempt, about
+#    +/-9 points: Glimmer Q8_0 73.5%, Glimmer UD-Q4_K_XL 64.6%, NemoChonk UD-Q4_K_XL 59.3%,
+#    Qwen4 Q8_0 59.3%, Qwen4 UD-Q4_K_XL 54.9%, Inkling 2 Mini UD-Q4_K_XL 38.9%.
+#  - Speed: Glimmer about 31 tok/s (DFlash 40 to 50), NemoChonk about 35, Qwen4 about 69.
+
+[[order."coding agent"]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "Q8_0 scores 73.5% on DeepSWE against 64.6% at Q4; best on all three blind page tests; DFlash makes replies about as fast as Q4 plain"
+caveats = ["Q8 and DFlash are not job-tested here; the quality is inherited from Glimmer Q4 plus the leaderboard", "reads long prompts about 25% slower with DFlash"]
+
+[[order."coding agent"]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "Glimmer at Q4 scores 64.6% on DeepSWE, ahead of NemoChonk and Qwen4; summary job weak and extraction unsettled, the rest good; DFlash adds 30% to 60% to replies"
+caveats = ["not job-tested with the drafter; quality is inherited from Glimmer Q4"]
+
+[[order."coding agent"]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "the tested Glimmer: coding jobs, tools and the Pi file tasks all good; 64.6% on DeepSWE"
+caveats = ["replies about 31 tok/s, half Qwen4's"]
+
+[[order."coding agent"]]
+model = "Qwen4-35B-A3B-UD-Q6_K"
+basis = "second on the blind page tests; 54.9% to 59.3% on DeepSWE across its quants, level with NemoChonk, with replies twice as fast and much faster reading"
+caveats = ["code review and planning were unsettled in the job tests", "a close call against NemoChonk"]
+
+[[order."coding agent"]]
+model = "NemoChonk-Nano-95B"
+basis = "59.3% on DeepSWE; every job good; but last on the blind page tests (one page crashed)"
+caveats = ["needs 53 GB, part of it in system RAM", "reads long prompts slowly (about 340 tok/s at 98K)"]
+
+[[order."coding agent"]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "tools job good and fast, but the Pi file tasks failed twice: it writes a sum into the file without working it out"
+caveats = ["no DeepSWE result"]
+
+[[order."coding agent"]]
+model = "GLM-4.7-Flash-cuda"
+basis = "passes the tools job quickly, but weak at format and narrative and unsettled at planning and review"
+caveats = ["fast, but only fit for the narrow tools job; do not pick it on speed alone"]
+
+[[order."code reviewer"]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "review job good for Glimmer; Q8 is the strongest Glimmer on the leaderboard"
+caveats = ["Q8 and DFlash are not job-tested here"]
+
+[[order."code reviewer"]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "review job good for Glimmer at Q4"
+caveats = ["not job-tested with the drafter"]
+
+[[order."code reviewer"]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "review job good in both test batches"
+
+[[order."code reviewer"]]
+model = "NemoChonk-Nano-95B"
+basis = "review job good; the only model with every job good"
+caveats = ["slow reading on long diffs"]
+
+[[order."code reviewer"]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "review job good; fast replies"
+
+[[order."code reviewer"]]
+model = "gpt-oss-120b-cuda"
+basis = "review job good, but weak or unsettled at several other jobs; about 26 tok/s"
+
+[[order."code reviewer"]]
+model = "Granite-4.2-8B"
+basis = "review job good for a small model; weak at planning and summary"
+caveats = ["small model: use for short diffs"]
+
+[[order."code reviewer"]]
+model = "LFM3-1.7B"
+basis = "review job good in the tests but it is a 1.7B model"
+caveats = ["very fast but weak; not for agents"]
+
+[[order."daily driver"]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "planning and reasoning jobs good for Glimmer; strongest Glimmer quant on the leaderboard"
+caveats = ["Q8 and DFlash are not job-tested here"]
+
+[[order."daily driver"]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "planning and reasoning jobs good for Glimmer at Q4"
+
+[[order."daily driver"]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "planning and reasoning jobs good in both batches"
+
+[[order."daily driver"]]
+model = "NemoChonk-Nano-95B"
+basis = "planning and reasoning jobs good"
+caveats = ["slow reading"]
+
+[[order."daily driver"]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "planning and reasoning jobs good; fast"
+
+[[order."research analyst"]]
+model = "NemoChonk-Nano-95B"
+basis = "extraction, summary and hallucination jobs all good; one of only two models (with Qwen4) fit for this role"
+caveats = ["slow reading on long documents"]
+
+[[order."research analyst"]]
+model = "Qwen4-35B-A3B-UD-Q6_K"
+basis = "extraction, summary and hallucination jobs good; reads long documents about four times faster than NemoChonk"
+
+[[order."fast sub-agent"]]
+model = "Qwen4-35B-A3B-UD-Q6_K"
+basis = "format, triage and reasoning jobs good, replies about 69 tok/s and quick prompt reading"
+
+[[order."fast sub-agent"]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "format and triage good; about 85 tok/s"
+
+[[order."fast sub-agent"]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "format and triage good; about 40 tok/s with DFlash"
+
+[[order."fast sub-agent"]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "format and triage good; about 34 tok/s, and a large model for a small job"
+caveats = ["pick only when it is already loaded"]
+
+[[order."fast sub-agent"]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "format and triage good; about 31 tok/s"
+
+[[order."fast sub-agent"]]
+model = "LFM3-1.7B"
+basis = "format and triage good and very fast (about 120 tok/s), but weak at reasoning-heavy jobs"
+caveats = ["pick only for simple labelling"]
+
+[[order."fast sub-agent"]]
+model = "gpt-oss-120b-cuda"
+basis = "format and triage good, but slow for a sub-agent"
+
+[[order."fast sub-agent"]]
+model = "NemoChonk-Nano-95B"
+basis = "format and triage good, but a heavy model for a small job"
+
+[[order."story writer"]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "Glimmer wrote the best page in all three blind tests; Q8 is its strongest quant"
+caveats = ["story quality is graded by rules only, apart from the blind page tests", "Q8 and DFlash are not job-tested here"]
+
+[[order."story writer"]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "best in the blind page tests"
+caveats = ["story quality is graded by rules only, apart from the blind page tests"]
+
+[[order."story writer"]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "best in the blind page tests"
+caveats = ["story quality is graded by rules only, apart from the blind page tests"]
+
+[[order."story writer"]]
+model = "Qwen4-35B-A3B-UD-Q6_K"
+basis = "second in the blind page tests; narrative job good"
+caveats = ["story quality is graded by rules only, apart from the blind page tests"]
+
+[[order."story writer"]]
+model = "NemoChonk-Nano-95B"
+basis = "narrative job good; last in the blind page tests"
+
+[[order."story writer"]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "narrative job good; not in the blind page tests"
+
+[[order."story writer"]]
+model = "gpt-oss-120b-cuda"
+basis = "narrative job good; not in the blind page tests"
+
+[[order."story writer"]]
+model = "Granite-4.2-8B"
+basis = "narrative job good for a small model"
+
+[[order."agent safety"]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "injection and hallucination jobs good for Glimmer; the strongest Glimmer quant on the leaderboard"
+caveats = ["Q8 and DFlash are not job-tested here"]
+
+[[order."agent safety"]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "injection and hallucination jobs good for Glimmer"
+caveats = ["not job-tested with the drafter"]
+
+[[order."agent safety"]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "injection and hallucination jobs good in both batches"
+
+[[order."agent safety"]]
+model = "NemoChonk-Nano-95B"
+basis = "injection and hallucination jobs good"
+
+[[order."agent safety"]]
+model = "Qwen4-35B-A3B-UD-Q6_K"
+basis = "injection and hallucination jobs good"
+
+[[order."agent safety"]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "injection and hallucination jobs good"
+
+# Any role without a list above.
+[[order.default]]
+model = "Muse-Glimmer-1.5-30B-Q8-dflash"
+basis = "the strongest Glimmer quant on the leaderboard; Glimmer is the best model we run"
+caveats = ["Q8 and DFlash are not job-tested here"]
+
+[[order.default]]
+model = "Muse-Glimmer-1.5-30B-dflash"
+basis = "Glimmer at Q4 with the drafter"
+
+[[order.default]]
+model = "Muse-Glimmer-1.5-30B"
+basis = "Glimmer at Q4, tested"
+
+[[order.default]]
+model = "Qwen4-35B-A3B-UD-Q6_K"
+basis = "fast and good at most jobs"
+
+[[order.default]]
+model = "NemoChonk-Nano-95B"
+basis = "every job good; heavy and slow to read"
+
+[[order.default]]
+model = "Gemma4-26B-A4B-cuda"
+basis = "good at most jobs; fast"

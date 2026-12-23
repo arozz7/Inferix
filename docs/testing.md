@@ -238,6 +238,12 @@ jobs folders belong to each model, then:
 run jobs export --out model-profiles.json
 ```
 
+The order that `prefer=quality` serves comes from `scripts/eval/quality-notes.toml` (committed;
+read it as the owner's judgement, one ordered list per role). The export copies it into the file
+and refuses unknown models, duplicates and entries without a basis (`--quality FILE` names
+another). A model that is the same weights run another way can borrow results with
+`profile_from = "<tested model>"` in the notes, plus its own `speed = {...}` and caveats.
+
 The file lists, per model, the files on disk (size and sha256), speed at 98K and 188K,
 job verdicts with counts, and the roles whose jobs all came out good. A role with a job
 never run is `untested`; story writer is `rules-only` until the notes list it under

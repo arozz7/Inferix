@@ -8,6 +8,7 @@ a different file than the one on disk, unless told to. The result is checked by
 """
 from __future__ import annotations
 
+import copy
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -144,12 +145,56 @@ def check_same_file(name: str, files: Sequence[Mapping[str, Any]], measured: Map
     return differs
 
 
+def inherited(name: str, note: Mapping[str, Any], source: Mapping[str, Any],
+              entry: Mapping[str, Any], digest: Digest) -> dict[str, Any]:
+    """A model that is the same weights run another way (a quant, a drafter): it takes the
+    results of `source`, its own files and settings, and says that the results are borrowed.
+    Only the speed figures given in the notes are kept; the source's were measured on it."""
+    settings = {k: entry[k] for k in ("context_size", "devices", "tensor_split",
+                                      "ubatch_size") if k in entry}
+    if "load" in entry:
+        load = dict(entry["load"])
+        if load.get("draft_model"):      # a file name, never the folder it is in
+            load["draft_model"] = Path(str(load["draft_model"])).name
+        settings["load"] = load
+    return {**copy.deepcopy(dict(source)), "name": name, "files": describe_files(entry, digest),
+            "measured": {**source["measured"], "backend": note.get("backend", "")},
+            "speed": {"depths": [], **note.get("speed", {})}, "settings": settings,
+            "caveats": [*note.get("caveats", []),
+                        f"results inherited from {source['name']}; not measured on this file or setup"]}
+
+
+def quality_order(quality: Mapping[str, Any], tasks: Mapping[str, str],
+                  names: Sequence[str]) -> dict[str, list[dict[str, Any]]]:
+    """The owner's curated order per role, checked against the models and the roles."""
+    order: dict[str, list[dict[str, Any]]] = {}
+    for key, entries in quality.get("order", {}).items():
+        if key != "default" and key not in tasks.values():
+            raise profiles.ProfileError(f"quality order for unknown role {key!r}")
+        seen: list[str] = []
+        for entry in entries:
+            model, basis = entry.get("model"), str(entry.get("basis", "")).strip()
+            if model not in names:
+                raise profiles.ProfileError(f"quality order {key}: {model!r} is not an exported model")
+            if not basis:
+                raise profiles.ProfileError(f"quality order {key}: {model} has no basis")
+            if model in seen:
+                raise profiles.ProfileError(f"quality order {key}: {model} is listed twice")
+            seen.append(model)
+            order.setdefault(key, []).append(
+                {"model": model, "basis": basis, "caveats": list(entry.get("caveats", []))})
+    return order
+
+
 def build(root: Path, notes: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]],
           job_defs: Sequence[job_files.Job], digest: Digest, allow_stale: bool = False,
-          today: str | None = None) -> dict[str, Any]:
+          today: str | None = None, quality: Mapping[str, Any] | None = None) -> dict[str, Any]:
     job_roles = {j.name: j.role for j in job_defs}
-    models = []
+    models: list[dict[str, Any]] = []
+    borrowed = {n: note for n, note in notes.get("models", {}).items() if "profile_from" in note}
     for name, note in notes.get("models", {}).items():
+        if name in borrowed:
+            continue
         row_name = note.get("row_model", name)
         sweep_rows = _rows(root, note.get("sweep"), row_name)
         job_folders = _folders(note.get("jobs"))
@@ -179,8 +224,17 @@ def build(root: Path, notes: Mapping[str, Any], entries: Mapping[str, Mapping[st
             "settings": {k: entry[k] for k in ("context_size", "devices", "tensor_split",
                                                "ubatch_size", "load") if k in entry},
             "caveats": [*note.get("caveats", []), *extra]})
+    for name, note in borrowed.items():
+        source = next((m for m in models if m["name"] == note["profile_from"]), None)
+        if source is None:
+            raise profiles.ProfileError(f"{name}: profile_from {note['profile_from']!r} is not an exported model")
+        if name not in entries:
+            raise profiles.ProfileError(f"{name} is not a model in the config")
+        models.append(inherited(name, note, source, entries[name], digest))
+    tasks = notes.get("tasks") or dict(profiles.DEFAULT_TASKS)
     result = {"schema": profiles.SCHEMA, "generated": today or time.strftime("%Y-%m-%d"),
-              "tasks": notes.get("tasks") or dict(profiles.DEFAULT_TASKS),
-              "job_roles": job_roles, "models": models}
+              "tasks": tasks, "job_roles": job_roles, "models": models}
+    if quality and quality.get("order"):
+        result["quality_order"] = quality_order(quality, tasks, [m["name"] for m in models])
     profiles.validate(result)
     return result

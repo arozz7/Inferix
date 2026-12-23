@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::images::error;
-use crate::config::{AppConfig, ModelDefinition};
+use crate::config::{apply_definition, missing_file, AppConfig, ModelDefinition};
 use crate::server::profiles::recommend::{
     file_state, recommend, Candidate, ModelState, Query as Ask,
 };
@@ -96,13 +96,16 @@ async fn states(
             let Some(def) = config.models.iter().find(|d| d.name == profile.name) else {
                 return (ModelState::NotInConfig, false);
             };
+            let loaded = def.path.file_stem().and_then(|s| s.to_str()) == Some(current.as_str());
+            if let Some(why) = missing_file(&apply_definition(&state.base_config, def)) {
+                return (ModelState::Unavailable(why), loaded);
+            }
             let dirs = search_dirs(def);
             let found = file_state(profile, |name| {
                 dirs.iter()
                     .find_map(|dir| std::fs::metadata(dir.join(name)).ok())
                     .map(|m| m.len())
             });
-            let loaded = def.path.file_stem().and_then(|s| s.to_str()) == Some(current.as_str());
             (found, loaded)
         })
         .collect()
@@ -151,23 +154,26 @@ pub async fn pick(
             loaded: *loaded,
         })
         .collect();
+    let task = params.task.as_deref().unwrap_or_default();
+    let order = profiles.order_for(&role);
     let ask = Ask {
         role: &role,
         context: params.context,
         max_load_s: params.max_load_s,
         prefer,
+        order,
     };
     let (ranked, excluded) = recommend(&ask, &profiles, &candidates);
     let loaded = candidates
         .iter()
         .find(|c| c.loaded)
         .map(|c| c.profile.name.as_str());
-    let task = params.task.as_deref().unwrap_or_default();
     Json(recommend_body(
         task,
         &role,
         &raw["generated"],
         loaded,
+        (prefer, order),
         &ranked,
         &excluded,
     ))

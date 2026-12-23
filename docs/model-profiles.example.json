@@ -292,5 +292,15 @@
         "Fast but weak"
       ]
     }
-  ]
+  ],
+  "quality_order": {
+    "default": [
+      {"model": "Example-Big-30B", "basis": "passed every job it was given; the larger model"},
+      {"model": "Example-Small-2B", "basis": "passes the simple jobs only", "caveats": ["Fast but weak"]}
+    ],
+    "fast sub-agent": [
+      {"model": "Example-Small-2B", "basis": "as good as the big model at triage and four times quicker"},
+      {"model": "Example-Big-30B", "basis": "good, but slow for a sub-agent job"}
+    ]
+  }
 }

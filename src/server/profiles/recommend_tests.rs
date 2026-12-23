@@ -13,6 +13,7 @@ fn query(role: &str) -> Query<'_> {
         context: None,
         max_load_s: None,
         prefer: Prefer::Time,
+        order: &[],
     }
 }
 
@@ -191,4 +192,58 @@ fn file_state_compares_sizes_with_the_files_on_disk() {
     assert!(matches!(wrong, ModelState::Stale(why) if why.contains("5 bytes")));
     assert_eq!(same, ModelState::Current);
     assert_eq!(untested, ModelState::Untested);
+}
+
+#[test]
+fn quality_follows_the_curated_order_not_the_time() {
+    let p = profiles();
+    let order = p.order_for("coding agent");
+    let ask = Query {
+        prefer: Prefer::Quality,
+        order,
+        ..query("coding agent")
+    };
+
+    let (ranked, _) = recommend(&ask, &p, &all(&p, None));
+    let (by_time, _) = recommend(&query("coding agent"), &p, &all(&p, None));
+
+    assert_eq!(names(&ranked), ["Example-Big-30B", "Example-Small-2B"]);
+    assert_eq!(names(&by_time), ["Example-Small-2B", "Example-Big-30B"]);
+    assert_eq!(ranked[0].quality_rank, Some(1));
+    assert!(ranked[0].basis.as_deref().unwrap().contains("larger model"));
+    assert!(ranked[1].notes.contains(&"Fast but weak".to_string()));
+}
+
+#[test]
+fn a_model_missing_from_the_curated_order_comes_last_and_says_so() {
+    let p = profiles();
+    let order = &p.order_for("coding agent")[..1];
+    let ask = Query {
+        prefer: Prefer::Quality,
+        order,
+        ..query("coding agent")
+    };
+
+    let (ranked, _) = recommend(&ask, &p, &all(&p, None));
+
+    assert_eq!(names(&ranked), ["Example-Big-30B", "Example-Small-2B"]);
+    assert_eq!(ranked[1].quality_rank, None);
+    assert!(ranked[1]
+        .notes
+        .contains(&"not in the curated quality order".to_string()));
+}
+
+#[test]
+fn a_model_that_cannot_start_is_excluded_with_the_reason() {
+    let p = profiles();
+    let mut candidates = all(&p, None);
+    candidates[0].state = ModelState::Unavailable("drafter file d.gguf not found".into());
+
+    let (ranked, excluded) = recommend(&query("coding agent"), &p, &candidates);
+
+    assert_eq!(names(&ranked), ["Example-Small-2B"]);
+    assert_eq!(
+        excluded[0].reason,
+        "unavailable: drafter file d.gguf not found"
+    );
 }

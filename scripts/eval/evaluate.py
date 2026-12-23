@@ -180,12 +180,15 @@ def jobs_export(local: settings.Settings, options: argparse.Namespace) -> int:
     from stages import jobs as stage
 
     notes = tomllib.loads(Path(options.notes).read_text(encoding="utf-8"))
+    quality_file = Path(options.quality)
+    quality = (tomllib.loads(quality_file.read_text(encoding="utf-8"))
+               if quality_file.is_file() else None)
     config = tomllib.loads((local.repo / options.config).read_text(encoding="utf-8"))
     entries = {m["name"]: m for m in config.get("models", [])}
     cache = local.results / "hash-cache.json"
     profiles = profile_export.build(
         local.results, notes, entries, job_files.load(stage.FOLDER),
-        lambda path: manifest.file_digest(path, cache), options.allow_stale)
+        lambda path: manifest.file_digest(path, cache), options.allow_stale, quality=quality)
     Path(options.out).write_text(json.dumps(profiles, indent=2) + "\n", encoding="utf-8")
     print(f"{len(profiles['models'])} models written to {options.out}")
     return 0
@@ -375,6 +378,8 @@ def _jobs_commands(stages: Any, command: Callable[..., argparse.ArgumentParser])
         "export", help="write model-profiles.json from results, for Inferix to serve")
     export.add_argument("--notes", type=Path, default=settings.EVAL_DIR / "model-notes.local.toml",
                         help="which results belong to which model (see model-notes.example.toml)")
+    export.add_argument("--quality", type=Path, default=settings.EVAL_DIR / "quality-notes.toml",
+                        help="the curated order of models per task (see quality-notes.toml)")
     export.add_argument("--config", default="config.toml", help="config file in the repository")
     export.add_argument("--out", type=Path, default=Path("model-profiles.json"),
                         help="the file to write (keep it next to config.toml)")

@@ -71,5 +71,14 @@ def validate(profiles: Mapping[str, Any]) -> None:
     _need(len(names) == len(set(names)), "duplicate model names")
     for model in profiles.get("models", []):
         validate_model(model)
+    order = profiles.get("quality_order", {})
+    _need(isinstance(order, dict), "quality_order must be a table")
+    for key, entries in order.items():
+        _need(key == "default" or key in profiles["tasks"].values(),
+              f"quality_order: unknown role {key!r}")
+        listed = [e.get("model") for e in entries]
+        _need(set(listed) <= set(names), f"quality_order {key}: a model is not in the file")
+        _need(len(listed) == len(set(listed)), f"quality_order {key}: a model is listed twice")
+        _need(all(str(e.get("basis", "")).strip() for e in entries), f"quality_order {key}: missing basis")
     found = PRIVATE.search(json.dumps(profiles))
     _need(found is None, f"private-looking text in the profiles: {found and found.group(0)!r}")
