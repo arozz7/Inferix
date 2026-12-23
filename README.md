@@ -1815,8 +1815,34 @@ curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
 | `duration_seconds` | `30` | See the table above. A track can come out a fraction of a second short |
 | `model` | `ace-step-xl` | See the table above |
 | `seed` | random | Returned with the job. ACE-Step does not give the same track twice for one seed |
+| `bpm` | chosen by the model | ACE-Step only: tempo, 30 to 300. See [Tempo, key and style](#tempo-key-and-style) |
+| `time_signature` | chosen by the model | ACE-Step only: `2/4`, `3/4`, `4/4` or `6/8` |
+| `keyscale` | chosen by the model | ACE-Step only: a key such as `C major`, `A minor`, `F# minor` or `Bb major` |
+| `style` | none | A named style that supplies words and a tempo to start from; `prompt` then adds to it and may be left out |
 | `format` | `wav` | `wav`, or `ogg` (Ogg Vorbis, what Godot streams; needs `ffmpeg_path`) |
 | `loop` | `false` | `true` makes a seamless loop of `duration_seconds`. See below |
+
+### Tempo, key and style
+
+A tempo written in the prompt is **not read**. The composer chooses its own tempo from the
+description (81 BPM for "deep house", whatever the prompt says), and the track follows it. Send
+`bpm` instead: in a test at 100, 124 and 150 the tracks came out at 100, 122 to 125 and 148 to
+152 (`docs/music-tempo-test.md`). The model treats `bpm`, `time_signature` and `keyscale` as a
+starting point, not a metronome, and they work best in the usual ranges (`bpm` 60 to 180, `4/4`).
+They apply to a new track and to `mode: match`; with any other `mode` the clip's own tempo and
+key are kept, and the request is refused. `musicgen` and `stable-audio-open` take none of them.
+
+```json
+{"style": "deep-house", "prompt": "rainy night, soft piano", "bpm": 118, "keyscale": "A minor"}
+```
+
+`style` puts a description in front of your `prompt` (the model weights the first words most) and
+supplies a tempo unless you send `bpm`. The styles, with their tempos, are `house` 124,
+`deep-house` 122, `tech-house` 126, `techno` 132, `trance` 138, `drum-and-bass` 174, `dubstep` 140,
+`synthwave` 100, `lofi` 80, `hip-hop` 90, `ambient` 70, `chiptune` 140 and `cumbia` 95; they are
+listed in `/v1/media/models` as `styles`, with `controls` naming the fields a model takes. The job
+reply repeats `bpm`, `time_signature`, `keyscale` and `style`. Keep the prompt about style, mood and
+instruments, and leave tempo and key out of it.
 
 ### Loops
 
@@ -1848,7 +1874,7 @@ as `multipart/form-data`, with the file in `audio` and what to do with it in `mo
 | `mode` | You send | You get | Its own fields |
 |---|---|---|---|
 | `extend` | a clip | the clip, continued | `duration_seconds`: length of the whole track. Default: 30 s more than the clip |
-| `replace` | a clip | the clip with one part rewritten | `start` and `end`, in seconds, both required |
+| `replace` | a clip | the clip with one part regenerated from the music around it. See [below](#what-replace-does) | `start` and `end`, in seconds, both required |
 | `restyle` | a clip, and optionally a second in `audio2` | the same tune in the style of `prompt`, with the sound of `audio2` if it is sent | `strength`, 0 to 1: how much of the original to keep. Default `0.6` |
 | `match` | a clip | a new tune that sounds like the clip | `duration_seconds`, `lyrics` and `loop`, as for any new track |
 | `merge` | two clips, in `audio` and `audio2` | the first turning into the second, with a transition written between them | none; `prompt` is optional |
@@ -1860,9 +1886,9 @@ curl http://127.0.0.1:7432/v1/audio/music \
   -F audio=@village.ogg -F mode=extend -F duration_seconds=120 \
   -F prompt="medieval village music, lute and flute" -F format=ogg
 
-# The flute part from 0:10 to 0:20 again, differently
+# The part from 0:10 to 0:20 again, as another take
 curl http://127.0.0.1:7432/v1/audio/music \
-  -F audio=@village.ogg -F mode=replace -F start=10 -F end=20 -F prompt="playful flute solo"
+  -F audio=@village.ogg -F mode=replace -F start=10 -F end=20 -F prompt="same lute melody"
 
 # The village theme turning into the boss fight
 curl http://127.0.0.1:7432/v1/audio/music \
@@ -1882,6 +1908,18 @@ work as usual. A few things to know:
   transition. The result is as long as the two clips together.
 - Run a mode again for another take. They take 6 to 15 seconds each on an RTX 4070 Ti Super.
 - `/v1/media/models` lists the `modes` of each music model.
+
+#### What `replace` does
+
+`replace` regenerates the part from the music around it, so the result keeps the clip's
+instruments, tempo and character: it is for taking another version of a bar that went wrong, not
+for changing what plays. In a test (a 20 s house track, windows of 1, 2, 3, 6 and 12 s) the tempo
+held in every window, the music outside the window was kept (0 to 3% different on the turbo model, 7% on the base model), and a flute
+prompt and a pluck prompt gave nearly the same result (the difference between them was 2 to 4%,
+against 45% from the original). A `bpm` in the request made no difference. The repaint was about
+1 dB quieter than the clip on the turbo model (on the base model, level with it). To change an
+instrument, use `add` (a part for one instrument) or `restyle` (the same tune in another style).
+Details in `docs/music-tempo-test.md`.
 
 ### Adding an instrument
 

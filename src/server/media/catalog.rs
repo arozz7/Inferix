@@ -11,6 +11,7 @@ use tokio::process::Command;
 
 use super::kokoro_voices::offered;
 use super::music_clip::MAX_SECONDS;
+use super::music_styles;
 use super::notes_patch::{MAX_BEND, MAX_BENDS, MAX_NOTES, MAX_TRACKS};
 use super::notes_process::{self, MAX_MIDI_BYTES};
 use super::notes_rate;
@@ -170,6 +171,12 @@ pub(crate) fn build(
             "lyrics": engine.takes_lyrics(), "output_formats": formats,
             "modes": engine.modes(media).iter().map(|mode| mode.name()).collect::<Vec<_>>(),
             "max_loop_seconds": engine.loop_seconds(media).map(|range| *range.end()),
+            "styles": music_styles::listing(),
+            "controls": if engine.takes_lyrics() {
+                json!(["bpm", "time_signature", "keyscale"])
+            } else {
+                json!([])
+            },
         }));
     }
     if media.music.stems.is_configured() && media.ffmpeg_path.is_some() {

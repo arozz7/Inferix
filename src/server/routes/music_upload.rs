@@ -16,7 +16,14 @@ use crate::server::media::video_convert::Ffmpeg;
 /// The form fields that hold audio files, in the order the clips are used.
 const CLIP_FIELDS: [&str; 2] = ["audio", "audio2"];
 /// The form fields that are numbers in the JSON form of a request.
-const NUMBERS: [&str; 5] = ["duration_seconds", "seed", "start", "end", "strength"];
+const NUMBERS: [&str; 6] = [
+    "duration_seconds",
+    "seed",
+    "start",
+    "end",
+    "strength",
+    "bpm",
+];
 
 /// The request's fields as the JSON they would have been, and its clips, decoded.
 pub(super) async fn read_request(
