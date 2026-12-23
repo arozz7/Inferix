@@ -80,10 +80,12 @@ impl Engine {
     /// The ways the model can work from clips a client sends.
     pub(crate) fn modes(self, media: &MediaConfig) -> Vec<Mode> {
         let ace = &media.music.ace;
+        // Adding an instrument or an accompaniment takes the base model, which there is only an
+        // XL of.
+        let needs_base = |mode: &Mode| matches!(mode, Mode::Add | Mode::Accompany);
         let offered = |mode: &Mode| match self {
-            // Adding an instrument takes the base model, which there is only an XL of.
-            Self::AceXl => *mode != Mode::Add || ace.has(&ace.base),
-            Self::Ace => *mode != Mode::Add,
+            Self::AceXl => !needs_base(mode) || ace.has(&ace.base),
+            Self::Ace => !needs_base(mode),
             Self::StableAudio | Self::MusicGen => false,
         };
         Mode::ALL.into_iter().filter(offered).collect()
@@ -193,6 +195,8 @@ impl MusicJob {
 
 /// What a merge is described as when the client does not describe it.
 const MERGE_PROMPT: &str = "smooth musical transition from one piece of music into another";
+/// What an accompaniment is described as when the client does not describe it.
+const ACCOMPANY_PROMPT: &str = "full band accompaniment that fits the music";
 
 /// Check a request that came without audio files. `random_seed` is used when the client
 /// sends none, so that the seed of every track can be reported.
@@ -274,7 +278,7 @@ pub(crate) fn prepare_with_clips(
             if !clips.is_empty() {
                 return Err(invalid(
                     "say what to do with the audio file in `mode`: extend, replace, restyle, \
-                     match, merge or add",
+                     match, merge, add or accompany",
                 ));
             }
             let for_a_clip = [
@@ -324,6 +328,7 @@ pub(crate) fn prepare_with_clips(
             (Some(Mode::Add), Some(instrument)) => {
                 prompt = format!("{instrument} part that fits the music");
             }
+            (Some(Mode::Accompany), _) => prompt = ACCOMPANY_PROMPT.into(),
             _ => {}
         }
     }
