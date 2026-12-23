@@ -379,3 +379,33 @@ To test: blind comparison of cloned voices against Qwen3-TTS, ZipVoice and Pocke
 same reference clips and sentences (similarity, naturalness, speed), then decide whether it
 is worth a worker and a catalog entry given the licence. Add the result to
 [`model-results.md`](model-results.md).
+
+## Local LLM Leaderboard (Hugging Face OpenEvals, found 2026-12-22)
+
+`huggingface.co/spaces/OpenEvals/local-llm-leaderboard` scores specific GGUF, EXL3 and FP8
+quants served by llama.cpp, TabbyAPI and vLLM on agentic tasks: DeepSWE (113 coding tasks) and
+Terminal-Bench 2.1, Pi harness, 262,144 context, default reasoning effort, one attempt. Its
+data is a static `results.json` in the Space. The 95% interval on DeepSWE is about +/-9
+points, so close rows are ties.
+
+| Model and quant (Pi rows) | DeepSWE pass rate | Memory it needs |
+|---|---|---|
+| DeepSeek V4.1 Flash UD-Q2_K_XL / UD-IQ2_XXS / UD-IQ1_S | 82.3% / 77.0% / 73.5% | 201 / 167 / 124 GB |
+| Muse Glimmer 1.5 Q8_0 | 73.5% | 33 GB |
+| Muse Glimmer 1.5 NVFP4 | 65.5% | 20 GB |
+| **Muse Glimmer 1.5 UD-Q4_K_XL (ours)** | 64.6% | 20 GB |
+| **NemoChonk-Nano-95B-A7B UD-Q4_K_XL (ours)** | 59.3% | 57 GB |
+| Qwen4 Q8_0 / UD-Q4_K_XL | 59.3% / 54.9% | 45 / 32 GB |
+| Qwen3.8-Flash-Next UD-Q4_K_XL | 54.9% | 91 GB |
+| Inkling 2 Mini UD-Q4_K_XL | 38.9% | 23 GB |
+
+- **Agrees with us:** Glimmer above Qwen4; Inkling far behind; DeepSeek strongest but too large
+  for 128 GB of RAM plus 48 GB of video memory.
+- **Differs from us:** our four-prompt suite scored Glimmer and Qwen4 both 40/40, so it cannot
+  separate strong models; the leaderboard does. NemoChonk is level with Qwen4 Q8_0 (59.3%) and
+  takes about four times as long per task as Glimmer, so it gives no quality gain for its size.
+- **Acted on:** Glimmer Q8_0 downloaded and measured (registry entry, optimization history),
+  and the curated quality order (`scripts/eval/quality-notes.toml`) cites these figures.
+- **Caveats:** one attempt per task; reasoning effort is the model's default, not our `high`;
+  no rows for Gemma 4, GLM-4.7-Flash or gpt-oss; the index also includes Terminal-Bench, not
+  read here. Re-check the Space when a model we run is re-quantised or a new one appears.
