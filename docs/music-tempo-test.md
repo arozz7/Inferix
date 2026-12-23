@@ -109,6 +109,15 @@ works and is near converged. Through Inferix, SFT and turbo both gave 125 BPM fo
 Every ACE-Step track measured peaks at 0.00 dBFS with 20 to 40 samples at full scale, the same
 count from turbo and SFT, so the renderer normalises the peak. `peak_dbfs` and `bit_depth` were added.
 
+## Negative prompt on SFT (2026-12-23)
+Only the planner has a negative prompt (`lm_negative_prompt`); `ace-synth` has none, so the renderer
+does not change what it does. Rendered with SFT (50 steps, guidance 4.0), "no drums, kick,
+percussion, hi-hats" against none, three seeds, beat pulse: 12.9 to 2.9, 9.9 to 7.7, 8.8 to 18.2.
+Two of three fall, one rises, and the low-band level goes up and down: not reliable, so it is still
+not offered. The unreadable key (`B?? major`) appeared in a run with no negative prompt too, so it is
+not caused by it.
+
 ## Next (needs approval)
-Open: negative prompt on the base and SFT models, more SoundFonts for electronic sounds, 32-bit
-and 24-bit for loops and clip uploads.
+Open: more SoundFonts for electronic sounds (a second search found nothing new: GeneralUser GS,
+FluidR3 and MuseScore General are the clearly licensed ones; Hypersound, Cymatics and others state
+no licence), and 24-bit for loops and clip uploads.
