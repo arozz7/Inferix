@@ -30,12 +30,12 @@ So a negative prompt cannot take an instrument out of a track, and offering one 
 can. What to do instead:
 
 1. **Leave the unwanted thing out of the prompt.** Naming an instrument, even to exclude it,
-   brings it closer.
+   brought it closer in the one no-drums test; treat that as likely, not proven.
 2. **Say what you want positively:** "beatless ambient pads", "solo piano, no percussion" is
    better written "solo piano".
-3. **Take a part away after the fact** by asking for a track and using `mode: replace` on the
-   stretch you do not like, or make the part you want with `mode: add` (one instrument on its own)
-   and mix in your app.
+3. **Build the track from parts you want:** make the main track, then `mode: add` for one
+   instrument on its own and mix in your app. (Removing a part from a finished track was not
+   tested; `replace` does not follow its prompt well, see below.)
 4. **Try several seeds.** Seeds change the result a lot; ask for three and keep one.
 
 The same limits apply to other styles of exclusion (for example "not salsa"): the planner treats
