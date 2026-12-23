@@ -58,16 +58,19 @@ pub(crate) enum Mode {
     Merge,
     /// One more instrument for the clip, as a track of its own.
     Add,
+    /// A whole accompaniment for a single track, such as a voice or one instrument.
+    Accompany,
 }
 
 impl Mode {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Extend,
         Self::Replace,
         Self::Restyle,
         Self::Match,
         Self::Merge,
         Self::Add,
+        Self::Accompany,
     ];
 
     /// The name clients send as `mode`.
@@ -79,12 +82,13 @@ impl Mode {
             Self::Match => "match",
             Self::Merge => "merge",
             Self::Add => "add",
+            Self::Accompany => "accompany",
         }
     }
 
     fn clips(self) -> std::ops::RangeInclusive<usize> {
         match self {
-            Self::Extend | Self::Replace | Self::Match | Self::Add => 1..=1,
+            Self::Extend | Self::Replace | Self::Match | Self::Add | Self::Accompany => 1..=1,
             Self::Restyle => 1..=2,
             Self::Merge => 2..=2,
         }
@@ -102,6 +106,8 @@ pub(crate) enum Task {
     Cover { strength: f64 },
     /// Write a part for `instrument` that fits the source. The result is that part alone.
     Layer { instrument: &'static str },
+    /// Write a whole accompaniment for the source. The result is the accompaniment alone.
+    Accompany,
 }
 
 /// The clips of a job, in the roles ACE-Step has for them.
@@ -199,6 +205,7 @@ pub(crate) fn plan(options: &ClipOptions, clips: Vec<Pcm>) -> Result<Plan, Strin
             let task = layer(options.instrument.as_deref())?;
             (task, Some(first), None, Some(length))
         }
+        (Mode::Accompany, _) => (Task::Accompany, Some(first), None, Some(length)),
     };
     Ok(Plan {
         work: ClipWork {

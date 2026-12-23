@@ -1879,6 +1879,7 @@ as `multipart/form-data`, with the file in `audio` and what to do with it in `mo
 | `match` | a clip | a new tune that sounds like the clip | `duration_seconds`, `lyrics` and `loop`, as for any new track |
 | `merge` | two clips, in `audio` and `audio2` | the first turning into the second, with a transition written between them | none; `prompt` is optional |
 | `add` | a clip | one instrument playing along with the clip, on its own. See [below](#adding-an-instrument) | `instrument`, required; `prompt` is optional |
+| `accompany` | a clip | a whole backing for the clip (drums, bass, pads and so on), on its own. See [below](#what-accompany-does) | `prompt` says what the band plays; optional |
 
 ```bash
 # Make 30 seconds of village music two minutes long
@@ -1920,6 +1921,22 @@ against 45% from the original). A `bpm` in the request made no difference. The r
 1 dB quieter than the clip on the turbo model (on the base model, level with it). To change an
 instrument, use `add` (a part for one instrument) or `restyle` (the same tune in another style).
 Details in `docs/music-tempo-test.md`.
+
+#### What `accompany` does
+
+`accompany` writes a full band to go with a single track, such as a voice, a melody or one
+instrument, using the ACE-Step base model (the same one `add` needs, so it is offered where `add`
+is). The result is the backing **alone**, as long as the clip: mix it with your clip in your app,
+as with `add`. In a test, a 12-second bass line with "house drums, warm pads, crisp hi-hats"
+came back as a new 12-second track whose energy above 2 kHz rose from 0.000 to 0.007 and whose
+level was almost four times the bass line's; the bass line itself was not in the waveform. A
+backing for a vocal has not been listened to or measured. `add` writes one named instrument;
+`accompany` writes the lot.
+
+```bash
+curl http://127.0.0.1:7432/v1/audio/music \
+  -F audio=@melody.wav -F mode=accompany -F prompt="house drums, warm pads, crisp hi-hats"
+```
 
 ### Adding an instrument
 

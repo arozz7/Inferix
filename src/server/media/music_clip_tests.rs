@@ -178,6 +178,22 @@ fn adding_an_instrument_writes_it_against_the_whole_clip() {
 }
 
 #[test]
+fn an_accompaniment_is_written_against_the_whole_clip() {
+    let plan = planned(options(Mode::Accompany), vec![clip(20.0, 5)]);
+    assert_eq!(plan.work.task, Task::Accompany);
+    assert_eq!(plan.work.source.unwrap().samples[0], 5);
+    assert_eq!(plan.work.reference, None.map(std::sync::Arc::new));
+    assert_eq!(plan.seconds, Some(20.0));
+    refused(options(Mode::Accompany), vec![]);
+    refused(options(Mode::Accompany), vec![clip(20.0, 1), clip(20.0, 2)]);
+    let ask = ClipOptions {
+        instrument: Some("drums".into()),
+        ..options(Mode::Accompany)
+    };
+    assert!(refused(ask, vec![clip(20.0, 1)]).contains("`instrument`"));
+}
+
+#[test]
 fn the_instrument_has_to_be_one_that_is_known() {
     for instrument in [None, Some("kazoo".to_string()), Some(String::new())] {
         let ask = ClipOptions {

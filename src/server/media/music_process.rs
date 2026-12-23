@@ -62,7 +62,7 @@ pub(crate) async fn make(
 /// The XL model that renders `job`: the turbo one, except for an added instrument.
 fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob) -> &'a str {
     match job.clips.as_ref().map(|clips| &clips.task) {
-        Some(Task::Layer { .. }) => &config.ace.base,
+        Some(Task::Layer { .. } | Task::Accompany) => &config.ace.base,
         _ => &config.ace.xl,
     }
 }
@@ -93,6 +93,10 @@ pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
         // The guidance matters: without it the base model hands the clip back unchanged.
         Task::Layer { instrument } => json!({
             "task_type": "lego", "track": instrument,
+            "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
+        }),
+        Task::Accompany => json!({
+            "task_type": "complete",
             "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
         }),
     };

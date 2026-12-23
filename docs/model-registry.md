@@ -644,3 +644,16 @@ All three are General MIDI SoundFonts (`.sf2`) read by `tinysoundfont`; a reques
   the download needs a Polyphone account); HammerSound's TR-808 kit (no licence text, Roland
   drum-machine samples; we already have 808/909 and TR-808 kits). Revisit if a pack states a
   permissive licence for its samples.
+
+## ACE-Step models for music (`O:` music models folder)
+
+Source: `Serveurperso/ACE-Step-1.5-GGUF` at revision `666ac70204440867d8c01ba4b119cc79c95b370a`
+(MIT). In use: `acestep-v15-xl-turbo-Q8_0.gguf` (new tracks, repaint, restyle),
+`acestep-v15-xl-base-Q8_0.gguf` (`add` and `accompany`, 5,305,828,704 bytes), the standard turbo
+model, the 4B planner `acestep-5Hz-lm-4B-Q8_0.gguf` and the VAE.
+
+- `acestep-v15-xl-sft-Q8_0.gguf`, 5,305,828,704 bytes, SHA-256
+  `d7b06fadab214375ef5ebcfa44bf4a10489ea364b119f5b9ecbcd870408bdab9`. Added 2026-12-23, verified
+  against Hugging Face, **not in use**. Result of the one test: it does not make a repaint follow
+  the prompt (`docs/music-tempo-test.md`). Not tried for new tracks.
+

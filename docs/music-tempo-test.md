@@ -78,6 +78,18 @@ waltz with `bpm: 90`, `3/4` and `D minor` was accepted and echoed in the job; th
 175.8, which is 88 doubled, so the tempo held but the 3/4 meter was not measured. A tempo sent to
 `musicgen` is refused with the list of ACE-Step models.
 
+## XL SFT model (`acestep-v15-xl-sft-Q8_0.gguf`), added 2026-12-23
+Downloaded (5,305,828,704 bytes, SHA-256 `d7b06fadab214375ef5ebcfa44bf4a10489ea364b119f5b9ecbcd870408bdab9`,
+checked against Hugging Face; same repository and MIT licence as the other ACE-Step files) and tried
+for repaint at 50 steps and guidance 4: a 6 s window took 10 s, kept the tempo, and a flute prompt
+and a pluck prompt still differed by only 3%. So SFT does not make the prompt steer a repaint. It
+is not wired into Inferix (the `xl` setting is still the turbo model); whether it makes better
+new tracks than turbo has not been measured.
+
+## `accompany` through Inferix (phase 50)
+A 12 s bass line with "house drums, warm pads, crisp hi-hats" gave a 12 s track: energy above 2 kHz
+0.007 (source 0.000), level 0.243 against 0.064. See the README.
+
 ## Next (needs approval)
 Done in phase 49: `bpm`, `time_signature`, `keyscale` and `style` on music jobs (no
 `negative_prompt`, see above). Open: a `complete` mode, and the XL SFT model (not installed).

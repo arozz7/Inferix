@@ -120,6 +120,42 @@ fn an_instrument_can_be_added_only_where_the_base_model_is() {
 }
 
 #[test]
+fn an_accompaniment_needs_the_base_model_and_has_a_prompt_of_its_own() {
+    let body = json!({"mode": "accompany"});
+    let refused = with_clip(body.clone(), 1);
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("not available")));
+
+    let setup = Setup::all();
+    std::fs::write(setup.folder.join(&setup.media.music.ace.base), b"").unwrap();
+    let ask = |body: &Value| {
+        let clips = vec![super::music_loop::Pcm {
+            rate: 100,
+            channels: 2,
+            samples: vec![1; 30 * 200],
+        }];
+        super::music::prepare_with_clips(body.to_string().as_bytes(), clips, &setup.media, 42)
+    };
+    assert!(ask(&body).unwrap().prompt.contains("accompaniment"));
+    let described = ask(&json!({"mode": "accompany", "prompt": "house drums and pads"}));
+    assert_eq!(described.unwrap().prompt, "house drums and pads");
+    assert!(ask(&json!({"mode": "accompany", "model": "ace-step"})).is_err());
+}
+
+#[test]
+fn an_accompaniment_is_asked_of_the_base_model_for_a_complete_mix() {
+    use super::music_clip::Task;
+    use super::music_process::request_for_clip;
+    let setup = Setup::all();
+    std::fs::write(setup.folder.join(&setup.media.music.ace.base), b"").unwrap();
+    let job = setup.ask(json!({"prompt": "drums and pads"})).unwrap();
+    let request = request_for_clip(&job, &Task::Accompany).unwrap();
+    assert_eq!(request["task_type"], "complete");
+    assert_eq!(request["caption"], "drums and pads");
+    assert_eq!(request["guidance_scale"], 4.0);
+    assert_eq!(request["inference_steps"], 50);
+}
+
+#[test]
 fn nothing_set_up_means_no_music() {
     let answer = prepare(br#"{"prompt":"a"}"#, &MediaConfig::default(), 1);
     assert!(matches!(answer, Err(Rejected::NotConfigured)));
@@ -328,7 +364,7 @@ fn a_tempo_needs_a_model_and_a_mode_that_make_a_new_track() {
         assert!(message.contains("ace-step"), "{message}");
     }
     let clip = |mode: &str| with_clip(json!({"prompt": "a", "mode": mode, "bpm": 120}), 1);
-    for mode in ["extend", "replace", "restyle", "add"] {
+    for mode in ["extend", "replace", "restyle", "add", "accompany"] {
         assert!(clip(mode).is_err(), "{mode}");
     }
     assert!(setup.ask(json!({"prompt": "a", "bpm": 120})).is_ok());
