@@ -94,6 +94,18 @@ pub struct ModelProfile {
     pub settings: Settings,
 }
 
+/// One place in a curated quality order.
+#[derive(Debug, Clone, Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct QualityEntry {
+    /// The model's name in the config.
+    pub model: String,
+    /// What the place rests on, in words.
+    pub basis: String,
+    /// Things to know before relying on it.
+    #[serde(default)]
+    pub caveats: Vec<String>,
+}
+
 /// The whole file, typed where it matters.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Profiles {
@@ -103,6 +115,20 @@ pub struct Profiles {
     pub job_roles: BTreeMap<String, String>,
     /// One entry per model.
     pub models: Vec<ModelProfile>,
+    /// Curated order, best first, per role and for `default`. Written by the exporter
+    /// from the owner's quality notes; absent in older files.
+    #[serde(default)]
+    pub quality_order: BTreeMap<String, Vec<QualityEntry>>,
+}
+
+impl Profiles {
+    /// The curated order for `role`, else the `default` order, else none.
+    pub fn order_for(&self, role: &str) -> &[QualityEntry] {
+        self.quality_order
+            .get(role)
+            .or_else(|| self.quality_order.get("default"))
+            .map_or(&[], Vec::as_slice)
+    }
 }
 
 /// Read the file: its raw JSON (served as it is) and the typed view (used to choose).
@@ -148,6 +174,26 @@ mod tests {
         assert_eq!(big.jobs["planning"].median_s, Some(25.0));
         assert!(big.roles.fit.contains(&"code reviewer".to_string()));
         assert_eq!(big.roles.rules_only, vec!["story writer".to_string()]);
+    }
+
+    #[test]
+    fn the_curated_order_is_read_and_a_role_without_one_uses_the_default() {
+        let (_, profiles) = parse(EXAMPLE).unwrap();
+
+        let sub_agent = profiles.order_for("fast sub-agent");
+        assert_eq!(sub_agent[0].model, "Example-Small-2B");
+        let coding = profiles.order_for("coding agent");
+        assert_eq!(coding[0].model, "Example-Big-30B");
+        assert_eq!(coding[1].caveats, vec!["Fast but weak".to_string()]);
+    }
+
+    #[test]
+    fn a_file_without_an_order_has_none() {
+        let text = EXAMPLE.replace("\"quality_order\"", "\"other\"");
+
+        let (_, profiles) = parse(&text).unwrap();
+
+        assert!(profiles.order_for("coding agent").is_empty());
     }
 
     #[test]

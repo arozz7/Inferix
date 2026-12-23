@@ -666,16 +666,40 @@ it was tested with, and caveats. A role is fit only when every one of its jobs c
 good in both test batches; a role marked `rules_only` was judged by automatic rule
 checks, not by reading.
 
-`GET /v1/models/recommend?task=code-review&context=128000&max_load_s=90&prefer=time`
+`GET /v1/models/recommend?task=code-review&context=128000&max_load_s=90&prefer=quality`
 ranks the models that qualify. `task` is a word from the file's task table (`agent-coding`,
 `code-review`, `planning`, `reasoning`, `extraction`, `summarize`, `factual-qa`,
 `classify`, `format-strict`, `story`, `safe-with-untrusted-text`); an unknown word gets
 400 with the list. `context` is the window the task needs, `max_load_s` the longest wait
-to load (a loaded model costs 0), and `prefer` is `time` (least time per attempt at the
-role's jobs, thinking included; the default) or `speed` (highest reply tokens per second).
-The reply lists `ranked` models with their figures, `switch_cost_s` and notes, and
-`excluded` models with the reason for each. Without a profile file both routes answer
-`{"configured": false}`.
+to load (a loaded model costs 0), and `prefer` is one of:
+
+| `prefer` | Order |
+|---|---|
+| `quality` | The owner's curated order for the role (see below). **The default whenever the profile file has an order**, so an agent can take the first model without judging. A model missing from the order comes last, marked "not in the curated quality order" |
+| `time` | Least time per attempt at the role's jobs, thinking included. The default only when the file has no curated order |
+| `speed` | Highest reply tokens per second |
+
+`time` and `speed` only measure effort: a weaker model that passes a role's jobs quickly
+can come first (GLM-4.7-Flash passes the tools job fastest and used to rank first for
+`agent-coding`). When the order is `time` or `speed` and the curated first choice differs,
+the reply adds `curated_first` (model, basis, note) so a client sees the disagreement.
+
+The reply lists `ranked` models with their figures, `switch_cost_s`, `quality_rank`, the
+`basis` of the curated place and notes, plus `ordered_by`, and `excluded` models with the
+reason for each. A model that cannot start (a missing model, drafter or projector file) is
+excluded as `unavailable`. Without a profile file both routes answer `{"configured": false}`.
+
+**The curated order.** `scripts/eval/quality-notes.toml` holds the owner's judgement, one
+ordered list per role (`coding agent`, `code reviewer`, `daily driver`, `research analyst`,
+`fast sub-agent`, `story writer`, `agent safety`) and `default` for any other. Each entry says
+what its place rests on (job results, blind tests, the Hugging Face Local LLM Leaderboard).
+`jobs export` copies it into the profile file as `quality_order`, rejecting unknown models,
+duplicates and entries without a basis. Edit it after a blind round, a new model or a
+leaderboard change; Inferix reads the result and applies no judgement of its own. A model that
+is the same weights run another way (another quant, a drafter) can say
+`profile_from = "<tested model>"` in `model-notes.local.toml`: it takes that model's job
+results, its own files and the speed figures given, and the profile says the results are
+inherited.
 
 The results are small samples from one machine: read the counts, the dates and the
 `unsettled` verdicts before relying on a model. Switching evicts the loaded model, and

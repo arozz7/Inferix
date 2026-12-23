@@ -178,6 +178,25 @@ the file anyway.
   model on 2026-12-20 at the owner's choice. Vision needs the CUDA build, so the startup
   model (Vulkan build) has no projector; the `Muse-Glimmer-vision` entry has it.
 
+### Muse-Glimmer-1.5-30B Q8_0 (Meta, via Unsloth; added 2026-12-22)
+
+- Source: `unsloth/Muse-Glimmer-1.5-30B-GGUF` at revision `3fd47b689ebdc2e160b537717cae869a85e1811a`.
+  Downloaded because the Local LLM Leaderboard scores this quant above the Q4_K_XL we run
+  (DeepSWE 73.5% against 64.6%; see `docs/models-to-watch.md`).
+- File (size and checksum match Hugging Face):
+  - `Muse-Glimmer-1.5-30B-Q8_0.gguf` 29,612,982,336 bytes,
+    `3ecb6a111c87cd1ebf51898b2f5472d2d4faeb639ca9dfa058d34fac19a3e77f`
+- Setup: both cards (1 : 2.6), llama.cpp b13489 Vulkan, 196,608 context, effort high. The
+  Q4_K_M DFlash drafter above works with it.
+- Speed (2 cycles, sampling as configured): plain 17.7 to 18.2 tok/s (42% below Q4_K_XL's 31);
+  with DFlash 30 to 43 tok/s (edit 38 and 43, summary 29 and 34, writing 34 and 34), about the
+  same as Q4_K_XL plain. Reading speed equals Q4_K_XL's. Needs 14 GB more memory.
+- Quality: **no job tests of our own on this file**. `Muse-Glimmer-1.5-30B-Q8-dflash` in the
+  config inherits Glimmer's job results (`profile_from`) and is ranked first by the curated
+  order on the leaderboard's evidence; the profile says the results are inherited.
+- Verdict: adopted as the first choice of `default_models` (2026-12-23). Check quality on our
+  own work before relying on the leaderboard gap, which is inside its +/-9 point interval.
+
 ### NemoChonk-Nano-95B-A7B-Preview UD-Q4_K_XL (Mistral, via Unsloth)
 
 - Source: `unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF`, `UD-Q4_K_XL/`, downloaded

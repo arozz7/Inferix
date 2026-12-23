@@ -178,3 +178,71 @@ class ProfileExportTest(TempTest):
     def test_unknown_model_in_the_notes_is_an_error(self) -> None:
         with self.assertRaises(profiles.ProfileError):
             self.export({"models": {"Other": {}}})
+
+    # -- curated quality order and inherited profiles ----------------------------------
+
+    def quality_export(self, order: dict[str, Any], extra_models: dict[str, Any] | None = None,
+                       prepared: bool = False):
+        if not prepared:
+            self.sweep()
+            self.job_run(self.good_jobs())
+        notes = {"models": {MODEL: {"sweep": "sweep-1", "jobs": "jobs-1"}, **(extra_models or {})}}
+        return profile_export.build(self.root, notes, self.entries, self.job_defs,
+                                    lambda path: "ab" * 32, False, today="2026-12-19",
+                                    quality={"order": order})
+
+    def test_the_curated_order_is_written_with_its_basis_and_caveats(self) -> None:
+        order = {"coding agent": [{"model": MODEL, "basis": "first on page tests",
+                                   "caveats": ["slow reads"]}],
+                 "default": [{"model": MODEL, "basis": "only model"}]}
+        written = self.quality_export(order)["quality_order"]
+        self.assertEqual(written["coding agent"][0],
+                         {"model": MODEL, "basis": "first on page tests", "caveats": ["slow reads"]})
+        self.assertEqual(written["default"][0]["caveats"], [])
+
+    def test_a_file_without_quality_notes_has_no_order(self) -> None:
+        self.sweep()
+        self.job_run(self.good_jobs())
+        self.assertNotIn("quality_order", self.export())
+
+    def test_a_bad_curated_order_is_refused(self) -> None:
+        bad = {
+            "unknown model": {"default": [{"model": "Nope", "basis": "x"}]},
+            "missing basis": {"default": [{"model": MODEL, "basis": " "}]},
+            "unknown role": {"dance": [{"model": MODEL, "basis": "x"}]},
+            "listed twice": {"default": [{"model": MODEL, "basis": "x"}, {"model": MODEL, "basis": "y"}]},
+        }
+        self.sweep()
+        self.job_run(self.good_jobs())
+        for label, order in bad.items():
+            with self.subTest(label), self.assertRaises(profiles.ProfileError):
+                self.quality_export(order, prepared=True)
+
+    def test_a_variant_inherits_the_results_of_the_model_it_is_the_same_as(self) -> None:
+        other = self.models / "big-q8.gguf"
+        other.write_bytes(b"heavier weights")
+        self.entries["Big-Q8"] = {"name": "Big-Q8", "path": str(other), "context_size": 196608,
+                                  "load": {"spec_type": "draft-dflash",
+                                           "draft_model": "D:/models/dflash.gguf"}}
+        variant = {"profile_from": MODEL, "backend": "Vulkan, both cards",
+                   "speed": {"reply_tps_short": 36.0, "load_s": 70.0},
+                   "caveats": ["Quality inferred from the leaderboard"]}
+        result = self.quality_export({}, {"Big-Q8": variant})
+        base, copy = result["models"]
+        self.assertEqual(copy["name"], "Big-Q8")
+        self.assertEqual(copy["status"], "current")
+        self.assertEqual(copy["roles"], base["roles"])
+        self.assertEqual(copy["jobs"], base["jobs"])
+        self.assertEqual(copy["files"], [{"name": "big-q8.gguf", "size_bytes": 15, "sha256": "ab" * 32}])
+        self.assertEqual(copy["speed"], {"depths": [], "reply_tps_short": 36.0, "load_s": 70.0})
+        self.assertEqual(copy["settings"]["load"],
+                         {"spec_type": "draft-dflash", "draft_model": "dflash.gguf"})
+        self.assertEqual(copy["settings"]["context_size"], 196608)
+        self.assertIn("Quality inferred from the leaderboard", copy["caveats"])
+        self.assertTrue(any("inherited from Big-Q4" in c for c in copy["caveats"]), copy["caveats"])
+
+    def test_a_variant_of_an_unknown_model_is_an_error(self) -> None:
+        self.entries["Big-Q8"] = {"name": "Big-Q8", "path": str(self.gguf)}
+        with self.assertRaises(profiles.ProfileError):
+            self.quality_export({}, {"Big-Q8": {"profile_from": "Missing"}})
+

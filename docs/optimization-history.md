@@ -90,6 +90,8 @@ models, hurts others), *rejected*, *untested* (idea only).
 
 | Glimmer Q8_0 (29.6 GB file, 8-bit) against UD-Q4_K_XL, plain and with DFlash | Muse-Glimmer, Vulkan both cards, b13489, 196,608 context, effort high, sampling as configured, 2 cycles, 2026-12-22 (the Local LLM Leaderboard, Hugging Face, scores Q8_0 at 73.5% on DeepSWE against 64.6% for UD-Q4_K_XL) | Q8_0 plain: 17.7 / 17.5 / 18.2 tok/s (edit / summary / writing), against 31 for Q4_K_XL (**-42%**). Q8_0 with the Q4_K_M DFlash drafter: edit 38.4 and 42.7, summary 29.5 and 34.4, writing 34.5 and 34.2 (48% to 70% accepted); that is +120% to +135% over Q8_0 plain, and about 10% to 40% above Q4_K_XL plain, but 10% to 25% below Q4_K_XL with DFlash. Reading speed about equal to Q4_K_XL (950 / 1,390 / 365 tok/s plain) | **Q8_0 with DFlash is the usable way to run Q8**: replies as fast as or faster than the current Q4_K_XL default, in return for 14 GB more memory. Whether the leaderboard's quality gain shows on our own work is not tested |
 
+| Model recommendation order (`/v1/models/recommend`) | all tested models, 2026-12-23 | ranking by time per job put GLM-4.7-Flash first for `agent-coding` (it passes the single `tools` job fastest and is weak at most others) | **replaced by a curated quality order** (`prefer=quality`, the default; `scripts/eval/quality-notes.toml`); `time` and `speed` remain, and the reply flags a disagreement with `curated_first` |
+
 ## Ideas not yet tried
 
 - Shifting `--tensor-split` toward the NVIDIA card where it has free memory.
