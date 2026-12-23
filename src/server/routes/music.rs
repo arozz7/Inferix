@@ -246,7 +246,9 @@ async fn make(state: &AppState, id: &str, job: MusicJob, cancel: &Arc<AtomicBool
             jobs.progress(id, Some(json!({"stage": "making the loop"})));
             let seconds = job.seconds;
             // Ten minutes of audio is a moment's arithmetic, but not one for the async threads.
-            let cut = tokio::task::spawn_blocking(move || music_loop::as_loop(&wav, seconds));
+            let float = job.finish.is_needed();
+            let cut =
+                tokio::task::spawn_blocking(move || music_loop::as_loop(&wav, seconds, float));
             Made::Track(cut.await??)
         }
         made => made,

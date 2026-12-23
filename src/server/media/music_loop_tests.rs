@@ -101,6 +101,46 @@ fn audio_that_is_not_16_bit_pcm_is_refused() {
 
 #[test]
 fn a_wav_is_made_into_a_wav_of_the_loop() {
-    let looped = as_loop(&write(&track(3000)), SECONDS).unwrap();
+    let looped = as_loop(&write(&track(3000)), SECONDS, false).unwrap();
     assert_eq!(read(&looped).unwrap(), cut(&track(3000), SECONDS).unwrap());
+}
+
+/// A stereo float track whose value says where it came from, as a 32-bit float WAV.
+fn float_wav(frames: usize) -> Vec<u8> {
+    let samples = (0..frames)
+        .flat_map(|frame| [frame as f32 / 10_000.0, -(frame as f32) / 10_000.0])
+        .collect();
+    super::music_wav::write(
+        &super::music_wav::Audio {
+            rate: RATE,
+            channels: 2,
+            samples,
+        },
+        super::music_wav::Depth::Float32,
+    )
+}
+
+#[test]
+fn a_float_loop_is_as_long_as_asked_and_joins_like_the_16_bit_one() {
+    let wav = float_wav(3000);
+    let looped = super::music_wav::read(&as_loop(&wav, SECONDS, true).unwrap()).unwrap();
+    assert_eq!(looped.samples.len(), LENGTH * 2);
+    let at = |frame: usize| looped.samples[frame * 2];
+    // The first sample is the one that followed the last; past the fade it is the track.
+    assert!((at(0) - (skip() + LENGTH) as f32 / 10_000.0).abs() < 1e-6);
+    assert!((at(LENGTH - 1) - (skip() + LENGTH - 1) as f32 / 10_000.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_float_loop_comes_back_as_floating_point() {
+    let wav = as_loop(&float_wav(3000), SECONDS, true).unwrap();
+    assert_eq!(u16::from_le_bytes([wav[20], wav[21]]), 3);
+    assert_eq!(u16::from_le_bytes([wav[34], wav[35]]), 32);
+}
+
+#[test]
+fn a_16_bit_loop_is_the_same_as_before() {
+    let wav = write(&track(3000));
+    let plain = as_loop(&wav, SECONDS, false).unwrap();
+    assert_eq!(plain.to_vec(), write(&cut(&track(3000), SECONDS).unwrap()));
 }

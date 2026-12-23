@@ -1836,9 +1836,8 @@ full scale (0 dBFS)**: there is no headroom for a mastering chain, and an ogg en
 gain can clip them. Two fields change that:
 
 - `bit_depth`: `24` (24-bit integers) or `32` (32-bit floating point). 16-bit stays the default so
-  nothing changes for existing clients. 24 or 32 is for ACE-Step WAV only: a loop, `format: ogg`
-  and the other models are refused (a loop is cut in 16 bits; ogg is lossy; MusicGen and Stable
-  Audio write 16 bits).
+  nothing changes for existing clients. 24 or 32 is for ACE-Step WAV only (loops included): `format:
+  ogg` and the other models are refused (ogg is lossy; MusicGen and Stable Audio write 16 bits).
 - `peak_dbfs`: for example `-1` for a delivery master or `-3` to `-6` for a track you will master
   yourself. It lowers the whole track to that level and leaves a quieter track alone. It is a
   **sample** peak, not a true peak: leave a little more (`-1.5`) if a platform checks true peak.
@@ -1846,7 +1845,9 @@ gain can clip them. Two fields change that:
 
 When either field is used, the renderer writes 32-bit floating point and Inferix does the level
 change in that, so nothing is lost on the way; a track going down to 16 bits gets a little dither.
-The reply echoes `bit_depth` and `peak_dbfs`. Measured on a 20 s track: 16-bit 3.4 MB, 24-bit
+A loop is cut in floating point when either field is used. Audio files you send are read at 16
+bits; that costs nothing audible, because the model works from a compressed picture of the clip, and
+the level and depth apply to what comes back. The reply echoes `bit_depth` and `peak_dbfs`. Measured on a 20 s track: 16-bit 3.4 MB, 24-bit
 5.1 MB, 32-bit 6.8 MB; peaks 0.00, 0.00 and -3.00 dBFS for `bit_depth` 24, and `bit_depth` 32 with
 `peak_dbfs: -3`.
 

@@ -456,8 +456,6 @@ fn finish_of(request: &MusicRequest, engine: Engine) -> Result<Finish, Rejected>
     if depth != Depth::Bits16 {
         let why = if !matches!(engine, Engine::AceXl | Engine::AceXlSft | Engine::Ace) {
             Some("only the ACE-Step models make more than 16 bits")
-        } else if request.loops {
-            Some("a loop is made in 16 bits")
         } else if request.format == Format::Ogg {
             Some("ogg is lossy; ask for wav")
         } else {

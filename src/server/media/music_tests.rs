@@ -201,12 +201,15 @@ fn a_bit_depth_or_peak_that_cannot_be_made_is_refused() {
         json!({"prompt": "a", "bit_depth": 20}),
         json!({"prompt": "a", "peak_dbfs": 1.0}),
         json!({"prompt": "a", "peak_dbfs": -30.0}),
-        json!({"prompt": "a", "bit_depth": 24, "loop": true}),
         json!({"prompt": "a", "bit_depth": 24, "format": "ogg"}),
         json!({"prompt": "a", "bit_depth": 24, "model": "musicgen"}),
     ] {
         assert!(!setup.refused(body.clone()).is_empty(), "{body}");
     }
+    // A loop can be 24-bit now: it is cut in floating point.
+    assert!(setup
+        .ask(json!({"prompt": "a", "bit_depth": 24, "loop": true}))
+        .is_ok());
     // The level can still be set where the depth cannot.
     assert!(setup
         .ask(json!({"prompt": "a", "peak_dbfs": -1.0, "model": "musicgen"}))
