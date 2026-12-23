@@ -9,7 +9,7 @@ here was measured on this server with ACE-Step 1.5 XL (turbo, SFT and base); the
 | You want | Do this | Why |
 |---|---|---|
 | A tempo | send `bpm` | Tempo written in `prompt` is ignored (planner chose 81 BPM for "124 BPM" text). With `bpm` set the track landed within 2% of it. |
-| A meter or key | `time_signature`, `keyscale` | 3/4 shows a clear three-beat pulse in tests, 4/4 in about half; 6/8 showed no clear pattern. Treat meter as a strong hint, not a guarantee. |
+| A meter or key | `time_signature`, `keyscale` | The server passes them to the model and echoes them back, but a four-seed measurement could not tell 4/4, 3/4 and 6/8 tracks apart. Treat meter as a hint and check by ear. |
 | A genre starting point | `style` (see `/v1/media/models`) | Supplies words and a default tempo; `bpm` overrides it. Ambient has no beat, so its tempo cannot be checked. |
 | Peak headroom | `peak_dbfs` (for example `-1`) | Tracks come out peaking at 0 dBFS. |
 | More than 16 bits | `bit_depth` 24 or 32 (ACE-Step WAV only) | See the README, "File quality". |
