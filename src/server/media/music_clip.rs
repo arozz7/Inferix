@@ -106,8 +106,8 @@ pub(crate) enum Task {
     Cover { strength: f64 },
     /// Write a part for `instrument` that fits the source. The result is that part alone.
     Layer { instrument: &'static str },
-    /// Write a whole accompaniment for the source. The result is the accompaniment alone.
-    Accompany,
+    /// Write a whole accompaniment, played by `parts`, for the source.
+    Accompany { parts: Vec<&'static str> },
 }
 
 /// The clips of a job, in the roles ACE-Step has for them.
@@ -205,7 +205,10 @@ pub(crate) fn plan(options: &ClipOptions, clips: Vec<Pcm>) -> Result<Plan, Strin
             let task = layer(options.instrument.as_deref())?;
             (task, Some(first), None, Some(length))
         }
-        (Mode::Accompany, _) => (Task::Accompany, Some(first), None, Some(length)),
+        (Mode::Accompany, _) => {
+            let task = accompaniment(options.instrument.as_deref())?;
+            (task, Some(first), None, Some(length))
+        }
     };
     Ok(Plan {
         work: ClipWork {
@@ -236,7 +239,7 @@ fn refuse_foreign_options(options: &ClipOptions) -> Result<(), String> {
         (
             "instrument",
             options.instrument.is_some(),
-            mode == Mode::Add,
+            matches!(mode, Mode::Add | Mode::Accompany),
         ),
     ];
     match belongs.iter().find(|(_, sent, allowed)| *sent && !allowed) {
@@ -259,6 +262,49 @@ fn extension(length: f64, duration: Option<f64>) -> Result<(Task, f64), String> 
     }
     let start = length - EXTEND_OVERLAP.min(length / 4.0);
     Ok((Task::Repaint { start, end: total }, total))
+}
+
+/// The parts an accompaniment is played by when the client names none.
+pub(crate) const DEFAULT_PARTS: [&str; 4] = ["drums", "bass", "guitar", "keyboard"];
+/// The fewest parts an accompaniment may have: asked for one part the model hands the clip back
+/// nearly unchanged.
+const MIN_PARTS: usize = 2;
+/// The most parts an accompaniment may have.
+const MAX_PARTS: usize = 6;
+
+/// An accompaniment for the parts in `named`, a comma-separated list, or the default band.
+fn accompaniment(named: Option<&str>) -> Result<Task, String> {
+    let Some(named) = named else {
+        return Ok(Task::Accompany {
+            parts: DEFAULT_PARTS.to_vec(),
+        });
+    };
+    let mut parts: Vec<&'static str> = Vec::new();
+    for word in named.split(',').map(|word| word.trim().to_lowercase()) {
+        let known = INSTRUMENTS.into_iter().find(|known| *known == word);
+        let Some(part) = known else {
+            return Err(format!(
+                "`{word}` is not a part `accompany` can write; use some of: {}",
+                INSTRUMENTS.join(", ")
+            ));
+        };
+        if !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    if parts.len() < MIN_PARTS {
+        return Err(format!(
+            "`accompany` needs at least {MIN_PARTS} parts in `instrument` (with one the model \
+             returns the clip nearly unchanged); use `add` for a single instrument"
+        ));
+    }
+    if parts.len() > MAX_PARTS {
+        return Err(format!(
+            "`instrument` names {} parts for `accompany`; at most {MAX_PARTS}",
+            parts.len()
+        ));
+    }
+    Ok(Task::Accompany { parts })
 }
 
 fn layer(instrument: Option<&str>) -> Result<Task, String> {

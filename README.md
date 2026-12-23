@@ -1908,7 +1908,7 @@ as `multipart/form-data`, with the file in `audio` and what to do with it in `mo
 | `match` | a clip | a new tune that sounds like the clip | `duration_seconds`, `lyrics` and `loop`, as for any new track |
 | `merge` | two clips, in `audio` and `audio2` | the first turning into the second, with a transition written between them | none; `prompt` is optional |
 | `add` | a clip | one instrument playing along with the clip, on its own. See [below](#adding-an-instrument) | `instrument`, required; `prompt` is optional |
-| `accompany` | a clip | a whole backing for the clip (drums, bass, pads and so on), on its own. See [below](#what-accompany-does) | `prompt` says what the band plays; optional |
+| `accompany` | a clip | a whole backing for the clip (drums, bass, pads and so on), on its own. See [below](#what-accompany-does) | `prompt` says what the band plays, `instrument` names the parts (2 to 6, comma-separated, from the `add` list; default drums, bass, guitar, keyboard); both optional |
 
 ```bash
 # Make 30 seconds of village music two minutes long
@@ -1964,7 +1964,12 @@ clip: either use it as the track, or lower or drop the original under it. Its lo
 follow the singer's pauses.
 
 Before phase 55 the request did not name the parts, and the model then added next to nothing:
-a sung line came back at 0.99 of its own level with a band at 0.02. Details in
+a sung line came back at 0.99 of its own level with a band at 0.02. `instrument` chooses the parts,
+for example `strings, synth` or `drums, bass`; names are the same as for `add`, repeated names count
+once, and two to six are needed because with **one** part the model returns the clip nearly
+unchanged (measured: the clip at 0.94, new parts at 0.017). In the sung-clip test the default band,
+`strings, synth` and `drums, bass` all gave about the same amount of new sound (0.16 to 0.19), so
+treat the names as a hint to the model, not a guarantee of which instruments you hear. Details in
 `docs/music-tempo-test.md`. `add` writes one named instrument; `accompany` writes the lot.
 
 ```bash

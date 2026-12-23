@@ -659,6 +659,16 @@ The first three are General MIDI SoundFonts (`.sf2`) read by `tinysoundfont`; a 
   the download needs a Polyphone account); HammerSound's TR-808 kit (no licence text, Roland
   drum-machine samples; we already have 808/909 and TR-808 kits). Revisit if a pack states a
   permissive licence for its samples.
+- **Polyphone's commercial-use list, Synthesizers category (read 2026-12-23, 51 entries):** the site's
+  "public domain" and "give credit" (a Creative Commons attribution licence) are what the uploader
+  chose; Polyphone does not check where the samples came from, and a download needs a Polyphone
+  sign-in. Worth a second look: Nero's **Sawtooths** (442 kB), **Pulse** (56 pulse-width
+  oscillators, 2 MB) and **Desmos** (generated tones), all "give credit" and made from synthesis, so no
+  third-party samples, but bare waveforms rather than finished presets; **Various Synths** (rkhive,
+  public domain, 2.3 MB: Trance Shock, Space Sweep, Polysynth and more, though a commenter says it
+  holds little); **Za Easy Donk Bass** (public domain, a hardbass donk bass). Not taken: Yooreek
+  (one game sample), and the Casio, Nokia, Commodore 64 and game-music sets, whose samples come from
+  copyrighted devices or games whatever the label says. Nothing was downloaded.
 
 ## ACE-Step models for music (`O:` music models folder)
 
