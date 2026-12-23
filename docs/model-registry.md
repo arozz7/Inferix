@@ -620,3 +620,27 @@ prompt per model: a signal.
 - Quality on three pictures: box and name masks agree at 0.98 to 1.00 overlap; a click gives the
   part under it (the harness strap on a dog) and not always the whole object. Details in
   `docs/plan-phase-42-segmentation-and-notes.md`.
+
+## SoundFonts for note editing (`/v1/audio/notes`)
+
+All three are General MIDI SoundFonts (`.sf2`) read by `tinysoundfont`; a request names one with
+`soundfont`. Preset counts are from each file's own preset list (`GET /v1/audio/notes/instruments`).
+
+| Name in config | File | Presets (base, variations, drum kits) | Licence |
+|---|---|---|---|
+| `default` | GeneralUser GS | 287 (128, 146, 13) | Free for your own music, private or commercial; its samples carry their own rights (see the licence file that comes with it) |
+| `fluid` | FluidR3_GM | 189 (128, 30, 31) | MIT (Frank Wen, 2000 to 2002) |
+| `musescore` | MuseScore_General 0.2 (`.sf2`, 215,614,036 bytes) | 309 (128, 144, 37) | MIT, from FluidR3; the copyright notices in its licence file must go with any copy |
+
+- MuseScore General source: `ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/`, SHA-256
+  `ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3`. Added 2026-12-23. It is the
+  FluidR3 set with 66 expressive "Expr." variants in bank 17 (organs, strings, brass, leads) and
+  more drum kits. It adds orchestral and acoustic detail, not electronic sounds.
+- **Electronic sounds** in all three are General MIDI synth leads, pads, basses and effects, plus
+  the 808/909, electronic and dance kits. They sound dated. Modern supersaws, wobble basses and
+  big risers are not there.
+- **Looked at and not taken (2026-12-23):** Elf's Ultimate Synth Pad Pack (Polyphone; licence
+  "give credit", built "with a lot of free soundbanks" so the samples' own terms are unknown, and
+  the download needs a Polyphone account); HammerSound's TR-808 kit (no licence text, Roland
+  drum-machine samples; we already have 808/909 and TR-808 kits). Revisit if a pack states a
+  permissive licence for its samples.
