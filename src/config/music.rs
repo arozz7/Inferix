@@ -136,6 +136,8 @@ pub struct AceConfig {
     pub device: String,
     /// File name of the model that composes.
     pub lm: String,
+    /// File name of the smaller planner. `planner: 1.7b` is offered if the file is there.
+    pub lm_small: String,
     /// File name of the XL model that renders. It is offered if the file is there.
     pub xl: String,
     /// File name of the XL SFT model, a second XL sound. `ace-step-xl-sft` is offered if the
@@ -157,6 +159,7 @@ impl Default for AceConfig {
             model_dir: None,
             device: "CUDA0".into(),
             lm: "acestep-5Hz-lm-4B-Q8_0.gguf".into(),
+            lm_small: "acestep-5Hz-lm-1.7B-Q8_0.gguf".into(),
             xl: "acestep-v15-xl-turbo-Q8_0.gguf".into(),
             xl_sft: "acestep-v15-xl-sft-Q8_0.gguf".into(),
             standard: "acestep-v15-turbo-Q8_0.gguf".into(),

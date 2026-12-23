@@ -23,6 +23,7 @@ use crate::server::media::media_process::music_holder;
 use crate::server::media::music::{prepare, prepare_with_clips, Engine, Format, MusicJob};
 use crate::server::media::music_loop;
 use crate::server::media::music_meta::Meta;
+use crate::server::media::music_planner::Planner;
 use crate::server::media::music_process::{self, Made};
 use crate::server::media::music_wav::{self, Finish};
 use crate::server::media::video_convert::Ffmpeg;
@@ -44,6 +45,7 @@ pub(crate) struct MusicDetails {
     mode: Option<&'static str>,
     /// What the client fixed: the tempo (or its style's), time signature, key, and the style.
     meta: Meta,
+    planner: Planner,
     style: Option<&'static str>,
     finish: Finish,
 }
@@ -91,6 +93,7 @@ pub async fn create(State(state): State<AppState>, request: Request) -> Response
         loops: job.loops,
         mode: job.clips.as_ref().map(|clips| clips.mode.name()),
         meta: job.meta.clone(),
+        planner: job.planner,
         style: job.style,
         finish: job.finish,
     };
@@ -205,6 +208,8 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "time_signature": details.meta.time_signature,
         "keyscale": details.meta.keyscale,
         "style": details.style,
+        "planner": details.planner.size.name(),
+        "temperature": details.planner.temperature,
         "bit_depth": details.finish.depth.bits(),
         "peak_dbfs": details.finish.peak_dbfs,
         "progress": info.progress,
@@ -358,6 +363,7 @@ mod tests {
                     ..Meta::default()
                 },
                 style: Some("house"),
+                planner: Planner::default(),
                 finish: Finish::default(),
             },
         }
