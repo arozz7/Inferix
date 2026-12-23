@@ -22,6 +22,7 @@ use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::media_process::music_holder;
 use crate::server::media::music::{prepare, prepare_with_clips, Engine, Format, MusicJob};
 use crate::server::media::music_loop;
+use crate::server::media::music_meta::Meta;
 use crate::server::media::music_process::{self, Made};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::media::video_wire::JobState;
@@ -40,6 +41,9 @@ pub(crate) struct MusicDetails {
     loops: bool,
     /// How the job works from the client's clips, if it does.
     mode: Option<&'static str>,
+    /// What the client fixed: the tempo (or its style's), time signature, key, and the style.
+    meta: Meta,
+    style: Option<&'static str>,
 }
 
 /// `POST /v1/audio/music`: JSON, or a multipart form when there are clips to work from.
@@ -84,6 +88,8 @@ pub async fn create(State(state): State<AppState>, request: Request) -> Response
         format: job.format,
         loops: job.loops,
         mode: job.clips.as_ref().map(|clips| clips.mode.name()),
+        meta: job.meta.clone(),
+        style: job.style,
     };
     let Ok((id, cancel)) = state.music_jobs.create(details, unix_now()) else {
         return error(
@@ -192,6 +198,10 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "format": details.format.name(),
         "loop": details.loops,
         "mode": details.mode,
+        "bpm": details.meta.bpm,
+        "time_signature": details.meta.time_signature,
+        "keyscale": details.meta.keyscale,
+        "style": details.style,
         "progress": info.progress,
         "error": info.error,
         "poll_url": format!("/v1/audio/music/jobs/{}", info.id),
@@ -327,8 +337,21 @@ mod tests {
                 format: Format::Ogg,
                 loops: false,
                 mode: None,
+                meta: Meta {
+                    bpm: Some(124),
+                    ..Meta::default()
+                },
+                style: Some("house"),
             },
         }
+    }
+
+    #[test]
+    fn a_job_repeats_what_was_fixed() {
+        let body = describe(&info(JobState::Queued, Engine::AceXl));
+        assert_eq!(body["bpm"], 124);
+        assert_eq!(body["style"], "house");
+        assert_eq!(body["keyscale"], Value::Null);
     }
 
     #[test]

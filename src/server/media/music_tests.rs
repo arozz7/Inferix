@@ -305,3 +305,62 @@ fn a_song_is_not_looped() {
     let ask = json!({"prompt": "a", "lyrics": "la la", "loop": true});
     assert!(Setup::all().refused(ask).contains("instrumental"));
 }
+
+#[test]
+fn the_tempo_time_signature_and_key_go_to_the_composer() {
+    let setup = Setup::all();
+    let job = setup
+        .ask(json!({"prompt": "town", "seed": 7, "bpm": 124, "time_signature": "3/4", "keyscale": "A minor"}))
+        .unwrap();
+    let request = request_for_composer(&job, "lm.gguf");
+    assert_eq!(request["bpm"], 124);
+    assert_eq!(request["timesignature"], "3");
+    assert_eq!(request["keyscale"], "A minor");
+    let plain = setup.ask(json!({"prompt": "town"})).unwrap();
+    assert!(request_for_composer(&plain, "lm.gguf").get("bpm").is_none());
+}
+
+#[test]
+fn a_tempo_needs_a_model_and_a_mode_that_make_a_new_track() {
+    let setup = Setup::all();
+    for model in ["musicgen", "stable-audio-open"] {
+        let message = setup.refused(json!({"prompt": "a", "model": model, "bpm": 120}));
+        assert!(message.contains("ace-step"), "{message}");
+    }
+    let clip = |mode: &str| with_clip(json!({"prompt": "a", "mode": mode, "bpm": 120}), 1);
+    for mode in ["extend", "replace", "restyle", "add"] {
+        assert!(clip(mode).is_err(), "{mode}");
+    }
+    assert!(setup.ask(json!({"prompt": "a", "bpm": 120})).is_ok());
+    assert!(clip("match").is_ok());
+    assert!(setup
+        .refused(json!({"prompt": "a", "bpm": 1000}))
+        .contains("`bpm`"));
+}
+
+#[test]
+fn a_style_puts_its_words_first_and_gives_its_tempo_unless_one_is_asked_for() {
+    let setup = Setup::all();
+    let job = setup
+        .ask(json!({"prompt": "rainy night", "style": "deep-house"}))
+        .unwrap();
+    assert!(job.prompt.starts_with("deep house, "), "{}", job.prompt);
+    assert!(job.prompt.ends_with(", rainy night"));
+    assert_eq!(job.meta.bpm, Some(122));
+    assert_eq!(job.style, Some("deep-house"));
+    let own = setup
+        .ask(json!({"prompt": "a", "style": "deep-house", "bpm": 118}))
+        .unwrap();
+    assert_eq!(own.meta.bpm, Some(118));
+    // A style is enough of a description.
+    let alone = setup.ask(json!({"style": "techno"})).unwrap();
+    assert!(alone.prompt.starts_with("techno"));
+    assert!(setup
+        .refused(json!({"prompt": "a", "style": "polka"}))
+        .contains("`style`"));
+    // A model that cannot be told a tempo still gets the words.
+    let sfx = setup
+        .ask(json!({"prompt": "a", "style": "techno", "model": "musicgen"}))
+        .unwrap();
+    assert!(sfx.prompt.starts_with("techno") && sfx.meta.is_empty());
+}

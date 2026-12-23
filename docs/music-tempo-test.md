@@ -36,7 +36,48 @@ because the search range is 88 to 176).
 - Inferix music jobs take only `prompt`, `lyrics`, `duration_seconds`, `model`, `seed`, `format` and
   `loop`, so a consumer cannot set the tempo today.
 
+## Repaint (`mode: replace`, also used by `extend` and `merge`), tested the same day
+A 19 s house track at 125 BPM; `ace-synth` run directly as Inferix runs it.
+
+| Window | Music outside the window | Tempo | Level inside |
+|---|---|---|---|
+| 1, 2, 3, 6 and 12 s | 0% different (12 s window: 3%) | 125 in every case | x0.83 to x0.88 (turbo) |
+| 6 s, base model, 50 steps, guidance 4 | 7% different | 125 | x0.99 |
+
+- The tutorial gives 3 to 90 s as the working range; windows of 1 and 2 s kept the tempo too.
+- `bpm` and `timesignature` in a repaint request made no difference (0.145 against 0.146 in the
+  seam measure): the tempo comes from the music around it.
+- **The prompt barely steers it.** A flute prompt and a pluck prompt, same seed, differed by 2%
+  (turbo) and 4% (base) in the content above 300 Hz, while either differed 42 to 45% from the
+  original; turbo against base differed 34%. The result is a new take of the same music, not a
+  change of instrument. The README example that asked for "a playful flute solo" was misleading
+  and has been changed.
+- Seams: the level changes by 0.1 to 0.17 (RMS) across the edge of a window on the turbo model.
+
+## Negative prompt (`lm_negative_prompt`), not offered
+Caption "house music ... four on the floor kick drum, hi-hats", 3 seeds, with and without
+"drums, kick drum, percussion, hi-hats" as the negative. The beat pulse in the bass (ratio of the
+125 BPM peak to the rest of the envelope spectrum) went from 6.0, 8.8, 15.9 to 16.1, 29.1, 12.6:
+no sign the drums were removed. It also changed the key the composer chose every time, and on one
+earlier run wrote an unreadable key. It only steers the planner's language model, not the
+rendering. Not offered; revisit if a base or SFT model with guidance is used.
+
+## Base-model tasks: `complete` and `lego`
+A 12 s electric-bass line (from `/v1/audio/notes`) given to `ace-synth` on the XL base model,
+50 steps, guidance 4.
+- `task_type: complete` with "house drums, warm pads, crisp hi-hats, full band accompaniment"
+  worked: the share of energy above 2 kHz went from 0.000 to 0.017 and the level rose from 0.064 to
+  0.144.
+- `lego` (drums) also worked, with more drum body (lows 0.73 against 0.88 for `complete`).
+- `complete` is not offered in Inferix yet (it needs the base model, which is installed for
+  `mode: add`). It would suit adding a backing to a vocal or a single instrument.
+
+## Through Inferix after phase 49
+`style: deep-house` alone came out at 122.3 BPM (style tempo 122); with `bpm: 128` at 127.8. A
+waltz with `bpm: 90`, `3/4` and `D minor` was accepted and echoed in the job; the estimate read
+175.8, which is 88 doubled, so the tempo held but the 3/4 meter was not measured. A tempo sent to
+`musicgen` is refused with the list of ACE-Step models.
+
 ## Next (needs approval)
-Add optional `bpm`, `time_signature`, `keyscale` and `negative_prompt` to music jobs and pass them
-to the composer's request, with a `style` list that fills in a genre's tempo and instruments.
-Not yet tested: `negative_prompt` (`lm_negative_prompt`) and the XL SFT model (not installed).
+Done in phase 49: `bpm`, `time_signature`, `keyscale` and `style` on music jobs (no
+`negative_prompt`, see above). Open: a `complete` mode, and the XL SFT model (not installed).

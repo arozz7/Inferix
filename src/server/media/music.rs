@@ -8,6 +8,8 @@ use super::images::{invalid, Rejected};
 use super::music_clip::{self, ClipOptions, ClipWork, Mode};
 use super::music_loop::Pcm;
 use super::music_loop::EXTRA_SECONDS;
+use super::music_meta::Meta;
+use super::music_styles;
 use crate::config::MediaConfig;
 
 /// Longest prompt, in characters.
@@ -148,6 +150,10 @@ struct MusicRequest {
     #[serde(default, rename = "loop")]
     loops: bool,
     mode: Option<Mode>,
+    bpm: Option<f64>,
+    time_signature: Option<String>,
+    keyscale: Option<String>,
+    style: Option<String>,
     start: Option<f64>,
     end: Option<f64>,
     strength: Option<f64>,
@@ -168,6 +174,10 @@ pub(crate) struct MusicJob {
     pub loops: bool,
     /// The clips to work from, if the client sent any.
     pub clips: Option<ClipWork>,
+    /// The tempo, time signature and key the client fixed (or the style's tempo).
+    pub meta: Meta,
+    /// The style the client named.
+    pub style: Option<&'static str>,
 }
 
 impl MusicJob {
@@ -282,8 +292,32 @@ pub(crate) fn prepare_with_clips(
         }
     };
 
+    let style = request
+        .style
+        .as_deref()
+        .map(music_styles::find)
+        .transpose()
+        .map_err(invalid)?;
+    let mut meta = Meta::parse(
+        request.bpm,
+        request.time_signature.as_deref(),
+        request.keyscale.as_deref(),
+    )
+    .map_err(invalid)?;
+    // Only a track the composer plans takes them: a clip's own tempo and key are kept.
+    let composed = engine.takes_lyrics() && matches!(request.mode, None | Some(Mode::Match));
+    if !composed && !meta.is_empty() {
+        return Err(invalid(
+            "`bpm`, `time_signature` and `keyscale` need `ace-step-xl` or `ace-step` making a new \
+             track: leave out `mode`, or use `mode: match`",
+        ));
+    }
+    if composed && meta.bpm.is_none() {
+        meta.bpm = style.map(|style| style.bpm);
+    }
+
     let mut prompt = request.prompt.unwrap_or_default();
-    if prompt.trim().is_empty() {
+    if prompt.trim().is_empty() && style.is_none() {
         // Two modes say enough by themselves.
         match (request.mode, &request.instrument) {
             (Some(Mode::Merge), _) => prompt = MERGE_PROMPT.into(),
@@ -293,13 +327,21 @@ pub(crate) fn prepare_with_clips(
             _ => {}
         }
     }
-    if prompt.trim().is_empty() {
+    if prompt.trim().is_empty() && style.is_none() {
         return Err(invalid("`prompt` is required"));
     }
     if prompt.chars().count() > MAX_PROMPT {
         return Err(invalid(format!(
             "`prompt` must be at most {MAX_PROMPT} characters"
         )));
+    }
+    // The style's words come first: the model weights the start of a description most.
+    if let Some(style) = style {
+        prompt = if prompt.trim().is_empty() {
+            style.caption.to_string()
+        } else {
+            format!("{}, {}", style.caption, prompt.trim())
+        };
     }
     let lyrics = request.lyrics.filter(|words| !words.trim().is_empty());
     if let Some(words) = &lyrics {
@@ -366,5 +408,7 @@ pub(crate) fn prepare_with_clips(
         format: request.format,
         loops: request.loops,
         clips: plan.map(|plan| plan.work),
+        meta,
+        style: style.map(|style| style.name),
     })
 }

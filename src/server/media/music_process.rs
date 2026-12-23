@@ -69,13 +69,15 @@ fn xl_renderer<'a>(config: &'a MusicConfig, job: &MusicJob) -> &'a str {
 
 /// What `ace-lm` is asked for. It answers with a composition for `ace-synth` to render.
 pub(super) fn request_for_composer(job: &MusicJob, lm: &str) -> Value {
-    json!({
+    let mut request = json!({
         "caption": job.prompt,
         "lyrics": job.lyrics.as_deref().unwrap_or("[Instrumental]"),
         "duration": job.generated_seconds(),
         "seed": job.seed,
         "lm_model": lm,
-    })
+    });
+    job.meta.add_to(&mut request);
+    request
 }
 
 /// What `ace-synth` is asked for when it works on a source clip, with nothing to compose.

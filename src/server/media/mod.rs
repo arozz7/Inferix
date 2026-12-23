@@ -49,7 +49,11 @@ mod music_clip_tests;
 pub(crate) mod music_loop;
 #[cfg(test)]
 mod music_loop_tests;
+pub(crate) mod music_meta;
+#[cfg(test)]
+mod music_meta_tests;
 pub(crate) mod music_process;
+pub(crate) mod music_styles;
 #[cfg(test)]
 mod music_tests;
 pub(crate) mod music_upload;
