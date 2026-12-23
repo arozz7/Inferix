@@ -623,7 +623,7 @@ prompt per model: a signal.
 
 ## SoundFonts for note editing (`/v1/audio/notes`)
 
-All three are General MIDI SoundFonts (`.sf2`) read by `tinysoundfont`; a request names one with
+The first three are General MIDI SoundFonts (`.sf2`) read by `tinysoundfont`; a request names one with
 `soundfont`. Preset counts are from each file's own preset list (`GET /v1/audio/notes/instruments`).
 
 | Name in config | File | Presets (base, variations, drum kits) | Licence |
@@ -631,11 +631,26 @@ All three are General MIDI SoundFonts (`.sf2`) read by `tinysoundfont`; a reques
 | `default` | GeneralUser GS | 287 (128, 146, 13) | Free for your own music, private or commercial; its samples carry their own rights (see the licence file that comes with it) |
 | `fluid` | FluidR3_GM | 189 (128, 30, 31) | MIT (Frank Wen, 2000 to 2002) |
 | `musescore` | MuseScore_General 0.2 (`.sf2`, 215,614,036 bytes) | 309 (128, 144, 37) | MIT, from FluidR3; the copyright notices in its licence file must go with any copy |
+| `neoretro` | NeoRetroFont2026 (`.sf2`, 9,662,592 bytes) | 12 (all in bank 0, no kits) | CC0 1.0 (public domain) |
+| `neoretro-nostalgic` | NeoRetroFont2026, Nostalgic Edition (4,036,900 bytes) | 4 (bank 0) | CC0 1.0 (public domain) |
 
 - MuseScore General source: `ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/`, SHA-256
   `ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3`. Added 2026-12-23. It is the
   FluidR3 set with 66 expressive "Expr." variants in bank 17 (organs, strings, brass, leads) and
   more drum kits. It adds orchestral and acoustic detail, not electronic sounds.
+- NeoRetroFont2026 source: GitHub `NeoSoundFonts/NeoRetroFont2026` (repository licence CC0 1.0;
+  its README says only CC0 samples were imported: FreePats, VCSL, patch recreations). Added
+  2026-12-23 (both files checked against the repository's file hashes, SHA-256
+  `0f7089d638a29295a99943c192aea2fa7c0c5fb2d48b52b693390cd169c7cb90` and
+  `34e0a1df235f7bb0d9a287991770a2c7878ffc054cb0c81ef7359b13cea43701`). **They are small add-ons, not
+  GM sets**: Synth Bass 1 and 2, Synth Brass 1 and 2, Brassy Lead, Fingered and Slap Bass 2, Dance
+  Organ, VCSL Dance Piano, Student Years Grand, L-50 Piano and Honky Tonk (the Nostalgic Edition has
+  only Synth Bass 1, Synth Brass 1, Dance Piano and Student Years Grand, with built-in reverb and a
+  lo-fi filter). Name a preset the font lacks and the request is refused with a 400. Rendered through
+  the notes endpoint; the output is quiet (peaks 0.05 to 0.2), so raise the level. Work in progress
+  upstream. Looked at and not taken: RetroFont2026 (the non-CC0 version) uses Yamaha and Korg
+  samples ("Non-free" on Musical Artifacts); PureSynth is CC BY 3.0 (attribution needed) and was
+  skipped; Roland, Korg and Xpand! sample packs are "Non-free".
 - **Electronic sounds** in all three are General MIDI synth leads, pads, basses and effects, plus
   the 808/909, electronic and dance kits. They sound dated. Modern supersaws, wobble basses and
   big risers are not there.
