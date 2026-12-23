@@ -24,6 +24,7 @@ use crate::server::media::music::{prepare, prepare_with_clips, Engine, Format, M
 use crate::server::media::music_loop;
 use crate::server::media::music_meta::Meta;
 use crate::server::media::music_process::{self, Made};
+use crate::server::media::music_wav::{self, Finish};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
@@ -44,6 +45,7 @@ pub(crate) struct MusicDetails {
     /// What the client fixed: the tempo (or its style's), time signature, key, and the style.
     meta: Meta,
     style: Option<&'static str>,
+    finish: Finish,
 }
 
 /// `POST /v1/audio/music`: JSON, or a multipart form when there are clips to work from.
@@ -90,6 +92,7 @@ pub async fn create(State(state): State<AppState>, request: Request) -> Response
         mode: job.clips.as_ref().map(|clips| clips.mode.name()),
         meta: job.meta.clone(),
         style: job.style,
+        finish: job.finish,
     };
     let Ok((id, cancel)) = state.music_jobs.create(details, unix_now()) else {
         return error(
@@ -202,6 +205,8 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "time_signature": details.meta.time_signature,
         "keyscale": details.meta.keyscale,
         "style": details.style,
+        "bit_depth": details.finish.depth.bits(),
+        "peak_dbfs": details.finish.peak_dbfs,
         "progress": info.progress,
         "error": info.error,
         "poll_url": format!("/v1/audio/music/jobs/{}", info.id),
@@ -243,6 +248,15 @@ async fn make(state: &AppState, id: &str, job: MusicJob, cancel: &Arc<AtomicBool
             // Ten minutes of audio is a moment's arithmetic, but not one for the async threads.
             let cut = tokio::task::spawn_blocking(move || music_loop::as_loop(&wav, seconds));
             Made::Track(cut.await??)
+        }
+        made => made,
+    };
+    let made = match made {
+        Made::Track(wav) if job.finish.is_needed() => {
+            jobs.progress(id, Some(json!({"stage": "setting the level"})));
+            let how = job.finish;
+            let done = tokio::task::spawn_blocking(move || music_wav::finish(&wav, how));
+            Made::Track(done.await?.map_err(anyhow::Error::msg)?.into())
         }
         made => made,
     };
@@ -342,6 +356,7 @@ mod tests {
                     ..Meta::default()
                 },
                 style: Some("house"),
+                finish: Finish::default(),
             },
         }
     }

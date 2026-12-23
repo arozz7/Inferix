@@ -1821,8 +1821,31 @@ curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
 | `time_signature` | chosen by the model | ACE-Step only: `2/4`, `3/4`, `4/4` or `6/8` |
 | `keyscale` | chosen by the model | ACE-Step only: a key such as `C major`, `A minor`, `F# minor` or `Bb major` |
 | `style` | none | A named style that supplies words and a tempo to start from; `prompt` then adds to it and may be left out |
+| `bit_depth` | `16` | `16`, `24` or `32` (32-bit floating point), for WAV from the ACE-Step models. See [File quality](#file-quality) |
+| `peak_dbfs` | none | Turn a track down so its highest sample is at most this many dB below full scale, from `-24` to `0`. See [File quality](#file-quality) |
 | `format` | `wav` | `wav`, or `ogg` (Ogg Vorbis, what Godot streams; needs `ffmpeg_path`) |
 | `loop` | `false` | `true` makes a seamless loop of `duration_seconds`. See below |
+
+### File quality
+
+ACE-Step tracks are 48 kHz stereo. By default they are 16-bit WAV, and **their highest sample is at
+full scale (0 dBFS)**: there is no headroom for a mastering chain, and an ogg encoder or any
+gain can clip them. Two fields change that:
+
+- `bit_depth`: `24` (24-bit integers) or `32` (32-bit floating point). 16-bit stays the default so
+  nothing changes for existing clients. 24 or 32 is for ACE-Step WAV only: a loop, `format: ogg`
+  and the other models are refused (a loop is cut in 16 bits; ogg is lossy; MusicGen and Stable
+  Audio write 16 bits).
+- `peak_dbfs`: for example `-1` for a delivery master or `-3` to `-6` for a track you will master
+  yourself. It lowers the whole track to that level and leaves a quieter track alone. It is a
+  **sample** peak, not a true peak: leave a little more (`-1.5`) if a platform checks true peak.
+  It works with every model, with `loop` and with `format: ogg` (the level is set before encoding).
+
+When either field is used, the renderer writes 32-bit floating point and Inferix does the level
+change in that, so nothing is lost on the way; a track going down to 16 bits gets a little dither.
+The reply echoes `bit_depth` and `peak_dbfs`. Measured on a 20 s track: 16-bit 3.4 MB, 24-bit
+5.1 MB, 32-bit 6.8 MB; peaks 0.00, 0.00 and -3.00 dBFS for `bit_depth` 24, and `bit_depth` 32 with
+`peak_dbfs: -3`.
 
 ### Tempo, key and style
 
@@ -1932,7 +1955,9 @@ is). The result is the backing **alone**, as long as the clip: mix it with your 
 as with `add`. In a test, a 12-second bass line with "house drums, warm pads, crisp hi-hats"
 came back as a new 12-second track whose energy above 2 kHz rose from 0.000 to 0.007 and whose
 level was almost four times the bass line's; the bass line itself was not in the waveform. A
-backing for a vocal has not been listened to or measured. `add` writes one named instrument;
+backing for a spoken line (10.5 s) came back 10.5 s long with none of the voice in it, but its loudness
+did not follow the voice's pauses (envelope correlation 0.01): it is a backing of the right length, not
+one that waits for the singer. `add` writes one named instrument;
 `accompany` writes the lot.
 
 ```bash

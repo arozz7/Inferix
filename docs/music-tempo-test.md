@@ -90,6 +90,25 @@ new tracks than turbo has not been measured.
 A 12 s bass line with "house drums, warm pads, crisp hi-hats" gave a 12 s track: energy above 2 kHz
 0.007 (source 0.000), level 0.243 against 0.064. See the README.
 
+## SFT against turbo for new tracks (phase 51)
+Three 20 s tracks, same plan and seed: tempo identical (the planner sets it), SFT up to 27% quieter.
+Listening (user): SFT sits higher in frequency, turbo lower, both clear. Offered as
+`ace-step-xl-sft`; at 8, 50 and 100 steps the output differs (93%, then 9%), so the 50-step setting
+works and is near converged. Through Inferix, SFT and turbo both gave 125 BPM for `bpm: 124`.
+
+## Meter, style tempos, ambient (phase 52 session)
+- 3/4 at 96 BPM: the three-beat repeat is the strongest in both seeds (0.47 against 0.25 and 0.44);
+  4/4 is clear in one seed of two; 6/8 shows no clear pattern. The planner echoes the meter back.
+- Style tempos with no `bpm`: house, tech-house, trance, drum and bass, dubstep, synthwave, chiptune
+  and cumbia matched the style's tempo; lofi and hip-hop read double (the estimator searches
+  88-176); techno gave 130.8 BPM for seed 1 (style default 132) and 175.8 for seed 3; ambient has no
+  beat to measure (estimates 69-120 BPM for a planned 70), so its default cannot be checked this way.
+- Vocal `accompany`: see the README.
+
+## Peak level (phase 52)
+Every ACE-Step track measured peaks at 0.00 dBFS with 20 to 40 samples at full scale, the same
+count from turbo and SFT, so the renderer normalises the peak. `peak_dbfs` and `bit_depth` were added.
+
 ## Next (needs approval)
-Done in phase 49: `bpm`, `time_signature`, `keyscale` and `style` on music jobs (no
-`negative_prompt`, see above). Open: a `complete` mode, and the XL SFT model (not installed).
+Open: negative prompt on the base and SFT models, more SoundFonts for electronic sounds, 32-bit
+and 24-bit for loops and clip uploads.
