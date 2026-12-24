@@ -20,5 +20,6 @@ No code changes. Inferix still sends guidance 4.0 for these tasks. The user list
 music: both fine, with slight differences in tone.
 
 ## Assumptions and risks
-- The part-name effect on real music was measured (it is clear in the spectrum) but not listened to.
+- Part names change the output on real music. Listened: rhythm sets good, `strings` sets unreliable (five of
+  five renders garbled or thin); one stem and a few seeds only, so other inputs may differ.
 - A lone voice is not detected or refused by Inferix; only the docs say so.

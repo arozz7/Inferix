@@ -1981,8 +1981,9 @@ original under it.
 `instrument` chooses the parts, for example `strings, synth` or `drums, bass`; names are the same as
 for `add`, repeated names count once, and two to six are needed because with **one** part the model
 returns the clip nearly unchanged (measured on the sung clip: the clip at 0.94, new parts at 0.017).
-On real music the names changed the sound a lot (rhythm parts gave low-heavy output, strings and
-synth sat higher, brass and woodwinds mid-range; measured, not yet listened to). Details in
+On real music the names changed the sound a lot (rhythm parts gave low-heavy output, brass and
+woodwinds mid-range). Listening: drums and bass sets were good; sets with `strings` were garbled or
+thin in five renders out of five, so prefer rhythm parts and check the others by ear. Details in
 `docs/music-tempo-test.md`. `add` writes one named instrument; `accompany` writes several.
 
 ```bash

@@ -52,7 +52,8 @@ words in the prompt as things to include.
   usable though a little choppy.
 - They return the new part as its own track, as long as your clip; mix it with your clip. On real
   music the part names changed the spectrum a lot (rhythm parts low, strings and synth higher,
-  brass and woodwinds mid-range); measured, not yet listened to.
+  brass and woodwinds mid-range). Listening: drums and bass sets were good, but sets with `strings`
+  were garbled or thin in five of five renders; check those by ear.
 - `bpm`, `time_signature`, `keyscale` and `style` apply to new tracks and `match`, not to clip modes.
 
 ## Planner and temperature

@@ -211,8 +211,14 @@ guidance 4.0, seed 5, `acestep.cpp` direct. Share of the output's energy by band
 - `brass | woodwinds`: 14.1, 16.5, 64.4, 4.4, 0.2, 0.3 (0.114)
 So on real music the names **do** steer the result: the rhythm sets are low-heavy, strings and synth
 sit higher, and brass and woodwinds have most of their energy at 250 Hz to 1 kHz. This reverses the
-phase 56 reading, which came from the lone voice. Measured only; these four files (listen9) have
-not been listened to.
+phase 56 reading, which came from the lone voice.
+
+Listened to (the user): the sets with drums and bass sounded fine, `brass | woodwinds` mostly fine, but
+**`strings | synth` had an issue**. Four more renders of the same stem: seed 1 gave one thin string
+sound around the 14 s mark; seed 2 was acceptable with a strange, over-loud overtone; seed 3 was
+garbled; `strings | woodwinds` (seed 5) had partly decent sound with garbled sound over it. Seeds 1
+and 2 were also far quieter (rms 0.031 and 0.044 against about 0.13). So sets that include `strings`
+were unreliable in five renders out of five; the rhythm sets were not.
 
 ## Style tempos again: lofi, hip-hop, techno (phase 58 session)
 Style only, no `bpm`, 24 s, seeds 1 to 3, through Inferix, onset-repeat strength (0 to 1) at half,
