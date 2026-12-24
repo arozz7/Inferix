@@ -50,8 +50,9 @@ words in the prompt as things to include.
   drums taken out) or a stem of instruments. Given a lone voice they fail (listened to: noise, or
   the voice with nothing added). Given music, the drums and the band were rated usable, the bass
   usable though a little choppy.
-- They return the new part as its own track, as long as your clip; mix it with your clip. Whether
-  the part names change what you hear has not been checked on real music.
+- They return the new part as its own track, as long as your clip; mix it with your clip. On real
+  music the part names changed the spectrum a lot (rhythm parts low, strings and synth higher,
+  brass and woodwinds mid-range); measured, not yet listened to.
 - `bpm`, `time_signature`, `keyscale` and `style` apply to new tracks and `match`, not to clip modes.
 
 ## Planner and temperature

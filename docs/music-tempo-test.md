@@ -195,10 +195,24 @@ listened to the Python drums ("good") and bass ("a little choppy, may be the bas
 C++ drums, bass and `complete` of the "other" stem (drums and bass added): "usable". The C++ bass
 file measures as sub-bass only (centroid 8 Hz); it was called usable by ear, so the measure is
 misleading here. With guidance 4.0, which is what Inferix sends, the same inputs measured much like
-guidance 7 (drums 874 Hz, 4.0%); the guidance-4 files have not been listened to.
+guidance 7 (drums 874 Hz, 4.0%), and the user listened to both sets: "both appear fine", with slight
+differences in tone. So the guidance Inferix sends is kept.
 
 So the rule for apps: give `add` and `accompany` real music (a mix with a gap, or a stem of
 instruments), not a lone voice. A lone voice comes back with nothing added or as noise.
 
+## Part names on real music (phase 58)
+The techno "other" stem (instruments, no drums, 20 s) as the clip, `complete`, base model, 50 steps,
+guidance 4.0, seed 5, `acestep.cpp` direct. Share of the output's energy by band (below 100 Hz,
+100-250, 250-1k, 1-4k, 4-8k, above 8k), and level:
+- `drums | bass`: 46.3, 33.7, 13.6, 1.4, 1.3, 3.7 (rms 0.122)
+- `drums | bass | guitar | keyboard`: 62.4, 26.0, 7.8, 1.4, 0.9, 1.5 (0.152)
+- `strings | synth`: 37.7, 19.8, 37.8, 3.8, 0.2, 0.7 (0.125)
+- `brass | woodwinds`: 14.1, 16.5, 64.4, 4.4, 0.2, 0.3 (0.114)
+So on real music the names **do** steer the result: the rhythm sets are low-heavy, strings and synth
+sit higher, and brass and woodwinds have most of their energy at 250 Hz to 1 kHz. This reverses the
+phase 56 reading, which came from the lone voice. Measured only; these four files (listen9) have
+not been listened to.
+
 ## Next (needs approval)
-Retest the part names of `accompany` on real music, and check the style tempos with `bpm`.
+Check the style tempos with `bpm`; listen to the part-name files.
