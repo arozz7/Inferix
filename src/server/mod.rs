@@ -69,7 +69,6 @@ mod sse_decoder;
 #[cfg(test)]
 mod sse_decoder_tests;
 mod startup_launch;
-pub mod stream_parser;
 #[cfg(test)]
 mod test_support;
 mod tracking;
