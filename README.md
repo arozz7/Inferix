@@ -1922,7 +1922,7 @@ as `multipart/form-data`, with the file in `audio` and what to do with it in `mo
 | `match` | a clip | a new tune that sounds like the clip | `duration_seconds`, `lyrics` and `loop`, as for any new track |
 | `merge` | two clips, in `audio` and `audio2` | the first turning into the second, with a transition written between them | none; `prompt` is optional |
 | `add` | a clip | one instrument playing along with the clip, on its own. See [below](#adding-an-instrument) | `instrument`, required; `prompt` is optional |
-| `accompany` | a clip | a whole backing for the clip (drums, bass, pads and so on), on its own. See [below](#what-accompany-does) | `prompt` says what the band plays, `instrument` names the parts (2 to 6, comma-separated, from the `add` list; default drums, bass, guitar, keyboard); both optional |
+| `accompany` | a clip of real music (not a lone voice) | extra parts for the clip (drums, bass and so on). See [below](#what-accompany-does) | `prompt` says what the band plays, `instrument` names the parts (2 to 6, comma-separated, from the `add` list; default drums, bass, guitar, keyboard); both optional |
 
 ```bash
 # Make 30 seconds of village music two minutes long
@@ -1967,28 +1967,27 @@ Details in `docs/music-tempo-test.md`.
 
 #### What `accompany` does
 
-`accompany` writes a full band (drums, bass, guitar and keyboard) to go with a single track, such
-as a voice, a melody or one instrument, using the ACE-Step base model (the same one `add` needs, so
-it is offered where `add` is). It is a new take of the whole piece, as long as your clip, built
-around the clip. **It is not guaranteed to be the backing alone**: measured against a 23-second
-sung line (made by ACE-Step), the clip appeared in the result at about a quarter of its level,
-probably reworked, with the new band at about one and a half times the clip's level. Against a
-spoken line (Kokoro) none of the voice was in it. So listen before mixing the result over your
-clip: either use it as the track, or lower or drop the original under it. Its loudness does not
-follow the singer's pauses.
+`accompany` writes extra parts (by default drums, bass, guitar and keyboard) to go with music you
+give it, using the ACE-Step base model (the same one `add` needs, so it is offered where `add` is).
+**Give it real music: a mix with a gap, or a stem of instruments. It does not work on a lone
+voice**: listened to, a sung line with nothing under it came back as noise, or as the voice with
+nothing added, however it was set (tested on the Q8 and full-precision files, guidance 4 and 7, the
+whole-clip window, and the official Python code, which behaves the same). Given a techno mix with the
+drums removed, and a stem of instruments, the added drums and band were rated usable. Measuring
+loudness and spectrum did not catch the noise, so check results by ear. The result is a new take of
+the piece, as long as your clip, and may rework some of the clip: use it as the track, or lower the
+original under it.
 
-Before phase 55 the request did not name the parts, and the model then added next to nothing:
-a sung line came back at 0.99 of its own level with a band at 0.02. `instrument` chooses the parts,
-for example `strings, synth` or `drums, bass`; names are the same as for `add`, repeated names count
-once, and two to six are needed because with **one** part the model returns the clip nearly
-unchanged (measured: the clip at 0.94, new parts at 0.017). In the sung-clip test the default band,
-`strings, synth` and `drums, bass` all gave about the same amount of new sound (0.16 to 0.19), so
-treat the names as a hint to the model, not a guarantee of which instruments you hear. Details in
-`docs/music-tempo-test.md`. `add` writes one named instrument; `accompany` writes the lot.
+`instrument` chooses the parts, for example `strings, synth` or `drums, bass`; names are the same as
+for `add`, repeated names count once, and two to six are needed because with **one** part the model
+returns the clip nearly unchanged (measured on the sung clip: the clip at 0.94, new parts at 0.017).
+Whether the names change what you hear has **not** been checked on real music (the earlier
+comparison used the lone voice that does not work), so treat them as a hint. Details in
+`docs/music-tempo-test.md`. `add` writes one named instrument; `accompany` writes several.
 
 ```bash
 curl http://127.0.0.1:7432/v1/audio/music \
-  -F audio=@melody.wav -F mode=accompany -F prompt="house drums, warm pads, crisp hi-hats"
+  -F audio=@mix-with-a-gap.wav -F mode=accompany -F prompt="house drums, warm pads, crisp hi-hats"
 ```
 
 ### Adding an instrument
@@ -2004,7 +2003,8 @@ curl http://127.0.0.1:7432/v1/audio/music \
 ```
 
 `instrument` is one of `drums`, `bass`, `guitar`, `keyboard`, `percussion`, `strings`, `synth`,
-`fx`, `brass` or `woodwinds` (drums, bass and strings are the ones tested so far). It takes about
+`fx`, `brass` or `woodwinds` (drums and bass are the ones listened to on real music; give it music
+with a gap, not a lone voice, which fails: see [`accompany`](#what-accompany-does)). It takes about
 12 seconds for a 40-second clip. It is offered on `ace-step-xl`, and needs the XL base model:
 `acestep-v15-xl-base-Q8_0.gguf` (5.3 GB, from the same repository as the other ACE-Step files) in
 `model_dir`.

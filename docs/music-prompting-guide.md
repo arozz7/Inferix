@@ -46,9 +46,12 @@ words in the prompt as things to include.
 - `replace` (repaint) keeps the tempo and keeps everything outside the window. The prompt barely
   steers the new part: a flute prompt and a pluck prompt differed by about 3%. Use it for another
   take, not for a described change. For a described change use `restyle`, `add` or a new track.
-- `add` and `accompany` return the new part **alone**, as long as your clip; mix it with your clip.
-  `accompany` writes a band of the right length with none of the source in it, but it does not wait
-  for a singer: in a spoken-line test its loudness did not follow the voice's pauses.
+- `add` and `accompany` need **real music as the clip**: a mix with a gap (say, a track with the
+  drums taken out) or a stem of instruments. Given a lone voice they fail (listened to: noise, or
+  the voice with nothing added). Given music, the drums and the band were rated usable, the bass
+  usable though a little choppy.
+- They return the new part as its own track, as long as your clip; mix it with your clip. Whether
+  the part names change what you hear has not been checked on real music.
 - `bpm`, `time_signature`, `keyscale` and `style` apply to new tracks and `match`, not to clip modes.
 
 ## Planner and temperature
