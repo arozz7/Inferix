@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::kokoro_voices::offered;
-use super::music_clip::MAX_SECONDS;
+use super::music_clip::{Mode, MAX_SECONDS};
 use super::music_planner;
 use super::music_styles;
 use super::notes_patch::{MAX_BEND, MAX_BENDS, MAX_NOTES, MAX_TRACKS};
@@ -182,7 +182,12 @@ pub(crate) fn build(
                 Vec::new()
             },
             "controls": if engine.takes_lyrics() {
-                json!(["bpm", "time_signature", "keyscale", "planner", "temperature"])
+                let mut controls = vec!["bpm", "time_signature", "keyscale", "planner", "temperature"];
+                // The 50-step schedule is the SFT model's, and what `add` and `accompany` use.
+                if engine == Engine::AceXlSft || engine.modes(media).contains(&Mode::Add) {
+                    controls.push("guidance");
+                }
+                json!(controls)
             } else {
                 json!([])
             },

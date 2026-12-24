@@ -124,6 +124,9 @@ impl StemsConfig {
     }
 }
 
+/// The guidance of the 50-step models when neither the settings nor the request name one.
+pub const DEFAULT_GUIDANCE: f64 = 4.0;
+
 /// ACE-Step 1.5 through `ace-lm` and `ace-synth` from acestep.cpp, each run once for a track.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -145,6 +148,9 @@ pub struct AceConfig {
     pub xl_sft: String,
     /// File name of the standard model that renders. It is offered if the file is there.
     pub standard: String,
+    /// How closely the 50-step models follow the description and the clip: the SFT model's new
+    /// tracks, and an added instrument or an accompaniment. A request may set its own, from 1 to 10.
+    pub guidance: f64,
     /// File name of the XL base model, which writes an added instrument. `add` is offered
     /// if the file is there.
     pub base: String,
@@ -163,6 +169,7 @@ impl Default for AceConfig {
             xl: "acestep-v15-xl-turbo-Q8_0.gguf".into(),
             xl_sft: "acestep-v15-xl-sft-Q8_0.gguf".into(),
             standard: "acestep-v15-turbo-Q8_0.gguf".into(),
+            guidance: DEFAULT_GUIDANCE,
             base: "acestep-v15-xl-base-Q8_0.gguf".into(),
             timeout_secs: 600,
         }

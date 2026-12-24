@@ -60,6 +60,13 @@ words in the prompt as things to include.
 is planned. Temperature changes the sound's variety (brightness varied far more at 1.3 than at 0.4)
 but not the tempo. Both are for new tracks only. Measurements in `docs/music-tempo-test.md`.
 
+## Guidance
+
+`guidance` (1 to 10, default 4) sets how closely the 50-step renderer follows the description and the
+clip. It applies to `ace-step-xl-sft` new tracks and to `add` and `accompany`; the turbo models take none
+and refuse it. On real music 4 and 7 both sounded fine, with slight differences in tone, so change it
+only to compare takes. The reply echoes the value used.
+
 ## Choosing a model
 
 `ace-step-xl` (turbo, the default) and `ace-step-xl-sft` give the same tempo for the same plan;

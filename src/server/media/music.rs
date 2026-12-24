@@ -12,7 +12,7 @@ use super::music_meta::Meta;
 use super::music_planner::Planner;
 use super::music_styles;
 use super::music_wav::{Depth, Finish};
-use crate::config::MediaConfig;
+use crate::config::{AceConfig, MediaConfig};
 
 /// Longest prompt, in characters.
 const MAX_PROMPT: usize = 500;
@@ -170,6 +170,7 @@ struct MusicRequest {
     style: Option<String>,
     planner: Option<String>,
     temperature: Option<f64>,
+    guidance: Option<f64>,
     bit_depth: Option<u64>,
     peak_dbfs: Option<f64>,
     start: Option<f64>,
@@ -196,6 +197,9 @@ pub(crate) struct MusicJob {
     pub meta: Meta,
     /// Which planner composes the track and how freely.
     pub planner: Planner,
+    /// How closely the renderer follows the description, for the models that take it: the
+    /// request's, or the settings'. `None` for the turbo models and the other makers.
+    pub guidance: Option<f64>,
     /// The style the client named.
     pub style: Option<&'static str>,
     /// The bit depth and peak level of the file that is delivered.
@@ -350,6 +354,7 @@ pub(crate) fn prepare_with_clips(
              leave out `mode`, or use `mode: match`",
         ));
     }
+    let guidance = guidance_of(&request, engine, composed, &media.music.ace).map_err(invalid)?;
     if composed && meta.bpm.is_none() {
         meta.bpm = style.map(|style| style.bpm);
     }
@@ -449,9 +454,44 @@ pub(crate) fn prepare_with_clips(
         clips: plan.map(|plan| plan.work),
         meta,
         planner,
+        guidance,
         style: style.map(|style| style.name),
         finish,
     })
+}
+
+/// The lowest and highest guidance a client may ask for.
+const GUIDANCE_RANGE: std::ops::RangeInclusive<f64> = 1.0..=10.0;
+
+/// The guidance of a job that renders with the 50-step schedule (the SFT model's new tracks,
+/// an added instrument or an accompaniment), or `None` for one that does not take it.
+fn guidance_of(
+    request: &MusicRequest,
+    engine: Engine,
+    composed: bool,
+    ace: &AceConfig,
+) -> Result<Option<f64>, String> {
+    if let Some(value) = request.guidance {
+        if !GUIDANCE_RANGE.contains(&value) {
+            return Err(format!(
+                "`guidance` must be from {} to {}",
+                GUIDANCE_RANGE.start(),
+                GUIDANCE_RANGE.end()
+            ));
+        }
+    }
+    let adds = matches!(request.mode, Some(Mode::Add | Mode::Accompany));
+    if adds || (composed && engine == Engine::AceXlSft) {
+        return Ok(Some(request.guidance.unwrap_or(ace.guidance)));
+    }
+    if request.guidance.is_some() {
+        return Err(
+            "`guidance` needs `ace-step-xl-sft` making a new track, or the `add` or `accompany` \
+             mode: the other models take none"
+                .into(),
+        );
+    }
+    Ok(None)
 }
 
 /// The lowest peak a client may ask for, in dB below full scale.

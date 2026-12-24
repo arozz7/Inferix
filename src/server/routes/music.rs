@@ -46,6 +46,8 @@ pub(crate) struct MusicDetails {
     /// What the client fixed: the tempo (or its style's), time signature, key, and the style.
     meta: Meta,
     planner: Planner,
+    /// The guidance of the renderer, for the jobs that take one.
+    guidance: Option<f64>,
     style: Option<&'static str>,
     finish: Finish,
 }
@@ -94,6 +96,7 @@ pub async fn create(State(state): State<AppState>, request: Request) -> Response
         mode: job.clips.as_ref().map(|clips| clips.mode.name()),
         meta: job.meta.clone(),
         planner: job.planner,
+        guidance: job.guidance,
         style: job.style,
         finish: job.finish,
     };
@@ -210,6 +213,7 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "style": details.style,
         "planner": details.planner.size.name(),
         "temperature": details.planner.temperature,
+        "guidance": details.guidance,
         "bit_depth": details.finish.depth.bits(),
         "peak_dbfs": details.finish.peak_dbfs,
         "progress": info.progress,
@@ -364,6 +368,7 @@ mod tests {
                 },
                 style: Some("house"),
                 planner: Planner::default(),
+                guidance: None,
                 finish: Finish::default(),
             },
         }
