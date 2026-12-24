@@ -214,5 +214,18 @@ sit higher, and brass and woodwinds have most of their energy at 250 Hz to 1 kHz
 phase 56 reading, which came from the lone voice. Measured only; these four files (listen9) have
 not been listened to.
 
+## Style tempos again: lofi, hip-hop, techno (phase 58 session)
+Style only, no `bpm`, 24 s, seeds 1 to 3, through Inferix, onset-repeat strength (0 to 1) at half,
+equal and double the style's tempo, and the tempo at the strongest repeat between 60 and 200 BPM.
+- lofi (80): strongest at 80.0 in all three seeds; repeat at 40 BPM 0.79, 0.90, 0.85 (the two-beat
+  repeat), at 80 0.32, 0.49, 0.69, at 160 0.16, -0.04, 0.10. No sign of double time.
+- hip-hop (90): 90.0, 90.5 and 177.5 (about double of 90, which is the same beat read at twice the rate).
+- techno (132): strongest at 66.5 to 67 in all three seeds, half of 132; the repeat at 132 itself was
+  0.67, 0.44 and 0.91, so the tempo is there.
+This measure favours the two-beat repeat, so it cannot tell a tempo from its half or double. What it
+shows is that nothing contradicts the style tempos, and that the earlier "lofi and hip-hop read double"
+was the estimator's 88 to 176 search range, not the music. Not listened to; ambient still has no beat to
+measure.
+
 ## Next (needs approval)
-Check the style tempos with `bpm`; listen to the part-name files.
+Listen to the part-name files and the style tempos.
