@@ -70,7 +70,7 @@ A 12 s electric-bass line (from `/v1/audio/notes`) given to `ace-synth` on the X
   0.144.
 - `lego` (drums) also worked, with more drum body (lows 0.73 against 0.88 for `complete`).
 - `complete` is not offered in Inferix yet (it needs the base model, which is installed for
-  `mode: add`). It would suit adding a backing to a vocal or a single instrument.
+  `mode: add`). (Phase 58 found it does not suit a lone vocal; it needs real music.)
 
 ## Through Inferix after phase 49
 `style: deep-house` alone came out at 122.3 BPM (style tempo 122); with `bpm: 128` at 127.8. A
@@ -146,6 +146,9 @@ new sound: default band 0.27 / 0.190; `strings, synth` 0.25 / 0.158; `drums, bas
 requests (most of its energy below 200 Hz, which includes artefacts of subtracting the clip), so the
 names did not measurably change which instruments came out. One part alone fails, so Inferix needs
 two or more. An unknown name gets a 400 that lists the valid ones. Not listened to.
+**Withdrawn in phase 58:** this test used a lone sung clip, which the model cannot build a band
+around (see below), so "the names do not change the result" says nothing about real music. It needs
+a retest on a real mix; the spectrum comparison above could not hear the problem either.
 
 ## Meter again, four seeds each (2026-12-23)
 96 BPM, 40 s, steady-groove prompts, the strength of the rhythm's repeat at 1 to 12 beats.
@@ -172,5 +175,30 @@ Through Inferix, 20 s tracks took 10 s with the 4B and 8 s with the 1.7B.
 Advice for apps: send `bpm` when tempo matters; use `planner: 1.7b` for a wider spread of
 tempos, `temperature` above the default for more varied sound. Not listened to.
 
+## `accompany` and `add` on a lone voice, and on real music (phase 58)
+**Listened to** (the user), everything below. The sung 23 s clip made by ACE-Step (a voice and
+nothing else) was given to the base model for `accompany` and `add`. Every render was unusable: the
+band sounded like noise, or the voice came back with nothing added, and in one case the voice got
+worse. Measuring loudness and spectrum had passed it, which is why phase 55 and 56 said it worked.
+
+What did **not** fix it (same clip, all heard as bad): the Q8 file against the full-precision
+BF16 base from the same repository (the measures matched to the hertz); guidance 4 and 7; the
+repaint window set to the whole clip; the official Python code
+([ACE-Step-1.5](https://github.com/ACE-Music/ACE-Step-1.5), the 2B base model, its documented
+instruction text and `chunk_mask_mode: explicit`), which gave the voice plus a faint piano. So it
+is neither the quantisation, the VAE, the settings, nor the C++ engine.
+
+What fixed it: **real music as the input.** A 20 s techno track was split into stems (Demucs). With
+the drums removed, `lego` (drums) gave an output with a centroid of 1168 Hz and 2.3% of its energy
+above 6 kHz in the Python code, and 891 Hz and 4.3% in `acestep.cpp` with the Q8 base. The user
+listened to the Python drums ("good") and bass ("a little choppy, may be the bass style"), and to the
+C++ drums, bass and `complete` of the "other" stem (drums and bass added): "usable". The C++ bass
+file measures as sub-bass only (centroid 8 Hz); it was called usable by ear, so the measure is
+misleading here. With guidance 4.0, which is what Inferix sends, the same inputs measured much like
+guidance 7 (drums 874 Hz, 4.0%); the guidance-4 files have not been listened to.
+
+So the rule for apps: give `add` and `accompany` real music (a mix with a gap, or a stem of
+instruments), not a lone voice. A lone voice comes back with nothing added or as noise.
+
 ## Next (needs approval)
-Open: listening to accompany results (needs a person).
+Retest the part names of `accompany` on real music, and check the style tempos with `bpm`.
