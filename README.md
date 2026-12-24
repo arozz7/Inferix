@@ -1823,6 +1823,7 @@ curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
 | `keyscale` | chosen by the model | ACE-Step only: a key such as `C major`, `A minor`, `F# minor` or `Bb major` |
 | `planner` | `4b` | ACE-Step only: which planner composes a new track, `4b` or `1.7b` (offered if its file is there; listed as `planners` in `/v1/media/models`). New tracks only. See [Planner and temperature](#planner-and-temperature) |
 | `temperature` | planner's own (0.85) | ACE-Step only: how freely the planner chooses, 0.1 to 1.5. New tracks only |
+| `guidance` | 4 (`[media.music.ace]`) | 1 to 10: how closely the 50-step renderer follows the description and the clip. For `ace-step-xl-sft` new tracks and the `add` and `accompany` modes only; refused for the turbo models and the other makers. Echoed in the reply; listed in `controls` where it applies. Both 4 and 7 sounded fine on real music, with slight differences in tone |
 | `style` | none | A named style that supplies words and a tempo to start from; `prompt` then adds to it and may be left out |
 | `bit_depth` | `16` | `16`, `24` or `32` (32-bit floating point), for WAV from the ACE-Step models. See [File quality](#file-quality) |
 | `peak_dbfs` | none | Turn a track down so its highest sample is at most this many dB below full scale, from `-24` to `0`. See [File quality](#file-quality) |
@@ -2034,6 +2035,7 @@ model_dir = "/path/to/ace-step-models"
 # device       = "CUDA0"
 # lm           = "acestep-5Hz-lm-4B-Q8_0.gguf"
 # xl           = "acestep-v15-xl-turbo-Q8_0.gguf"
+# guidance     = 4.0   # default for the SFT model, add and accompany; a request can set 1 to 10
 # standard     = "acestep-v15-turbo-Q8_0.gguf"
 # timeout_secs = 600
 

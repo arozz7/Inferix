@@ -16,7 +16,7 @@ use super::child_run;
 use super::music::{Engine, MusicJob};
 use super::music_clip::{ClipWork, Task};
 use super::music_loop;
-use crate::config::{AceConfig, MusicConfig};
+use crate::config::{AceConfig, MusicConfig, DEFAULT_GUIDANCE};
 
 /// The files a job's clips are handed to `ace-synth` as, in the job's folder.
 const SOURCE_FILE: &str = "source.wav";
@@ -87,6 +87,7 @@ pub(super) fn request_for_composer(job: &MusicJob, ace: &AceConfig) -> Value {
 
 /// What `ace-synth` is asked for when it works on a source clip, with nothing to compose.
 pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
+    let guidance = job.guidance.unwrap_or(DEFAULT_GUIDANCE);
     let mut request = match task {
         Task::Compose => return None,
         Task::Repaint { start, end } => json!({
@@ -98,11 +99,11 @@ pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
         // The guidance matters: without it the base model hands the clip back unchanged.
         Task::Layer { instrument } => json!({
             "task_type": "lego", "track": instrument,
-            "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
+            "inference_steps": 50, "guidance_scale": guidance, "shift": 1.0,
         }),
         Task::Accompany { parts } => json!({
             "task_type": "complete", "track": parts.join(" | "),
-            "inference_steps": 50, "guidance_scale": 4.0, "shift": 1.0,
+            "inference_steps": 50, "guidance_scale": guidance, "shift": 1.0,
         }),
     };
     request["caption"] = json!(job.prompt);
@@ -182,7 +183,7 @@ impl Run<'_> {
         if renderer == ace.xl_sft {
             // The SFT model takes the long schedule, not the turbo one's eight steps.
             composition["inference_steps"] = json!(50);
-            composition["guidance_scale"] = json!(4.0);
+            composition["guidance_scale"] = json!(job.guidance.unwrap_or(ace.guidance));
             composition["shift"] = json!(1.0);
         }
         // A track that is to be finished is rendered in floating point, so nothing is lost on

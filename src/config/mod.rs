@@ -43,7 +43,7 @@ pub use mesh::MeshConfig;
 #[cfg(test)]
 pub use mesh::TrellisConfig;
 pub use model::{LoadConfig, ModelConfig, ModelDefinition};
-pub use music::{AceConfig, MusicConfig, NotesConfig, StemsConfig};
+pub use music::{AceConfig, MusicConfig, NotesConfig, StemsConfig, DEFAULT_GUIDANCE};
 pub use profiles::ProfilesConfig;
 pub use reflection::ReflectionConfig;
 pub use segment::{SegmentConfig, SEGMENT_MODEL};
