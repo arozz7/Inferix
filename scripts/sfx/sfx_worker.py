@@ -32,6 +32,12 @@ SILENT_PEAK = 1e-3
 ATTEMPTS = 3
 
 
+def stage(text: str) -> None:
+    """Say which step of loading has begun. Inferix logs lines marked `[load]`, so a load
+    that runs past its time limit shows where it was."""
+    print(f"[load] {text}", flush=True)
+
+
 class BadRequest(ValueError):
     """The request cannot be served as sent."""
 
@@ -163,7 +169,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=7435)
     args = parser.parse_args()
 
-    print(f"loading {args.engine}", flush=True)
+    stage(f"starting the {args.engine} engine")
     if args.engine == "moss":
         import sfx_moss
 
@@ -172,6 +178,7 @@ def main() -> None:
         import sfx_stable
 
         maker = sfx_stable.load(args.model_dir)
+    stage("ready")
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(maker))
     print(f"listening on 127.0.0.1:{args.port}", flush=True)
     server.serve_forever()

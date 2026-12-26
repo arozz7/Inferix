@@ -41,15 +41,31 @@ pub(super) async fn forward_stdout(stream: impl AsyncRead + Unpin) {
     }
 }
 
-/// Forward `sd-server` output: errors as warnings, the rest at DEBUG level.
+/// Marks a line that says which step of loading a model a media worker has reached.
+const LOAD_STAGE: &str = "[load] ";
+
+/// The log level for a line from `sd-server` or a media worker: errors as warnings, load
+/// stages as information, so that a load that never finishes shows where it stopped, and
+/// the rest as debug.
+fn sd_level(line: &str) -> tracing::Level {
+    if line.contains("ERROR") || line.contains("[E]") {
+        tracing::Level::WARN
+    } else if line.starts_with(LOAD_STAGE) {
+        tracing::Level::INFO
+    } else {
+        tracing::Level::DEBUG
+    }
+}
+
+/// Forward the output of `sd-server` or a media worker to tracing, at [`sd_level`].
 pub(super) async fn forward_sd_output(stream: impl AsyncRead + Unpin) {
     let mut reader = BufReader::new(stream);
     let mut bytes = Vec::new();
     while let Some(line) = next_line(&mut reader, &mut bytes).await {
-        if line.contains("ERROR") || line.contains("[E]") {
-            tracing::warn!(target: "sd_server", "{}", line);
-        } else {
-            tracing::debug!(target: "sd_server", "{}", line);
+        match sd_level(&line) {
+            tracing::Level::WARN => tracing::warn!(target: "sd_server", "{}", line),
+            tracing::Level::INFO => tracing::info!(target: "sd_server", "{}", line),
+            _ => tracing::debug!(target: "sd_server", "{}", line),
         }
     }
 }
@@ -146,6 +162,14 @@ mod tests {
         }
 
         assert_eq!(lines, ["first", "cut \u{FFFD} short", "", "last"]);
+    }
+
+    #[test]
+    fn errors_and_load_stages_are_shown_at_the_default_log_level() {
+        assert_eq!(sd_level("[E] media I/O failed"), tracing::Level::WARN);
+        assert_eq!(sd_level("ERROR RuntimeError: x"), tracing::Level::WARN);
+        assert_eq!(sd_level("[load] importing torch"), tracing::Level::INFO);
+        assert_eq!(sd_level("sampling 1/4"), tracing::Level::DEBUG);
     }
 
     #[test]

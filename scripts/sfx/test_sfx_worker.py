@@ -3,6 +3,7 @@
     sfx-venv/Scripts/python.exe -I scripts/sfx/test_sfx_worker.py
 """
 
+import contextlib
 import io
 import json
 import threading
@@ -210,6 +211,16 @@ class SilenceGuardTests(unittest.TestCase):
         with self.assertRaises(sfx_worker.BadRequest):
             maker.make(body(prompt="a", duration_seconds=31))
         maker.make(body(prompt="a", duration_seconds=30))
+
+
+class LoadStageTests(unittest.TestCase):
+    def test_a_stage_is_a_marked_line_that_inferix_logs(self):
+        out = io.StringIO()
+
+        with contextlib.redirect_stdout(out):
+            sfx_worker.stage("importing torch")
+
+        self.assertEqual(out.getvalue(), "[load] importing torch\n")
 
 
 class MossLatentTests(unittest.TestCase):
