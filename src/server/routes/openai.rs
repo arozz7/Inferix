@@ -13,9 +13,10 @@ use axum::Json;
 use serde_json::json;
 
 use crate::server::error::ApiError;
+use crate::server::hold::Hold;
 use crate::server::openai_reply::respond;
 use crate::server::openai_request::ChatRequest;
-use crate::server::routes::{model_name, retry_later, SWITCHING_MESSAGE};
+use crate::server::routes::{model_name, retry_later};
 use crate::server::tracking::{RequestInfo, RequestTracker};
 use crate::server::upstream::HttpUpstream;
 use crate::server::AppState;
@@ -27,7 +28,7 @@ pub async fn chat_completions(
 ) -> Result<Response, ApiError> {
     // Gate: return 503 while a model switch is in progress.
     if state.switching.load(Ordering::SeqCst) {
-        return Ok(switching_503());
+        return Ok(held_503(Hold::ModelLoading));
     }
 
     let request = match ChatRequest::parse(&body) {
@@ -44,8 +45,8 @@ pub async fn chat_completions(
 
     // 503 while the GPU is busy with images, or when the client asks for another
     // model: the change is started and the client retries after it.
-    if state.hold_for_model(request.model()).await {
-        return Ok(switching_503());
+    if let Some(hold) = state.hold_for_model(request.model()).await {
+        return Ok(held_503(hold));
     }
 
     state.touch_last_request();
@@ -98,10 +99,15 @@ fn model_unavailable(message: String) -> Response {
     (StatusCode::NOT_FOUND, Json(body)).into_response()
 }
 
-fn switching_503() -> Response {
-    retry_later(json!({
-        "error": {"message": SWITCHING_MESSAGE, "type": "service_unavailable"}
-    }))
+fn held_503(hold: Hold) -> Response {
+    retry_later(hold, |hold| {
+        json!({"error": {
+            "message": hold.message(),
+            "type": "service_unavailable",
+            "code": hold.code(),
+            "retry_after_seconds": hold.retry_after_secs(),
+        }})
+    })
 }
 
 fn new_id(prefix: &str) -> String {

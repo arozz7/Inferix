@@ -43,9 +43,18 @@ pub(crate) enum ChatGate {
     /// The language model has the GPU.
     Serve,
     /// Image work has the GPU; the client should try again.
-    Busy,
+    Busy(Wait),
     /// The image model is idle; start the language model again.
     Reclaim,
+}
+
+/// What a chat request is waiting for while image work has the GPU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wait {
+    /// This many jobs are waiting or running.
+    Jobs(usize),
+    /// No job is left; this much of the quiet period remains.
+    Quiet(Duration),
 }
 
 /// The loaded image model's name and its server.
@@ -91,8 +100,8 @@ impl<P: Send + Sync> GpuSlot<P> {
     /// What a chat request arriving now should do.
     pub(crate) fn chat_gate(&self, quiet: Duration) -> ChatGate {
         let held = self.media_held.load(Ordering::SeqCst);
-        let waiting = self.pending.load(Ordering::SeqCst) > 0;
-        if !held && !waiting {
+        let jobs = self.pending.load(Ordering::SeqCst);
+        if !held && jobs == 0 {
             return ChatGate::Serve;
         }
         let since = self
@@ -100,8 +109,11 @@ impl<P: Send + Sync> GpuSlot<P> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .elapsed();
-        if waiting || since < quiet {
-            return ChatGate::Busy;
+        if jobs > 0 {
+            return ChatGate::Busy(Wait::Jobs(jobs));
+        }
+        if since < quiet {
+            return ChatGate::Busy(Wait::Quiet(quiet - since));
         }
         ChatGate::Reclaim
     }

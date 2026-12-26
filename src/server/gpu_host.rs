@@ -9,6 +9,7 @@ use anyhow::Result;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 
+use super::hold::Hold;
 use super::llama_process::LlamaProcess;
 use super::media::media_process::MediaProcess;
 use super::media::slot::{ChatGate, GpuHost};
@@ -54,22 +55,31 @@ impl GpuHost for AppState {
 }
 
 impl AppState {
-    /// Must a chat request for `requested` wait? `true` means answer 503: the GPU is
-    /// busy with images, or a model change has just been started.
-    pub async fn hold_for_model(&self, requested: &str) -> bool {
+    /// Must a chat request for `requested` wait? `Some` means answer 503, and says why:
+    /// the GPU is busy with media jobs, or a model change has just been started.
+    pub(crate) async fn hold_for_model(&self, requested: &str) -> Option<Hold> {
         let quiet = Duration::from_secs(self.base_config.media.quiet_period_secs);
-        match self.gpu.chat_gate(quiet) {
-            ChatGate::Busy => true,
+        let hold = match self.gpu.chat_gate(quiet) {
+            ChatGate::Busy(wait) => Some(Hold::from(wait)),
             ChatGate::Reclaim => {
                 self.take_gpu_back(requested).await;
-                true
+                Some(Hold::ModelLoading)
             }
             ChatGate::Serve => {
                 let current = self.current_model_name().await;
-                !ModelRegistry::matches_current(requested, &current)
-                    && self.trigger_model_switch(requested).await
+                let switching = !ModelRegistry::matches_current(requested, &current)
+                    && self.trigger_model_switch(requested).await;
+                switching.then_some(Hold::ModelLoading)
             }
+        };
+        if let Some(hold) = hold {
+            tracing::info!(
+                reason = hold.code(),
+                retry_after = hold.retry_after_secs(),
+                "chat request held"
+            );
         }
+        hold
     }
 
     /// Replace the idle image model with the language model the client asked for, or

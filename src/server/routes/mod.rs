@@ -29,17 +29,15 @@ use axum::Json;
 use serde_json::Value;
 
 use crate::config::AppConfig;
+use crate::server::hold::Hold;
 
-/// Sent while the model is being changed.
-const SWITCHING_MESSAGE: &str = "model switching in progress — retry in a few seconds";
-
-/// A 503 telling the client to try again shortly. Each API supplies its own
-/// error body.
-fn retry_later(body: Value) -> Response {
+/// A 503 telling the client to try again after `hold.retry_after_secs()`. Each API supplies
+/// its own error body, built from the reason.
+fn retry_later(hold: Hold, body: impl FnOnce(Hold) -> Value) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
-        [("Retry-After", "10")],
-        Json(body),
+        [("Retry-After", hold.retry_after_secs().to_string())],
+        Json(body(hold)),
     )
         .into_response()
 }
@@ -53,4 +51,28 @@ fn model_name(config: &AppConfig) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or("local-model")
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_held_request_gets_the_wait_and_the_reason() {
+        let hold = Hold::MediaJobs { jobs: 2 };
+
+        let response = retry_later(
+            hold,
+            |hold| serde_json::json!({"code": hold.code(), "message": hold.message()}),
+        );
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(response.headers()["Retry-After"], "30");
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["code"], "media_jobs_running");
+        assert!(body["message"].as_str().unwrap().contains("2 media jobs"));
+    }
 }

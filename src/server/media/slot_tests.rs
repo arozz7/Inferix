@@ -6,7 +6,7 @@ use anyhow::{anyhow, Result};
 use futures::future::BoxFuture;
 use futures::FutureExt;
 
-use super::slot::{ChatGate, GpuHost, GpuSlot};
+use super::slot::{ChatGate, GpuHost, GpuSlot, Wait};
 use crate::config::MediaModel;
 
 const QUIET: Duration = Duration::from_secs(60);
@@ -117,7 +117,7 @@ async fn chat_takes_the_gpu_back_only_after_the_quiet_period() {
     assert_eq!(slot.chat_gate(QUIET), ChatGate::Serve);
 
     run(&slot, &host, "klein").await.unwrap();
-    assert_eq!(slot.chat_gate(QUIET), ChatGate::Busy);
+    assert_eq!(slot.chat_gate(QUIET), ChatGate::Busy(Wait::Quiet(QUIET)));
 
     tokio::time::advance(QUIET).await;
     assert_eq!(slot.chat_gate(QUIET), ChatGate::Reclaim);
@@ -142,7 +142,10 @@ async fn a_job_waits_for_the_chat_reply_and_new_chats_are_held_back() {
     tokio::time::sleep(Duration::from_secs(5)).await;
 
     assert!(host.events().is_empty(), "the reply must not be cut off");
-    assert_eq!(slot.chat_gate(Duration::ZERO), ChatGate::Busy);
+    assert_eq!(
+        slot.chat_gate(Duration::ZERO),
+        ChatGate::Busy(Wait::Jobs(1))
+    );
 
     host.replies.store(0, Ordering::SeqCst);
     job.await.unwrap().unwrap();
