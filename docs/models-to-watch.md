@@ -409,3 +409,26 @@ points, so close rows are ties.
 - **Caveats:** one attempt per task; reasoning effort is the model's default, not our `high`;
   no rows for Gemma 4, GLM-4.7-Flash or gpt-oss; the index also includes Terminal-Bench, not
   read here. Re-check the Space when a model we run is re-quantised or a new one appears.
+
+### NemoChonk score disputed (2026-12-25)
+
+Unsloth's NemoChonk page says the leaderboard's llama.cpp chat template stripped the model's
+thinking between turns, which understates it: their re-run with thinking kept scored 72.2% on
+DeepSWE against the leaderboard's 54.5% for their Q8_K_XL, and used about a quarter of the output
+tokens. They say Hugging Face is re-running it. The claim comes from the quant's publisher and
+Hugging Face has not confirmed it.
+
+Our own check (2026-12-25, `reasoning_preserve = true`, Pi, 30 UltraTerminal tasks, one attempt):
+NemoChonk passed 7 of 27 graded, Glimmer Q8_0 13 of 26 and Qwen4 14 of 27. Keeping thinking did
+not close the gap, and NemoChonk often gave up early on easy tasks. So "no quality gain for its
+size" stands for our setup, with a small sample. Re-check once Hugging Face publishes its re-run.
+
+### Muse Glimmer 1.5 Uncensored (AtomicChat, added 2026-12-25)
+
+An Apache-2.0 release of Glimmer with the refusal direction removed (rank 1, strength 1.1, marked
+experimental by its authors), in many quants plus a LoRA, a vision projector and DFlash drafters.
+Downloaded Q8_0 and the F16 projector, both matching the published SHA-256. On the same 30
+UltraTerminal tasks it passed 13 of 27 graded (12 against 13 on the 26 tasks both graded), level
+with Glimmer Q8_0, with the base model's Q4_K_M DFlash drafter loading and running. Not yet
+measured: speed with that drafter, whether it still refuses, and quality on our own work. Config
+entry: `Muse-Glimmer-1.5-30B-Uncensored-Q8-dflash`.
