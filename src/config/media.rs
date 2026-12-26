@@ -294,6 +294,8 @@ pub struct VideoLimits {
     pub frame_offset: u32,
     /// Take a starting picture (`image`) in a request.
     pub image_input: bool,
+    /// Take an end picture (`end_image`) in a request, as well as a starting one.
+    pub end_image_input: bool,
     /// Most pixels in a frame, width times height.
     pub max_pixels: u32,
     /// Width when a request sets no size.
@@ -323,6 +325,7 @@ impl Default for VideoLimits {
             frame_step: 8,
             frame_offset: 1,
             image_input: true,
+            end_image_input: true,
             max_pixels: 960 * 544,
             default_width: 960,
             default_height: 544,

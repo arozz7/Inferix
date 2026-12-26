@@ -102,6 +102,42 @@ fn a_starting_picture_must_be_base64() {
 }
 
 #[test]
+fn an_end_picture_needs_a_start_picture_and_must_be_base64() {
+    let job = job(json!({"prompt": "x", "image": "aGk=", "end_image": "aGk="}));
+    assert_eq!(job.end_image.as_deref(), Some("aGk="));
+    assert!(job_without_end().end_image.is_none());
+    assert!(refusal(json!({"prompt": "x", "end_image": "aGk="})).contains("`image`"));
+    assert!(
+        refusal(json!({"prompt": "x", "image": "aGk=", "end_image": "not base64!"}))
+            .contains("end_image")
+    );
+    assert!(
+        refusal(json!({"prompt": "x", "image": "aGk=", "end_image": ""})).contains("end_image")
+    );
+}
+
+fn job_without_end() -> VideoJob {
+    job(json!({"prompt": "x", "image": "aGk="}))
+}
+
+#[test]
+fn an_end_picture_is_refused_for_a_model_that_takes_none() {
+    let mut config = h3();
+    config.models[1].video.end_image_input = false;
+
+    let result = prepare(
+        br#"{"prompt":"x","image":"aGk=","end_image":"aGk="}"#,
+        &config,
+        1,
+    );
+
+    let Err(Rejected::Invalid(message)) = result else {
+        panic!("an end picture must be refused");
+    };
+    assert!(message.contains("does not take"), "{message}");
+}
+
+#[test]
 fn a_negative_seed_is_replaced_and_a_chosen_one_is_kept() {
     assert_eq!(job(json!({"prompt": "x", "seed": 42})).seed, 42);
     assert_eq!(job(json!({"prompt": "x", "seed": -1})).seed, 7);

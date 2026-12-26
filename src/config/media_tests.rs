@@ -95,6 +95,7 @@ fn a_video_model_has_ltx_frame_counts_and_takes_a_picture_unless_it_says_otherwi
         (8, 1, 9)
     );
     assert!(video.image_input);
+    assert!(video.end_image_input);
 }
 
 #[test]

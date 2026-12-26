@@ -49,6 +49,8 @@ pub(super) struct VideoRequest {
     pub model: Option<String>,
     /// A starting picture, as base64. Without one the clip comes from the prompt alone.
     pub image: Option<String>,
+    /// A picture the clip should end on, as base64. It needs a starting picture too.
+    pub end_image: Option<String>,
     pub size: Option<String>,
     pub frames: Option<u32>,
     pub seed: Option<i64>,
@@ -65,6 +67,8 @@ pub(crate) struct VideoJob {
     pub prompt: String,
     /// The starting picture, as base64; it decodes, but is not otherwise looked at.
     pub image: Option<String>,
+    /// The picture the clip ends on, as base64; checked like `image`.
+    pub end_image: Option<String>,
     pub width: u32,
     pub height: u32,
     pub frames: u32,
@@ -111,7 +115,16 @@ pub(crate) fn prepare(
         if !limits.image_input {
             return Err(invalid("this model does not take a starting `image`"));
         }
-        check_image(image)?;
+        check_image("image", image)?;
+    }
+    if let Some(end) = request.end_image.as_deref() {
+        if !limits.end_image_input {
+            return Err(invalid("this model does not take an `end_image`"));
+        }
+        if request.image.is_none() {
+            return Err(invalid("`end_image` needs a starting `image` too"));
+        }
+        check_image("end_image", end)?;
     }
     let steps = request.steps.unwrap_or(limits.steps);
     check_steps(steps, limits)?;
@@ -120,6 +133,7 @@ pub(crate) fn prepare(
         model: model.clone(),
         prompt: request.prompt,
         image: request.image,
+        end_image: request.end_image,
         width,
         height,
         frames,
@@ -205,9 +219,9 @@ fn check_steps(steps: u32, limits: &VideoLimits) -> Result<(), Rejected> {
     Err(invalid(format!("`steps` must be {listed} for this model")))
 }
 
-fn check_image(image: &str) -> Result<(), Rejected> {
+fn check_image(field: &str, image: &str) -> Result<(), Rejected> {
     match base64::engine::general_purpose::STANDARD.decode(image) {
         Ok(bytes) if !bytes.is_empty() => Ok(()),
-        _ => Err(invalid("`image` must be a base64 picture")),
+        _ => Err(invalid(format!("`{field}` must be a base64 picture"))),
     }
 }

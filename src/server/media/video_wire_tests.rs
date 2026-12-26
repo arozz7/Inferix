@@ -48,6 +48,18 @@ fn a_starting_picture_is_sent_as_init_image() {
 }
 
 #[test]
+fn an_end_picture_is_sent_as_end_image() {
+    let body = submit_body(&job(
+        json!({"prompt": "x", "image": "aGk=", "end_image": "Ynll"}),
+    ));
+
+    assert_eq!(body["end_image"], "Ynll");
+    assert!(submit_body(&job(json!({"prompt": "x", "image": "aGk="})))
+        .get("end_image")
+        .is_none());
+}
+
+#[test]
 fn only_plain_ids_are_accepted_for_a_url() {
     assert_eq!(job_id(&json!({"id": "a1-b_2"})), Some("a1-b_2"));
     assert_eq!(job_id(&json!({"id": "../v1/models"})), None);
