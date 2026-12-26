@@ -393,10 +393,14 @@ Stable Audio Open is offered for music wherever `[media.sfx]` sets it up.
 | `python` | unset | Python with CUDA `torch`, `transformers` 4.57.1, `diffusers` 0.37.1 and `descript-audiotools` |
 | `model_dir` | unset | Folder of `OpenMOSS-Team/MOSS-SoundEffect-v2.0` |
 | `code_dir` | unset | A clone of `OpenMOSS/MOSS-TTS` (tested at commit `6d24d68`) |
-| `startup_timeout_secs` | `600` | Longest wait for loading; a cold first load took about 4 minutes |
+| `startup_timeout_secs` | `600` | Longest wait for loading. From a hard disk a cold load can take longer: about 8 minutes of it was measured before the GPU was touched |
 | `default_steps` | `50` | Denoising steps when a request sets none |
 | `max_seconds` | `30` | Longest clip (the model's limit) |
 | `latent_margin_seconds` | `4` | Seconds added to a clip's length to size the model's working latent |
+
+Keep the model, the code and the Python environment on an SSD if you can. While either sound
+model loads, the log shows a `[load]` line at each step, so a load that runs out of time shows
+where it was.
 
 **`[profiles]`** (measured advice for apps; see
 [Choosing a model](#choosing-a-model) and

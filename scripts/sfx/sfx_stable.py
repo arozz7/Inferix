@@ -3,11 +3,15 @@
 
 def load(model_dir: str):
     """Load Stable Audio Open onto the GPU; returns a SoundMaker."""
+    from sfx_worker import SoundMaker, stage
+
+    stage("importing torch")
     import torch
+
+    stage("importing diffusers")
     from diffusers import StableAudioPipeline
 
-    from sfx_worker import SoundMaker
-
+    stage("reading the model onto the GPU")
     pipe = StableAudioPipeline.from_pretrained(model_dir, torch_dtype=torch.float16).to("cuda")
 
     def render(request: dict, attempt: int):

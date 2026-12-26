@@ -27,11 +27,15 @@ def load(model_dir: str, code_dir: str, margin: float):
     # The compile step is slow to start and breaks on some Windows set-ups.
     os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
     sys.path.insert(0, code_dir)
+    from sfx_worker import SoundMaker, stage
+
+    stage("importing torch")
     import torch
+
+    stage("importing the MOSS code")
     from moss_soundeffect_v2 import MossSoundEffectPipeline
 
-    from sfx_worker import SoundMaker
-
+    stage("reading the model onto the GPU")
     pipe = MossSoundEffectPipeline.from_pretrained(
         model_dir, torch_dtype=torch.bfloat16, device="cuda"
     )
