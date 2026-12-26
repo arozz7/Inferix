@@ -1383,13 +1383,15 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 ```
 
 - Request fields: `prompt`, `model`, `image` (a base64 starting picture; leave it out for a
-  clip from the prompt alone), `size` (`960x544`; sides in multiples of 32), `frames` (the
+  clip from the prompt alone), `end_image` (a base64 picture the clip should finish on; it needs
+  `image` too, so the clip runs from one picture to the other), `size` (`960x544`; sides in multiples of 32), `frames` (the
   counts depend on the model: 8k+1 for LTX, such as 25, 49, 97; 17k+5 for MiniMax H3, such
   as 56 or 124), `steps` (more is slower; see each model for what it takes), `seed` and `output_format` (`webm`, the default, or `ogv`; see
   [Ogg Theora for Godot](#ogg-theora-for-godot)). Frames per second and steps come from the
   model's limits.
 - A job's reply has its `status`, a `progress` of stage and counts, and, once completed,
-  a `content_url`. A failed job says only to look at the server log. At most four jobs may
+  a `content_url`. A failed job's `error` names the cause when it is one of: out of memory, a missing model
+  file, a media tool crash or the time limit; otherwise it points at the server log. At most four jobs may
   wait or run (429 beyond that). Jobs are kept in memory: a restart forgets them, a finished
   one is forgotten after an hour, and only the newest three clips are kept (410 once removed).
 - **The language model is unloaded while a video job runs**, as for images: chat gets 503
@@ -1492,7 +1494,8 @@ max_pixels     = 414720  # 864 x 480
 
 - Inferix puts the folder of `ffmpeg_path` first on `sd-server`'s `PATH`, and refuses to start
   if a video model has `--audio-vae` and `ffmpeg_path` is not set.
-- `image_input = false` under `[media.models.video]` refuses starting pictures for a model.
+- `image_input = false` under `[media.models.video]` refuses starting pictures for a model, and
+  `end_image_input = false` refuses end pictures.
 - **Time and memory** on a 16 GB card with 128 GB of system RAM (Q4 files, about 34 GB): a
   5-second 864x480 clip took about 4.5 minutes and a 2-second 640x352 clip about 75 seconds,
   with a peak of 15.7 GB of video memory. The first clip also reads the files: about 2 extra
@@ -2339,7 +2342,7 @@ The worker's tests run without a GPU:
 - `type` is `image`, `video`, `video-upscale`, `voice-design`, `reflection-removal`, `background-removal`, `segment`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
-  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `max_pixels`,
+  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `end_image_input`, `max_pixels`,
   `default_size`, `default_frames`, `fps`, `output_formats`, and `steps` with its `default`
   and either a `max` or the `choices`).
 - Only configured models are listed. The `voices` list

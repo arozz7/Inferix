@@ -1,0 +1,28 @@
+# Phase 62: an end picture for video
+
+## What and why
+Twisted Studio asked to fix where a clip finishes (a gate fully open, a key in a hand) so the next
+shot can start from a known place. `sd-server`'s `vid_gen` takes an `end_image` next to
+`init_image`, and both video models here (MiniMax H3 FL2VA and LTX) can use it. Inferix sent only
+the starting picture.
+
+## Files
+- Modified: `src/server/media/video.rs` (the `end_image` field, its checks, and `check_image` now
+  names the field in its message), `src/server/media/video_wire.rs` (`end_image` in the body for
+  `sd-server`), `src/config/media.rs` (`end_image_input`, default true),
+  `src/server/media/catalog.rs` (`end_image_input` in a video model's entry), `README.md`.
+- Tests: `video_tests.rs` (2 new), `video_wire_tests.rs` (1 new), `config/media_tests.rs` and
+  `catalog_tests.rs` (the new field).
+- `README.md` also now says what a failed job's `error` holds, as changed in phase 61.
+
+## Behaviour
+`POST /v1/video/generations` accepts `end_image`, a base64 picture. It must be sent together with
+`image`, must decode to something, and is refused with a clear message when the model has
+`end_image_input = false`. Without it nothing changes.
+
+## Assumptions and risks
+- Not yet run on the GPU: the tests cover the request and the body sent to `sd-server`, not a
+  rendered clip. `sd-server` is documented to take `end_image`, and a model that cannot use it
+  would ignore it, so set `end_image_input = false` for such a model.
+- An end picture is required to come with a start picture, as `sd-cli`'s first/last-frame mode
+  requires both.
