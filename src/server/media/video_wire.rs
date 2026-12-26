@@ -6,6 +6,7 @@
 
 use serde_json::{json, Value};
 
+use super::failure::{classify, Cause};
 use super::video::VideoJob;
 
 /// Where a job stands.
@@ -47,6 +48,9 @@ pub(crate) struct JobReport {
     /// Stage and counts only, for a progress bar.
     pub progress: Option<Value>,
     pub clip: Option<Clip>,
+    /// Why a failed job failed, when `sd-server`'s message names a cause. Its words are
+    /// dropped: they can hold a path.
+    pub failure: Option<Cause>,
 }
 
 /// The body for `POST /sdcpp/v1/vid_gen`. The settings are those of a distilled model:
@@ -105,7 +109,16 @@ pub(crate) fn report(upstream: &Value) -> Result<JobReport, String> {
         state,
         progress: progress(&upstream["progress"]),
         clip,
+        failure: failure(&upstream["error"], state),
     })
+}
+
+fn failure(error: &Value, state: JobState) -> Option<Cause> {
+    if state != JobState::Failed {
+        return None;
+    }
+    let message = error["message"].as_str().or_else(|| error.as_str())?;
+    classify(message)
 }
 
 fn clip(result: &Value) -> Result<Clip, String> {

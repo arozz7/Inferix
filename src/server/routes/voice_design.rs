@@ -18,6 +18,7 @@ use futures::FutureExt;
 use serde_json::{json, Value};
 
 use super::images::error;
+use crate::server::media::failure::reason;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::video_wire::JobState;
@@ -25,7 +26,8 @@ use crate::server::media::voice_design::{prepare, Kind, Mode, VoiceJob, LICENSE,
 use crate::server::media::voice_process::{keep, speak};
 use crate::server::AppState;
 
-const FAILED: &str = "making the voice failed; see the server log";
+/// Names the job in what a client is told when it fails (see `failure::reason`).
+const WHAT: &str = "making the voice";
 
 /// What a voice job remembers of its request.
 #[derive(Debug, Clone)]
@@ -206,7 +208,7 @@ async fn run(state: AppState, id: String, job: VoiceJob, cancel: Arc<AtomicBool>
         Ok(None) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "voice job failed");
-            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+            jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
 }
@@ -290,10 +292,10 @@ mod tests {
     #[test]
     fn a_failed_job_carries_its_message_and_names_no_file() {
         let mut failed = info(JobState::Failed);
-        failed.error = Some(FAILED.into());
+        failed.error = Some(reason(&anyhow::anyhow!("strange"), WHAT));
         let text = describe(&failed).to_string();
 
-        assert!(text.contains(FAILED));
+        assert!(text.contains(&reason(&anyhow::anyhow!("strange"), WHAT)));
         assert!(!text.contains(".wav\""));
     }
 }

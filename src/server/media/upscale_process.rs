@@ -10,6 +10,7 @@ use axum::body::Bytes;
 use tokio::process::Command;
 use tokio::sync::Semaphore;
 
+use super::failure::last_line;
 use super::upscale::{Device, Upscaler};
 use crate::config::UpscaleConfig;
 
@@ -61,10 +62,9 @@ impl Esrgan {
         };
         let finished = finished.context("sd-cli did not start")?;
         if !finished.status.success() {
-            let said = String::from_utf8_lossy(&finished.stderr);
-            let last = said.lines().rev().find(|line| !line.trim().is_empty());
-            tracing::warn!(output = last.unwrap_or(""), "upscaling failed");
-            bail!("upscaling failed ({}); see the server log", finished.status);
+            let last = last_line(&String::from_utf8_lossy(&finished.stderr));
+            tracing::warn!(output = %last, "upscaling failed");
+            bail!("upscaling failed ({}): {last}", finished.status);
         }
         let picture = tokio::fs::read(&output)
             .await

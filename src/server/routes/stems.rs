@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 
 use super::images::{error, read_parts};
 use crate::config::MediaConfig;
+use crate::server::media::failure::reason;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::music::Format;
 use crate::server::media::music_clip::MAX_SECONDS;
@@ -28,7 +29,8 @@ use crate::server::media::video_convert::Ffmpeg;
 use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
 
-const FAILED: &str = "splitting the track failed; see the server log";
+/// Names the job in what a client is told when it fails (see `failure::reason`).
+const WHAT: &str = "splitting the track";
 
 /// What a stems job remembers of its request.
 #[derive(Debug, Clone)]
@@ -240,7 +242,7 @@ async fn run(state: AppState, id: String, job: StemsJob, cancel: Arc<AtomicBool>
         Ok(None) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "stems job failed");
-            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+            jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
 }

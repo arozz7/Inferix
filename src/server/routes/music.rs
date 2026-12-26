@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use super::images::{error, random_seed};
 use super::music_upload::read_request;
 use crate::config::SFX_MODEL;
+use crate::server::media::failure::reason;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::media_process::music_holder;
@@ -30,7 +31,8 @@ use crate::server::media::video_convert::Ffmpeg;
 use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
 
-const FAILED: &str = "music generation failed; see the server log";
+/// Names the job in what a client is told when it fails (see `failure::reason`).
+const WHAT: &str = "music generation";
 
 /// What a music job remembers of its request.
 #[derive(Debug, Clone)]
@@ -235,7 +237,7 @@ async fn run(state: AppState, id: String, job: MusicJob, cancel: Arc<AtomicBool>
         Ok(Made::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "music job failed");
-            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+            jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
 }

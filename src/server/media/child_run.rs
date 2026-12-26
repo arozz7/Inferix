@@ -8,6 +8,8 @@ use anyhow::{bail, Context, Result};
 use tokio::process::Command;
 use tokio::time::Instant;
 
+use super::failure::last_line;
+
 /// All a generator is given of this process's environment: enough to start and find the
 /// GPU. Nothing else, so that no key or token reaches third-party code this way.
 const KEPT: [&str; 7] = [
@@ -76,14 +78,9 @@ pub(crate) async fn finished(
                 return Ok(true);
             }
             let said = tokio::fs::read(log).await.unwrap_or_default();
-            let said = String::from_utf8_lossy(&said);
-            let last = said.lines().rev().find(|line| !line.trim().is_empty());
-            tracing::warn!(
-                program = what,
-                output = last.unwrap_or(""),
-                "generator failed"
-            );
-            bail!("the {what} failed ({status}); see the server log");
+            let last = last_line(&String::from_utf8_lossy(&said));
+            tracing::warn!(program = what, output = %last, "generator failed");
+            bail!("the {what} failed ({status}): {last}");
         }
         let cancelled = cancel.load(Ordering::SeqCst);
         if cancelled || Instant::now() >= deadline {
