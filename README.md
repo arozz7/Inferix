@@ -593,9 +593,9 @@ Agents select a model by passing its name as the OpenAI `model` field in any req
 
 When a recognized model name differs from the currently loaded one:
 
-1. Server returns **HTTP 503** with `Retry-After: 10` header immediately
+1. Server returns **HTTP 503** with a `Retry-After` header (15 s) immediately
 2. Background task kills the old llama-server, starts a new one with the resolved model's settings
-3. Client retries after 10 seconds — by then the new model is loaded and health-checked
+3. Client retries after the `Retry-After` time; a large model can take longer, and the client then gets another 503
 4. While switching, all requests return 503 until the new model passes `/health`
 
 ### Startup preference list
@@ -646,7 +646,12 @@ reason). A `llama-server` that dies within 5 seconds of launch is launched again
 three times; one that loads for a while and then exits is not retried.
 
 While an image model holds the GPUs, chat requests get 503 with `Retry-After` until the
-image jobs have been quiet for `quiet_period_secs`.
+image jobs have been quiet for `quiet_period_secs`. The 503 says why. Its `Retry-After` is 30
+while media jobs are waiting or running, the time left of the quiet period (5 to 60 s), or 15
+while a model loads, and the OpenAI-style error body carries a `code` (`media_jobs_running`,
+`waiting_for_quiet_period` or `model_loading`) and `retry_after_seconds`. Each held request is
+logged as `chat request held`. A queue of jobs that never goes quiet for a minute keeps chat held
+until it ends, plus the load time of the language model (one to three minutes).
 
 ### Choosing a model
 

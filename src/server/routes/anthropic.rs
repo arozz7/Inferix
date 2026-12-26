@@ -13,7 +13,8 @@ use axum::Json;
 
 use crate::server::anthropic_reply::{error_json, respond};
 use crate::server::anthropic_request::MessagesRequest;
-use crate::server::routes::{model_name, retry_later, SWITCHING_MESSAGE};
+use crate::server::hold::Hold;
+use crate::server::routes::{model_name, retry_later};
 use crate::server::tracking::{RequestInfo, RequestTracker};
 use crate::server::upstream::HttpUpstream;
 use crate::server::AppState;
@@ -22,7 +23,7 @@ use crate::server::AppState;
 pub async fn create_message(State(state): State<AppState>, body: axum::body::Bytes) -> Response {
     // Gate: return 503 while a model switch is in progress.
     if state.switching.load(Ordering::SeqCst) {
-        return switching_503();
+        return held_503(Hold::ModelLoading);
     }
 
     let request = match MessagesRequest::parse(&body) {
@@ -39,8 +40,8 @@ pub async fn create_message(State(state): State<AppState>, body: axum::body::Byt
 
     // 503 while the GPU is busy with images, or when the client asks for another
     // model: the change is started and the client retries after it.
-    if state.hold_for_model(request.model()).await {
-        return switching_503();
+    if let Some(hold) = state.hold_for_model(request.model()).await {
+        return held_503(hold);
     }
 
     state.touch_last_request();
@@ -81,6 +82,6 @@ fn error(status: StatusCode, kind: &str, message: &str) -> Response {
     (status, Json(error_json(kind, message))).into_response()
 }
 
-fn switching_503() -> Response {
-    retry_later(error_json("overloaded_error", SWITCHING_MESSAGE))
+fn held_503(hold: Hold) -> Response {
+    retry_later(hold, |hold| error_json("overloaded_error", &hold.message()))
 }

@@ -41,6 +41,9 @@ pub mod capabilities;
 mod client_request;
 mod error;
 mod gpu_host;
+mod hold;
+#[cfg(test)]
+mod hold_tests;
 mod listener;
 mod llama_args;
 mod llama_output;
