@@ -84,7 +84,10 @@ pub(crate) async fn drive<A: VideoApi>(
         jobs.progress(id, job.progress);
         match job.state {
             JobState::Completed => return decode(job.clip),
-            JobState::Failed => bail!("sd-server reported that the job failed"),
+            JobState::Failed => match job.failure {
+                Some(cause) => bail!("sd-server reported that the job failed: {}", cause.phrase()),
+                None => bail!("sd-server reported that the job failed"),
+            },
             JobState::Cancelled if cancel.load(Ordering::SeqCst) => return Ok(Ended::Cancelled),
             JobState::Cancelled => bail!("the job took longer than the limit and was stopped"),
             JobState::Queued | JobState::Running => {}

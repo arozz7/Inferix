@@ -122,6 +122,18 @@ async fn a_failed_job_is_an_error_that_names_no_file() {
 }
 
 #[tokio::test]
+async fn a_failure_with_a_known_cause_says_so_without_its_words() {
+    let fake = Fake::new(vec![json!({"status": "failed", "error": {
+        "message": "ggml_vulkan: ErrorOutOfDeviceMemory for J:/private/model.gguf"}})]);
+
+    let (ended, _, _) = run(&fake, false).await;
+
+    let message = format!("{:#}", ended.unwrap_err());
+    assert!(message.contains("out of memory"), "{message}");
+    assert!(!message.contains("private"), "{message}");
+}
+
+#[tokio::test]
 async fn a_cancel_is_passed_on_and_ends_the_job_as_cancelled() {
     let fake = Fake::new(vec![running(2), json!({"status": "cancelled"})]);
 

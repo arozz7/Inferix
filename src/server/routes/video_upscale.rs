@@ -16,6 +16,7 @@ use futures::FutureExt;
 use serde_json::{json, Value};
 
 use super::images::{error, read_parts};
+use crate::server::media::failure::reason;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::video::VideoFormat;
 use crate::server::media::video_upscale::{
@@ -25,7 +26,8 @@ use crate::server::media::video_upscale_process::{prepare, upscale, Folder};
 use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
 
-const FAILED: &str = "video upscaling failed; see the server log";
+/// Names the job in what a client is told when it fails (see `failure::reason`).
+const WHAT: &str = "video upscaling";
 
 /// What an upscaling job remembers of its request.
 #[derive(Debug, Clone)]
@@ -82,7 +84,11 @@ pub async fn create(
         Ok(folder) => folder,
         Err(e) => {
             tracing::error!(error = %format!("{e:#}"), "video upscale folder not made");
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "api_error", FAILED);
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "api_error",
+                &reason(&e, WHAT),
+            );
         }
     };
     let info = match prepare(ffmpeg, &folder, &clip, container).await {
@@ -241,7 +247,7 @@ async fn run(
         Ok(None) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "video upscale job failed");
-            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+            jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
 }
@@ -325,10 +331,13 @@ mod tests {
     #[test]
     fn a_failed_job_carries_its_message_and_names_no_file() {
         let mut failed = info(JobState::Failed);
-        failed.error = Some(FAILED.into());
+        failed.error = Some(reason(&anyhow::anyhow!("strange"), WHAT));
         let text = describe(&failed).to_string();
 
-        assert_eq!(describe(&failed)["error"], FAILED);
+        assert_eq!(
+            describe(&failed)["error"],
+            reason(&anyhow::anyhow!("strange"), WHAT)
+        );
         assert!(!text.contains("inferix-restore"));
     }
 }

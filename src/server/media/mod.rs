@@ -18,6 +18,9 @@ mod cutout_tests;
 pub(crate) mod edits;
 #[cfg(test)]
 mod edits_tests;
+pub(crate) mod failure;
+#[cfg(test)]
+mod failure_tests;
 pub(crate) mod glb;
 #[cfg(test)]
 mod glb_tests;

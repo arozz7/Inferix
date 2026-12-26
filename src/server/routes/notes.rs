@@ -16,6 +16,7 @@ use serde_json::json;
 
 use super::images::{error, read_parts};
 use crate::config::{MediaConfig, NotesConfig};
+use crate::server::media::failure::reason;
 use crate::server::media::music::Format;
 use crate::server::media::music_clip::MAX_SECONDS;
 use crate::server::media::music_loop::{self, Pcm};
@@ -429,7 +430,7 @@ fn failed(e: &anyhow::Error) -> Response {
     error(
         StatusCode::INTERNAL_SERVER_ERROR,
         "api_error",
-        "working with the notes failed; see the server log",
+        &reason(e, "working with the notes"),
     )
 }
 

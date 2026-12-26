@@ -15,6 +15,7 @@ use futures::FutureExt;
 use serde_json::{json, Value};
 
 use super::images::{error, random_seed};
+use crate::server::media::failure::reason;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::video::{self, VideoFormat, VideoJob};
@@ -26,8 +27,8 @@ use crate::server::AppState;
 
 /// How often a running job is asked how far it has got.
 const POLL_EVERY: Duration = Duration::from_secs(2);
-/// What a client is told when a job fails; the reason is in the server log.
-const FAILED: &str = "video generation failed; see the server log";
+/// Names the job in what a client is told when it fails (see `failure::reason`).
+const WHAT: &str = "video generation";
 
 /// `POST /v1/video/generations`
 pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
@@ -194,14 +195,14 @@ async fn run(state: AppState, id: String, job: VideoJob, cancel: Arc<AtomicBool>
                 Ok(clip) => jobs.finish(&id, JobState::Completed, Some(clip), None),
                 Err(error) => {
                     tracing::error!(job = %id, error = %format!("{error:#}"), "video conversion failed");
-                    jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+                    jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
                 }
             }
         }
         Ok(Ended::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "video job failed");
-            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+            jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
 }
@@ -250,8 +251,11 @@ mod tests {
     #[test]
     fn a_failed_job_carries_its_message() {
         let mut failed = info(JobState::Failed);
-        failed.error = Some(FAILED.into());
+        failed.error = Some(reason(&anyhow::anyhow!("strange"), WHAT));
 
-        assert_eq!(describe(&failed)["error"], FAILED);
+        assert_eq!(
+            describe(&failed)["error"],
+            reason(&anyhow::anyhow!("strange"), WHAT)
+        );
     }
 }

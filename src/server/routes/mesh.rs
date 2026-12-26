@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 
 use super::images::{error, random_seed, read_parts};
 use crate::server::media::cutout_process::Rembg;
+use crate::server::media::failure::reason;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::mesh::{object, prepare, Generator, MeshJob, MeshOptions, Source};
@@ -27,7 +28,8 @@ use crate::server::media::mesh_process::{Made, Maker};
 use crate::server::media::video_wire::JobState;
 use crate::server::AppState;
 
-const FAILED: &str = "3D generation failed; see the server log";
+/// Names the job in what a client is told when it fails (see `failure::reason`).
+const WHAT: &str = "3D generation";
 
 /// What a 3D job remembers of its request.
 #[derive(Debug, Clone)]
@@ -219,7 +221,7 @@ async fn run(state: AppState, id: String, job: MeshJob, cancel: Arc<AtomicBool>)
         Ok(Finished::Cancelled) => jobs.finish(&id, JobState::Cancelled, None, None),
         Err(error) => {
             tracing::error!(job = %id, error = %format!("{error:#}"), "3D job failed");
-            jobs.finish(&id, JobState::Failed, None, Some(FAILED.into()));
+            jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
 }

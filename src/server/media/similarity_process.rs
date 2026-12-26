@@ -9,6 +9,7 @@ use anyhow::{bail, Context, Result};
 use tokio::process::Command;
 use tokio::sync::Semaphore;
 
+use super::failure::last_line;
 use super::similarity::{read_scores, Scorer, SimilarityJob};
 use crate::config::SimilarityConfig;
 
@@ -57,11 +58,10 @@ impl Dino {
         };
         let finished = finished.context("the similarity script did not start")?;
         if !finished.status.success() {
-            let said = String::from_utf8_lossy(&finished.stderr);
-            let last = said.lines().rev().find(|line| !line.trim().is_empty());
-            tracing::warn!(output = last.unwrap_or(""), "picture similarity failed");
+            let last = last_line(&String::from_utf8_lossy(&finished.stderr));
+            tracing::warn!(output = %last, "picture similarity failed");
             bail!(
-                "the pictures could not be compared ({}); see the server log",
+                "the pictures could not be compared ({}): {last}",
                 finished.status
             );
         }

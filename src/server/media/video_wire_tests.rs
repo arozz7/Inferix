@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 
+use super::failure::Cause;
 use super::video::{prepare, VideoJob};
 use super::video_wire::{job_id, report, submit_body, JobState};
 use crate::config::{MediaConfig, MediaKind, MediaModel};
@@ -147,4 +148,23 @@ fn schedule_media() -> crate::config::MediaConfig {
         }],
         ..crate::config::MediaConfig::default()
     }
+}
+
+#[test]
+fn a_failed_job_keeps_its_cause_and_not_its_words() {
+    let upstream = json!({"status": "failed", "error": {
+        "code": "generation_failed",
+        "message": "FFmpeg exited with status -1073740791 writing J:/private/clip.webm"}});
+
+    let report = report(&upstream).unwrap();
+
+    assert_eq!(report.failure, Some(Cause::ToolCrashed));
+}
+
+#[test]
+fn a_failure_that_names_no_cause_has_none() {
+    let upstream =
+        json!({"status": "failed", "error": {"message": "generate_video returned no results"}});
+
+    assert_eq!(report(&upstream).unwrap().failure, None);
 }

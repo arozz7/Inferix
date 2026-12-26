@@ -13,6 +13,7 @@ use tokio::sync::Semaphore;
 
 use super::cutout::Cutter;
 use super::cutout_holes::close_holes;
+use super::failure::last_line;
 use crate::config::BackgroundConfig;
 
 /// A run uses several processor cores and a few gigabytes, so pictures take turns.
@@ -71,13 +72,9 @@ impl Cutter for Rembg {
         // A write error means the script stopped reading; its own message says why.
         let _ = feed.await;
         if !output.status.success() {
-            let said = String::from_utf8_lossy(&output.stderr);
-            let last = said.lines().rev().find(|line| !line.trim().is_empty());
-            tracing::warn!(output = last.unwrap_or(""), "background removal failed");
-            bail!(
-                "background removal failed ({}); see the server log",
-                output.status
-            );
+            let last = last_line(&String::from_utf8_lossy(&output.stderr));
+            tracing::warn!(output = %last, "background removal failed");
+            bail!("background removal failed ({}): {last}", output.status);
         }
         if !output.stdout.starts_with(PNG_MAGIC) {
             bail!("background removal did not return a PNG");
