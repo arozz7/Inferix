@@ -96,6 +96,14 @@ fn a_video_model_has_ltx_frame_counts_and_takes_a_picture_unless_it_says_otherwi
     );
     assert!(video.image_input);
     assert!(video.end_image_input);
+    assert_eq!(video.max_ref_images, 0);
+}
+
+#[test]
+fn a_video_model_can_be_set_to_take_reference_pictures() {
+    let toml = "[[models]]\nname = \"r\"\nkind = \"video\"\n[models.video]\nmax_ref_images = 4\n";
+
+    assert_eq!(parse(toml).models[0].video.max_ref_images, 4);
 }
 
 #[test]

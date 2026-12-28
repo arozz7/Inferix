@@ -126,6 +126,13 @@ request_timeout_secs = 900
 # default_height = 480
 # max_pixels = 414720
 #
+# Reference pictures for video (`ref_images`): H3's Ref2VA diffusion model as a model of its
+# own. See the README for the whole entry; its limits differ in these lines:
+# [media.models.video]
+# image_input = false
+# end_image_input = false
+# max_ref_images = 4
+#
 # Ogg Theora (.ogv) video for Godot 4, converted from the WebM by ffmpeg (needs libtheora).
 # Set these under [media] above, then ask for "output_format": "ogv".
 # ffmpeg_path    = "C:/tools/ffmpeg/bin/ffmpeg.exe"

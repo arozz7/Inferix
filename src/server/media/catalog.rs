@@ -274,6 +274,7 @@ fn video_entry(model: &MediaModel, media: &MediaConfig) -> Value {
         "frame_offset": limits.frame_offset,
         "image_input": limits.image_input,
         "end_image_input": limits.end_image_input,
+        "max_ref_images": limits.max_ref_images,
         "max_pixels": limits.max_pixels,
         "default_size": format!("{}x{}", limits.default_width, limits.default_height),
         "default_frames": limits.default_frames,

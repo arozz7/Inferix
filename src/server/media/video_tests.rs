@@ -241,3 +241,77 @@ fn a_model_with_schedules_refuses_steps_it_has_none_for() {
     };
     assert!(message.contains("2 or 3"), "{message}");
 }
+
+/// H3 Ref2VA: up to two reference pictures, and no starting or end picture.
+fn reference_model() -> MediaConfig {
+    let mut config = h3();
+    let limits = &mut config.models[1].video;
+    limits.max_ref_images = 2;
+    limits.image_input = false;
+    limits.end_image_input = false;
+    config
+}
+
+fn refused_by(config: &MediaConfig, request: Value) -> String {
+    match prepare(request.to_string().as_bytes(), config, 7) {
+        Err(Rejected::Invalid(message)) => message,
+        other => panic!("request must be refused as invalid, got {other:?}"),
+    }
+}
+
+#[test]
+fn reference_pictures_are_kept_in_their_order() {
+    let request = json!({"prompt": "x", "ref_images": ["aGk=", "Ynll"]});
+
+    let job = prepare(request.to_string().as_bytes(), &reference_model(), 7).unwrap();
+
+    assert_eq!(job.ref_images, ["aGk=", "Ynll"]);
+}
+
+#[test]
+fn a_reference_model_also_works_from_the_prompt_alone() {
+    for request in [
+        json!({"prompt": "x"}),
+        json!({"prompt": "x", "ref_images": []}),
+    ] {
+        let job = prepare(request.to_string().as_bytes(), &reference_model(), 7).unwrap();
+        assert!(job.ref_images.is_empty());
+    }
+}
+
+#[test]
+fn reference_pictures_are_refused_for_a_model_that_takes_none() {
+    let message = refusal(json!({"prompt": "x", "ref_images": ["aGk="]}));
+
+    assert!(message.contains("does not take `ref_images`"), "{message}");
+}
+
+#[test]
+fn too_many_or_broken_reference_pictures_are_refused() {
+    let config = reference_model();
+
+    let many = refused_by(
+        &config,
+        json!({"prompt": "x", "ref_images": ["aGk=", "aGk=", "aGk="]}),
+    );
+    assert!(many.contains("at most 2"), "{many}");
+
+    let broken = refused_by(
+        &config,
+        json!({"prompt": "x", "ref_images": ["aGk=", "no!"]}),
+    );
+    assert!(broken.contains("ref_images[1]"), "{broken}");
+}
+
+#[test]
+fn reference_pictures_cannot_be_mixed_with_a_start_or_end_picture() {
+    let mut config = reference_model();
+    config.models[1].video.image_input = true;
+
+    let message = refused_by(
+        &config,
+        json!({"prompt": "x", "image": "aGk=", "ref_images": ["aGk="]}),
+    );
+
+    assert!(message.contains("cannot be combined"), "{message}");
+}
