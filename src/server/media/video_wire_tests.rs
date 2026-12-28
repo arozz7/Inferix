@@ -60,6 +60,16 @@ fn an_end_picture_is_sent_as_end_image() {
 }
 
 #[test]
+fn reference_pictures_are_sent_as_ref_images() {
+    let mut job = job(json!({"prompt": "x"}));
+    assert!(submit_body(&job).get("ref_images").is_none());
+
+    job.ref_images = vec!["aGk=".into(), "Ynll".into()];
+
+    assert_eq!(submit_body(&job)["ref_images"], json!(["aGk=", "Ynll"]));
+}
+
+#[test]
 fn only_plain_ids_are_accepted_for_a_url() {
     assert_eq!(job_id(&json!({"id": "a1-b_2"})), Some("a1-b_2"));
     assert_eq!(job_id(&json!({"id": "../v1/models"})), None);

@@ -79,6 +79,9 @@ pub(crate) fn submit_body(job: &VideoJob) -> Value {
     if let Some(image) = &job.end_image {
         body["end_image"] = json!(image);
     }
+    if !job.ref_images.is_empty() {
+        body["ref_images"] = json!(job.ref_images);
+    }
     body
 }
 

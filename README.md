@@ -1393,7 +1393,9 @@ curl -X POST http://127.0.0.1:7432/v1/video/jobs/vid_.../cancel
 
 - Request fields: `prompt`, `model`, `image` (a base64 starting picture; leave it out for a
   clip from the prompt alone), `end_image` (a base64 picture the clip should finish on; it needs
-  `image` too, so the clip runs from one picture to the other), `size` (`960x544`; sides in multiples of 32), `frames` (the
+  `image` too, so the clip runs from one picture to the other), `ref_images` (a list of
+  base64 pictures of who or what should appear; see
+  [Reference pictures](#reference-pictures-for-video)), `size` (`960x544`; sides in multiples of 32), `frames` (the
   counts depend on the model: 8k+1 for LTX, such as 25, 49, 97; 17k+5 for MiniMax H3, such
   as 56 or 124), `steps` (more is slower; see each model for what it takes), `seed` and `output_format` (`webm`, the default, or `ogv`; see
   [Ogg Theora for Godot](#ogg-theora-for-godot)). Frames per second and steps come from the
@@ -1505,6 +1507,42 @@ max_pixels     = 414720  # 864 x 480
   if a video model has `--audio-vae` and `ffmpeg_path` is not set.
 - `image_input = false` under `[media.models.video]` refuses starting pictures for a model, and
   `end_image_input = false` refuses end pictures.
+
+#### Reference pictures for video
+
+A character or prop can be shown to the model as pictures, so that it keeps its look in the
+clip. This needs MiniMax H3's **Ref2VA** diffusion model
+([GGUF](https://huggingface.co/leejet/MiniMax-H3-GGUF)) as a video model of its own; the
+text encoder and VAEs are the same as for the other H3 model:
+
+```toml
+[[media.models]]
+name = "minimax-h3-ref"
+kind = "video"
+args = ["--diffusion-model", "C:/models/minimax_h3_ref2va_pruned-Q4_K_M.gguf",
+        "--llm", "C:/models/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+        "--vae", "C:/models/minimax_h3_video_vae_fp16.safetensors",
+        "--audio-vae", "C:/models/minimax_h3_audio_vae_fp32.safetensors",
+        "--backend", "cuda0", "--offload-to-cpu", "--rng", "cpu", "--cfg-scale", "1"]
+[media.models.video]
+steps = 20
+frame_step = 17
+frame_offset = 5
+min_frames = 22
+default_frames = 124
+max_frames = 124
+default_width = 864
+default_height = 480
+max_pixels = 414720
+image_input = false
+end_image_input = false
+max_ref_images = 4
+```
+
+- Send `ref_images` and name them in the prompt as `<Picture 1>`, `<Picture 2>`, in the
+  order sent: "the robot from `<Picture 1>` carries the lantern from `<Picture 2>`".
+- `max_ref_images` is 0 (none taken) unless set. References cannot be combined with `image`
+  or `end_image`.
 - **Time and memory** on a 16 GB card with 128 GB of system RAM (Q4 files, about 34 GB): a
   5-second 864x480 clip took about 4.5 minutes and a 2-second 640x352 clip about 75 seconds,
   with a peak of 15.7 GB of video memory. The first clip also reads the files: about 2 extra
@@ -2351,7 +2389,7 @@ The worker's tests run without a GPU:
 - `type` is `image`, `video`, `video-upscale`, `voice-design`, `reflection-removal`, `background-removal`, `segment`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
-  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `end_image_input`, `max_pixels`,
+  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `end_image_input`, `max_ref_images`, `max_pixels`,
   `default_size`, `default_frames`, `fps`, `output_formats`, and `steps` with its `default`
   and either a `max` or the `choices`).
 - Only configured models are listed. The `voices` list

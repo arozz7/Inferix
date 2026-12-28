@@ -51,6 +51,9 @@ pub(super) struct VideoRequest {
     pub image: Option<String>,
     /// A picture the clip should end on, as base64. It needs a starting picture too.
     pub end_image: Option<String>,
+    /// Pictures of who or what should appear, as base64. The prompt names them
+    /// `<Picture 1>`, `<Picture 2>` and so on.
+    pub ref_images: Option<Vec<String>>,
     pub size: Option<String>,
     pub frames: Option<u32>,
     pub seed: Option<i64>,
@@ -69,6 +72,8 @@ pub(crate) struct VideoJob {
     pub image: Option<String>,
     /// The picture the clip ends on, as base64; checked like `image`.
     pub end_image: Option<String>,
+    /// Reference pictures in the prompt's order, checked like `image`. Often empty.
+    pub ref_images: Vec<String>,
     pub width: u32,
     pub height: u32,
     pub frames: u32,
@@ -126,6 +131,9 @@ pub(crate) fn prepare(
         }
         check_image("end_image", end)?;
     }
+    let ref_images = request.ref_images.unwrap_or_default();
+    let has_guide = request.image.is_some() || request.end_image.is_some();
+    check_references(&ref_images, has_guide, limits)?;
     let steps = request.steps.unwrap_or(limits.steps);
     check_steps(steps, limits)?;
     let format = parse_format(request.output_format.as_deref(), media)?;
@@ -134,6 +142,7 @@ pub(crate) fn prepare(
         prompt: request.prompt,
         image: request.image,
         end_image: request.end_image,
+        ref_images,
         width,
         height,
         frames,
@@ -217,6 +226,36 @@ fn check_steps(steps: u32, limits: &VideoLimits) -> Result<(), Rejected> {
         format!("{} or {last}", rest.join(", "))
     };
     Err(invalid(format!("`steps` must be {listed} for this model")))
+}
+
+/// Reference pictures: only as many as the model takes, and never with a starting or end
+/// picture, which `sd-server` cannot combine them with.
+fn check_references(
+    pictures: &[String],
+    has_guide: bool,
+    limits: &VideoLimits,
+) -> Result<(), Rejected> {
+    if pictures.is_empty() {
+        return Ok(());
+    }
+    let most = limits.max_ref_images;
+    if most == 0 {
+        return Err(invalid("this model does not take `ref_images`"));
+    }
+    if pictures.len() > most as usize {
+        return Err(invalid(format!(
+            "`ref_images` takes at most {most} pictures"
+        )));
+    }
+    if has_guide {
+        return Err(invalid(
+            "`ref_images` cannot be combined with `image` or `end_image`",
+        ));
+    }
+    pictures
+        .iter()
+        .enumerate()
+        .try_for_each(|(index, picture)| check_image(&format!("ref_images[{index}]"), picture))
 }
 
 fn check_image(field: &str, image: &str) -> Result<(), Rejected> {
