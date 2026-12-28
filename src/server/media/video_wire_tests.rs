@@ -2,7 +2,8 @@ use serde_json::{json, Value};
 
 use super::failure::Cause;
 use super::video::{prepare, VideoJob};
-use super::video_wire::{job_id, report, submit_body, JobState};
+use super::video_continue::Reference;
+use super::video_wire::{add_reference, job_id, report, submit_body, JobState};
 use crate::config::{MediaConfig, MediaKind, MediaModel};
 
 fn job(request: Value) -> VideoJob {
@@ -67,6 +68,23 @@ fn reference_pictures_are_sent_as_ref_images() {
     job.ref_images = vec!["aGk=".into(), "Ynll".into()];
 
     assert_eq!(submit_body(&job)["ref_images"], json!(["aGk=", "Ynll"]));
+}
+
+#[test]
+fn the_end_of_an_earlier_clip_is_sent_as_a_reference_video() {
+    let mut body = json!({});
+    let mut reference = Reference {
+        frames: vec!["MQ==".into(), "Mg==".into()],
+        audio: None,
+    };
+
+    add_reference(&mut body, &reference);
+    assert_eq!(body["ref_videos"], json!([["MQ==", "Mg=="]]));
+    assert!(body.get("ref_video_audios").is_none());
+
+    reference.audio = Some("d2F2".into());
+    add_reference(&mut body, &reference);
+    assert_eq!(body["ref_video_audios"], json!(["d2F2"]));
 }
 
 #[test]

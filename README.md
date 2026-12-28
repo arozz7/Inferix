@@ -1543,6 +1543,27 @@ max_ref_images = 4
   order sent: "the robot from `<Picture 1>` carries the lantern from `<Picture 2>`".
 - `max_ref_images` is 0 (none taken) unless set. References cannot be combined with `image`
   or `end_image`.
+
+#### Carrying on from a clip
+
+A reference model (`max_ref_images` above 0) can also make what comes after an earlier clip.
+It needs `ffmpeg_path`.
+
+```bash
+curl http://127.0.0.1:7432/v1/video/generations -H "Content-Type: application/json" \
+  -d '{"model": "minimax-h3-ref", "continue_job": "vid_...",
+       "prompt": "Continue <Video 1>: the robot stops by a lamp post and looks up."}'
+```
+
+- `continue_job` names a finished video job on this server; `continue_video` sends a WebM,
+  Ogg or MP4 clip as base64 instead.
+- `continue_frames` is how many of the clip's last frames the model is shown (with their
+  sound): 56 unless set, and a count the model's frame rule allows.
+- The reply is only the new part. Name the old clip `<Video 1>` in the prompt; `ref_images`
+  can be sent as well.
+- The new part follows the scene, characters and action, but it is **not frame-exact**: expect
+  a small jump where the two meet. A short cross-fade hides it.
+- A finished job is kept only for a while; keep the clip if you may continue it later.
 - **Time and memory** on a 16 GB card with 128 GB of system RAM (Q4 files, about 34 GB): a
   5-second 864x480 clip took about 4.5 minutes and a 2-second 640x352 clip about 75 seconds,
   with a peak of 15.7 GB of video memory. The first clip also reads the files: about 2 extra
@@ -2389,7 +2410,7 @@ The worker's tests run without a GPU:
 - `type` is `image`, `video`, `video-upscale`, `voice-design`, `reflection-removal`, `background-removal`, `segment`, `3d`, `similarity`, `upscale`, `music`, `stems`, `notes`, `tts` or `sfx`. An image model says whether it
   makes [tileable textures](#tileable-textures) and lists the [`loras`](#style-loras) it can
   use; the upscalers list their `scales` and `devices`, and Kandinsky its `creativity` range. A video model also lists its limits
-  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `end_image_input`, `max_ref_images`, `max_pixels`,
+  (`max_frames`, `min_frames`, `frame_step`, `frame_offset`, `image_input`, `end_image_input`, `max_ref_images`, `continue_clip`, `max_pixels`,
   `default_size`, `default_frames`, `fps`, `output_formats`, and `steps` with its `default`
   and either a `max` or the `choices`).
 - Only configured models are listed. The `voices` list

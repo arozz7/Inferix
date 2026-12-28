@@ -38,6 +38,11 @@ impl Folder {
         Ok(Self { path })
     }
 
+    /// Where the folder is, for a caller that names its own files.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     fn file(&self, name: &str) -> PathBuf {
         self.path.join(name)
     }

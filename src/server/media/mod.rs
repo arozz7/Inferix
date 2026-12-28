@@ -126,6 +126,9 @@ pub(crate) mod upscale_process;
 #[cfg(test)]
 mod upscale_tests;
 pub(crate) mod video;
+pub(crate) mod video_continue;
+#[cfg(test)]
+mod video_continue_tests;
 pub(crate) mod video_convert;
 #[cfg(test)]
 mod video_convert_tests;
