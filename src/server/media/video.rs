@@ -9,6 +9,7 @@ use base64::Engine;
 use serde::Deserialize;
 
 use super::images::{invalid, Rejected};
+use super::video_continue::{self, Continuation};
 use crate::config::{MediaConfig, MediaModel, VideoLimits};
 
 /// The file format of a clip.
@@ -54,6 +55,12 @@ pub(super) struct VideoRequest {
     /// Pictures of who or what should appear, as base64. The prompt names them
     /// `<Picture 1>`, `<Picture 2>` and so on.
     pub ref_images: Option<Vec<String>>,
+    /// A finished video job whose clip this one carries on from.
+    pub continue_job: Option<String>,
+    /// The clip to carry on from, as base64, instead of a job id.
+    pub continue_video: Option<String>,
+    /// How many of that clip's last frames the model is shown.
+    pub continue_frames: Option<u32>,
     pub size: Option<String>,
     pub frames: Option<u32>,
     pub seed: Option<i64>,
@@ -74,6 +81,8 @@ pub(crate) struct VideoJob {
     pub end_image: Option<String>,
     /// Reference pictures in the prompt's order, checked like `image`. Often empty.
     pub ref_images: Vec<String>,
+    /// The clip to carry on from, if any.
+    pub continuation: Option<Continuation>,
     pub width: u32,
     pub height: u32,
     pub frames: u32,
@@ -134,6 +143,18 @@ pub(crate) fn prepare(
     let ref_images = request.ref_images.unwrap_or_default();
     let has_guide = request.image.is_some() || request.end_image.is_some();
     check_references(&ref_images, has_guide, limits)?;
+    let continuation = video_continue::check(
+        request.continue_job,
+        request.continue_video.as_deref(),
+        request.continue_frames,
+        limits,
+        media.ffmpeg_path.is_some(),
+    )?;
+    if continuation.is_some() && has_guide {
+        return Err(invalid(
+            "a continued clip cannot take `image` or `end_image`",
+        ));
+    }
     let steps = request.steps.unwrap_or(limits.steps);
     check_steps(steps, limits)?;
     let format = parse_format(request.output_format.as_deref(), media)?;
@@ -143,6 +164,7 @@ pub(crate) fn prepare(
         image: request.image,
         end_image: request.end_image,
         ref_images,
+        continuation,
         width,
         height,
         frames,

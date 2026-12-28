@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::failure::{classify, Cause};
 use super::video::VideoJob;
+use super::video_continue::Reference;
 
 /// Where a job stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +84,14 @@ pub(crate) fn submit_body(job: &VideoJob) -> Value {
         body["ref_images"] = json!(job.ref_images);
     }
     body
+}
+
+/// Add the end of an earlier clip to a body, as `sd-server`'s reference video.
+pub(crate) fn add_reference(body: &mut Value, reference: &Reference) {
+    body["ref_videos"] = json!([reference.frames]);
+    if let Some(audio) = &reference.audio {
+        body["ref_video_audios"] = json!([audio]);
+    }
 }
 
 /// A job id that is safe to put in a URL: `sd-server`'s are letters, digits and dashes.

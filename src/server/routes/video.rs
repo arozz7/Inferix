@@ -19,10 +19,11 @@ use crate::server::media::failure::reason;
 use crate::server::media::images::Rejected;
 use crate::server::media::jobs::{CancelOutcome, JobInfo};
 use crate::server::media::video::{self, VideoFormat, VideoJob};
+use crate::server::media::video_continue::{self, Source};
 use crate::server::media::video_convert::{in_format, Ffmpeg};
 use crate::server::media::video_jobs::VideoDetails;
 use crate::server::media::video_run::{drive, Ended, Timing};
-use crate::server::media::video_wire::{submit_body, JobState};
+use crate::server::media::video_wire::{add_reference, submit_body, JobState};
 use crate::server::AppState;
 
 /// How often a running job is asked how far it has got.
@@ -32,7 +33,7 @@ const WHAT: &str = "video generation";
 
 /// `POST /v1/video/generations`
 pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
-    let job = match video::prepare(&body, &state.base_config.media, random_seed()) {
+    let mut job = match video::prepare(&body, &state.base_config.media, random_seed()) {
         Ok(job) => job,
         Err(Rejected::NotConfigured) => {
             return error(
@@ -45,6 +46,14 @@ pub async fn create(State(state): State<AppState>, body: Bytes) -> Response {
             return error(StatusCode::BAD_REQUEST, "invalid_request_error", &message)
         }
     };
+    // Taken now: the clip may be gone by the time the GPU is free.
+    if let Some(continuation) = &mut job.continuation {
+        if let Err((status, message)) =
+            video_continue::resolve(&mut continuation.source, &state.video_jobs)
+        {
+            return error(status, "invalid_request_error", &message);
+        }
+    }
     let Ok((id, cancel)) = state.video_jobs.create((&job).into(), unix_now()) else {
         return error(
             StatusCode::TOO_MANY_REQUESTS,
@@ -170,8 +179,17 @@ async fn run(state: AppState, id: String, job: VideoJob, cancel: Arc<AtomicBool>
         poll_every: POLL_EVERY,
         give_up_after: Duration::from_secs(media.request_timeout_secs),
     };
-    let body = submit_body(&job);
+    let mut body = submit_body(&job);
     let jobs = Arc::clone(&state.video_jobs);
+    // Off the GPU: the earlier clip is taken apart before the card is asked for.
+    match read_earlier(&state, &id, &job, &cancel, &mut body).await {
+        Ok(true) => {}
+        Ok(false) => return jobs.finish(&id, JobState::Cancelled, None, None),
+        Err(error) => {
+            tracing::error!(job = %id, error = %format!("{error:#}"), "video job failed");
+            return jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
+        }
+    }
     let outcome = state
         .gpu
         .run(&state, &job.model, |process| {
@@ -205,6 +223,40 @@ async fn run(state: AppState, id: String, job: VideoJob, cancel: Arc<AtomicBool>
             jobs.finish(&id, JobState::Failed, None, Some(reason(&error, WHAT)));
         }
     }
+}
+
+/// Put the end of the clip being continued into `body`. `false` if the job was cancelled.
+async fn read_earlier(
+    state: &AppState,
+    id: &str,
+    job: &VideoJob,
+    cancel: &AtomicBool,
+    body: &mut Value,
+) -> anyhow::Result<bool> {
+    let Some(continuation) = &job.continuation else {
+        return Ok(true);
+    };
+    let Source::Upload(clip) = &continuation.source else {
+        anyhow::bail!("the clip to continue was not looked up");
+    };
+    let Some(ffmpeg) = &state.base_config.media.ffmpeg_path else {
+        anyhow::bail!("continuing a clip needs ffmpeg_path");
+    };
+    state
+        .video_jobs
+        .progress(id, Some(json!({"stage": "reading the earlier clip"})));
+    let reference = video_continue::extract(
+        ffmpeg,
+        clip,
+        continuation.frames,
+        &job.model.video,
+        (job.width, job.height),
+        cancel,
+    )
+    .await?;
+    Ok(reference
+        .map(|reference| add_reference(body, &reference))
+        .is_some())
 }
 
 #[cfg(test)]
