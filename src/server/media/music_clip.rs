@@ -60,6 +60,9 @@ pub(crate) enum Mode {
     Add,
     /// A whole accompaniment for a single track, such as a voice or one instrument.
     Accompany,
+    /// A guide track played again as a real instrument: `/v1/audio/perform`, not a `mode`.
+    #[serde(skip_deserializing)]
+    Perform,
 }
 
 impl Mode {
@@ -83,12 +86,18 @@ impl Mode {
             Self::Merge => "merge",
             Self::Add => "add",
             Self::Accompany => "accompany",
+            Self::Perform => "perform",
         }
     }
 
     fn clips(self) -> std::ops::RangeInclusive<usize> {
         match self {
-            Self::Extend | Self::Replace | Self::Match | Self::Add | Self::Accompany => 1..=1,
+            Self::Extend
+            | Self::Replace
+            | Self::Match
+            | Self::Add
+            | Self::Accompany
+            | Self::Perform => 1..=1,
             Self::Restyle => 1..=2,
             Self::Merge => 2..=2,
         }
@@ -108,6 +117,8 @@ pub(crate) enum Task {
     Layer { instrument: &'static str },
     /// Write a whole accompaniment, played by `parts`, for the source.
     Accompany { parts: Vec<&'static str> },
+    /// Render the source again starting from it: the higher `noise` is, the more is kept.
+    Perform { noise: f64 },
 }
 
 /// The clips of a job, in the roles ACE-Step has for them.
@@ -179,6 +190,7 @@ pub(crate) fn plan(options: &ClipOptions, clips: Vec<Pcm>) -> Result<Plan, Strin
     let second = clips.next();
     let length = seconds_of(&first);
     let (task, source, reference, seconds) = match (mode, second) {
+        (Mode::Perform, _) => return Err("use /v1/audio/perform".into()),
         (Mode::Extend, _) => {
             let (task, total) = extension(length, options.duration)?;
             (task, Some(first), None, Some(total))

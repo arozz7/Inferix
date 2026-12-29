@@ -11,6 +11,7 @@ use tokio::process::Command;
 
 use super::kokoro_voices::offered;
 use super::music_clip::{Mode, MAX_SECONDS};
+use super::music_perform;
 use super::music_planner;
 use super::music_styles;
 use super::notes_patch::{MAX_BEND, MAX_BENDS, MAX_NOTES, MAX_TRACKS};
@@ -170,6 +171,8 @@ pub(crate) fn build(
             "license": engine.license(), "commercial_use": engine.commercial_use(),
             "min_seconds": seconds.start(), "max_seconds": seconds.end(),
             "lyrics": engine.takes_lyrics(), "output_formats": formats,
+            // Whether `/v1/audio/perform` plays a guide track with this model.
+            "perform": engine == Engine::AceXl && music_perform::is_offered(media),
             "modes": engine.modes(media).iter().map(|mode| mode.name()).collect::<Vec<_>>(),
             "max_loop_seconds": engine.loop_seconds(media).map(|range| *range.end()),
             "styles": music_styles::listing(),
