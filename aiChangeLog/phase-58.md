@@ -16,10 +16,10 @@ bass usable.
 - `docs/model-registry.md`: the BF16 base tested and not kept.
 
 ## Behaviour
-No code changes. Inferix still sends guidance 4.0 for these tasks; the guidance-7 renders were the
-ones listened to, and guidance 4 measured much the same (not listened to).
+No code changes. Inferix still sends guidance 4.0 for these tasks. The user listened to guidance 4 and 7 on real
+music: both fine, with slight differences in tone.
 
 ## Assumptions and risks
-- Whether the part names change what is heard on real music, and whether guidance 4 sounds as good
-  as 7, are not established.
+- Part names change the output on real music. Listened: rhythm sets good, `strings` sets unreliable (five of
+  five renders garbled or thin); one stem and a few seeds only, so other inputs may differ.
 - A lone voice is not detected or refused by Inferix; only the docs say so.

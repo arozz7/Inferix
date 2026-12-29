@@ -61,7 +61,7 @@ model_idle_timeout_secs = 1800   # idle time before a client may switch models
 # default_models = ["big-with-drafter", "small"]
 
 [kv_cache]
-type_k   = "f16"   # f32 | f16 | bf16 | q8_0 | q4_0 | q4_1 | iq4_nl | q5_0 | q5_1
+type_k   = "f16"   # f32 | f16 | bf16 | q8_0 | q4_0 | q4_1 | iq4_nl | q5_0 | q5_1 (avoid q4_0: it can damage answers)
 type_v   = "f16"
 strategy = "llama_native"
 # memory_budget_mb = 8192   # host RAM for the prompt cache (--cache-ram)

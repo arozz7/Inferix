@@ -195,10 +195,43 @@ listened to the Python drums ("good") and bass ("a little choppy, may be the bas
 C++ drums, bass and `complete` of the "other" stem (drums and bass added): "usable". The C++ bass
 file measures as sub-bass only (centroid 8 Hz); it was called usable by ear, so the measure is
 misleading here. With guidance 4.0, which is what Inferix sends, the same inputs measured much like
-guidance 7 (drums 874 Hz, 4.0%); the guidance-4 files have not been listened to.
+guidance 7 (drums 874 Hz, 4.0%), and the user listened to both sets: "both appear fine", with slight
+differences in tone. So the guidance Inferix sends is kept.
 
 So the rule for apps: give `add` and `accompany` real music (a mix with a gap, or a stem of
 instruments), not a lone voice. A lone voice comes back with nothing added or as noise.
 
+## Part names on real music (phase 58)
+The techno "other" stem (instruments, no drums, 20 s) as the clip, `complete`, base model, 50 steps,
+guidance 4.0, seed 5, `acestep.cpp` direct. Share of the output's energy by band (below 100 Hz,
+100-250, 250-1k, 1-4k, 4-8k, above 8k), and level:
+- `drums | bass`: 46.3, 33.7, 13.6, 1.4, 1.3, 3.7 (rms 0.122)
+- `drums | bass | guitar | keyboard`: 62.4, 26.0, 7.8, 1.4, 0.9, 1.5 (0.152)
+- `strings | synth`: 37.7, 19.8, 37.8, 3.8, 0.2, 0.7 (0.125)
+- `brass | woodwinds`: 14.1, 16.5, 64.4, 4.4, 0.2, 0.3 (0.114)
+So on real music the names **do** steer the result: the rhythm sets are low-heavy, strings and synth
+sit higher, and brass and woodwinds have most of their energy at 250 Hz to 1 kHz. This reverses the
+phase 56 reading, which came from the lone voice.
+
+Listened to (the user): the sets with drums and bass sounded fine, `brass | woodwinds` mostly fine, but
+**`strings | synth` had an issue**. Four more renders of the same stem: seed 1 gave one thin string
+sound around the 14 s mark; seed 2 was acceptable with a strange, over-loud overtone; seed 3 was
+garbled; `strings | woodwinds` (seed 5) had partly decent sound with garbled sound over it. Seeds 1
+and 2 were also far quieter (rms 0.031 and 0.044 against about 0.13). So sets that include `strings`
+were unreliable in five renders out of five; the rhythm sets were not.
+
+## Style tempos again: lofi, hip-hop, techno (phase 58 session)
+Style only, no `bpm`, 24 s, seeds 1 to 3, through Inferix, onset-repeat strength (0 to 1) at half,
+equal and double the style's tempo, and the tempo at the strongest repeat between 60 and 200 BPM.
+- lofi (80): strongest at 80.0 in all three seeds; repeat at 40 BPM 0.79, 0.90, 0.85 (the two-beat
+  repeat), at 80 0.32, 0.49, 0.69, at 160 0.16, -0.04, 0.10. No sign of double time.
+- hip-hop (90): 90.0, 90.5 and 177.5 (about double of 90, which is the same beat read at twice the rate).
+- techno (132): strongest at 66.5 to 67 in all three seeds, half of 132; the repeat at 132 itself was
+  0.67, 0.44 and 0.91, so the tempo is there.
+This measure favours the two-beat repeat, so it cannot tell a tempo from its half or double. What it
+shows is that nothing contradicts the style tempos, and that the earlier "lofi and hip-hop read double"
+was the estimator's 88 to 176 search range, not the music. Not listened to; ambient still has no beat to
+measure.
+
 ## Next (needs approval)
-Retest the part names of `accompany` on real music, and check the style tempos with `bpm`.
+Listen to the part-name files and the style tempos.

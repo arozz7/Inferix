@@ -49,6 +49,8 @@ pub(crate) mod music;
 pub(crate) mod music_clip;
 #[cfg(test)]
 mod music_clip_tests;
+#[cfg(test)]
+mod music_guidance_tests;
 pub(crate) mod music_loop;
 #[cfg(test)]
 mod music_loop_tests;
