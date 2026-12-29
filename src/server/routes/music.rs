@@ -24,8 +24,10 @@ use crate::server::media::media_process::music_holder;
 use crate::server::media::music::{prepare, prepare_with_clips, Engine, Format, MusicJob};
 use crate::server::media::music_loop;
 use crate::server::media::music_meta::Meta;
+use crate::server::media::music_perform::{self, Performance};
 use crate::server::media::music_planner::Planner;
 use crate::server::media::music_process::{self, Made};
+use crate::server::media::music_upload::decode;
 use crate::server::media::music_wav::{self, Finish};
 use crate::server::media::video_convert::Ffmpeg;
 use crate::server::media::video_wire::JobState;
@@ -52,6 +54,7 @@ pub(crate) struct MusicDetails {
     guidance: Option<f64>,
     style: Option<&'static str>,
     finish: Finish,
+    perform: Option<Performance>,
 }
 
 /// `POST /v1/audio/music`: JSON, or a multipart form when there are clips to work from.
@@ -89,6 +92,56 @@ pub async fn create(State(state): State<AppState>, request: Request) -> Response
             return error(StatusCode::BAD_REQUEST, "invalid_request_error", &message)
         }
     };
+    start(state, job)
+}
+
+/// `POST /v1/audio/perform`: a guide track, played again as a real instrument. The job is a
+/// music job, followed and fetched at `/v1/audio/music/jobs/:id`.
+pub async fn perform(State(state): State<AppState>, request: Request) -> Response {
+    let body = match Bytes::from_request(request, &()).await {
+        Ok(body) => body,
+        Err(rejection) => return rejection.into_response(),
+    };
+    // A guide of ten minutes is a moment's arithmetic, but not one for the async threads.
+    let config = Arc::clone(&state.base_config);
+    let seed = random_seed();
+    let checked =
+        tokio::task::spawn_blocking(move || music_perform::check(&body, &config.media, seed)).await;
+    let Ok(checked) = checked else {
+        return error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "api_error",
+            "the guide could not be checked",
+        );
+    };
+    let checked = match checked {
+        Ok(checked) => checked,
+        Err(Rejected::NotConfigured) => {
+            return error(
+                StatusCode::NOT_FOUND,
+                "invalid_request_error",
+                "playing a guide needs `ace-step-xl` and ffmpeg, which are not set up here",
+            )
+        }
+        Err(Rejected::Invalid(message)) => {
+            return error(StatusCode::BAD_REQUEST, "invalid_request_error", &message)
+        }
+    };
+    let Some(ffmpeg) = Ffmpeg::from_config(&state.base_config.media) else {
+        return error(
+            StatusCode::NOT_FOUND,
+            "invalid_request_error",
+            "ffmpeg is not set up",
+        );
+    };
+    match decode(&ffmpeg, checked.guide.clone()).await {
+        Ok(decoded) => start(state, checked.into_job(decoded)),
+        Err(message) => error(StatusCode::BAD_REQUEST, "invalid_request_error", &message),
+    }
+}
+
+/// Queue a checked job and tell the client where to follow it.
+fn start(state: AppState, job: MusicJob) -> Response {
     let details = MusicDetails {
         engine: job.engine,
         seed: job.seed,
@@ -101,6 +154,7 @@ pub async fn create(State(state): State<AppState>, request: Request) -> Response
         guidance: job.guidance,
         style: job.style,
         finish: job.finish,
+        perform: job.perform,
     };
     let Ok((id, cancel)) = state.music_jobs.create(details, unix_now()) else {
         return error(
@@ -209,6 +263,9 @@ fn describe(info: &JobInfo<MusicDetails>) -> Value {
         "format": details.format.name(),
         "loop": details.loops,
         "mode": details.mode,
+        // Set for a guide played again.
+        "strength": details.perform.map(|perform| perform.strength),
+        "sample_rate": details.perform.map(|perform| perform.fit.rate),
         "bpm": details.meta.bpm,
         "time_signature": details.meta.time_signature,
         "keyscale": details.meta.keyscale,
@@ -248,6 +305,7 @@ async fn make(state: &AppState, id: &str, job: MusicJob, cancel: &Arc<AtomicBool
         return Ok(Made::Cancelled);
     }
     jobs.progress(id, Some(json!({"stage": "waiting for the GPU"})));
+    let perform = job.perform;
     let made = match job.engine {
         Engine::StableAudio => with_sound_worker(state, id, &job, cancel).await?,
         _ => as_program(state, id, job.clone(), cancel).await?,
@@ -272,6 +330,15 @@ async fn make(state: &AppState, id: &str, job: MusicJob, cancel: &Arc<AtomicBool
             Made::Track(done.await?.map_err(anyhow::Error::msg)?.into())
         }
         made => made,
+    };
+    let made = match (made, perform) {
+        (Made::Track(wav), Some(performance)) => {
+            jobs.progress(id, Some(json!({"stage": "fitting it to the guide"})));
+            let ffmpeg =
+                Ffmpeg::from_config(&state.base_config.media).context("ffmpeg is not set up")?;
+            Made::Track(music_perform::deliver(&ffmpeg, wav, performance.fit).await?)
+        }
+        (made, _) => made,
     };
     match (made, job.format) {
         (Made::Track(wav), Format::Ogg) => {
@@ -372,6 +439,7 @@ mod tests {
                 planner: Planner::default(),
                 guidance: None,
                 finish: Finish::default(),
+                perform: None,
             },
         }
     }

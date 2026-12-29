@@ -9,6 +9,7 @@ use super::music_clip::{self, ClipOptions, ClipWork, Mode};
 use super::music_loop::Pcm;
 use super::music_loop::EXTRA_SECONDS;
 use super::music_meta::Meta;
+use super::music_perform::Performance;
 use super::music_planner::Planner;
 use super::music_styles;
 use super::music_wav::{Depth, Finish};
@@ -204,6 +205,8 @@ pub(crate) struct MusicJob {
     pub style: Option<&'static str>,
     /// The bit depth and peak level of the file that is delivered.
     pub finish: Finish,
+    /// Set when the track is a guide played again, and so must be fitted to it.
+    pub perform: Option<Performance>,
 }
 
 impl MusicJob {
@@ -457,6 +460,7 @@ pub(crate) fn prepare_with_clips(
         guidance,
         style: style.map(|style| style.name),
         finish,
+        perform: None,
     })
 }
 

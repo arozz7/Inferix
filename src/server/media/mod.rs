@@ -55,6 +55,9 @@ mod music_loop_tests;
 pub(crate) mod music_meta;
 #[cfg(test)]
 mod music_meta_tests;
+pub(crate) mod music_perform;
+#[cfg(test)]
+mod music_perform_tests;
 pub(crate) mod music_planner;
 #[cfg(test)]
 mod music_planner_tests;

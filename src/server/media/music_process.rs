@@ -96,6 +96,9 @@ pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
         Task::Cover { strength } => json!({
             "task_type": "cover", "audio_cover_strength": strength,
         }),
+        Task::Perform { noise } => json!({
+            "task_type": "cover", "audio_cover_strength": 1.0, "cover_noise_strength": noise,
+        }),
         // The guidance matters: without it the base model hands the clip back unchanged.
         Task::Layer { instrument } => json!({
             "task_type": "lego", "track": instrument,
@@ -109,6 +112,10 @@ pub(super) fn request_for_clip(job: &MusicJob, task: &Task) -> Option<Value> {
     request["caption"] = json!(job.prompt);
     request["lyrics"] = json!("[Instrumental]");
     request["seed"] = json!(job.seed);
+    // Only a performance fixes these for a clip: they describe the guide.
+    if matches!(task, Task::Perform { .. }) {
+        job.meta.add_to(&mut request);
+    }
     Some(request)
 }
 
@@ -186,9 +193,9 @@ impl Run<'_> {
             composition["guidance_scale"] = json!(job.guidance.unwrap_or(ace.guidance));
             composition["shift"] = json!(1.0);
         }
-        // A track that is to be finished is rendered in floating point, so nothing is lost on
-        // the way; a loop is cut from that too.
-        let float = job.finish.is_needed();
+        // A track that is to be finished or fitted to a guide is rendered in floating point, so
+        // nothing is lost on the way; a loop is cut from that too.
+        let float = job.finish.is_needed() || job.perform.is_some();
         composition["output_format"] = json!(if float { "wav32" } else { "wav16" });
         write_json(&composed, &composition).await?;
 

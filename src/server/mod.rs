@@ -83,6 +83,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 use tokio::sync::RwLock;
@@ -360,6 +361,13 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/v1/audio/sfx", post(routes::sfx::create))
         .route("/v1/audio/music", post(routes::music::create))
+        .route(
+            "/v1/audio/perform",
+            // A guide arrives as base64 in JSON: a long stem is well past the usual limit.
+            post(routes::music::perform).layer(DefaultBodyLimit::max(
+                media::music_perform::MAX_REQUEST_BYTES,
+            )),
+        )
         .route("/v1/audio/music/jobs/:id", get(routes::music::status))
         .route(
             "/v1/audio/music/jobs/:id/content",

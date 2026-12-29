@@ -480,6 +480,7 @@ There is no request time limit: reading a very long prompt can take minutes.
 | `POST` | `/v1/audio/midi` | The notes in a melody or bass line, as JSON or a MIDI file (see [Note-by-note editing](#note-by-note-editing)) |
 | `POST` | `/v1/audio/notes` | A recording with some of its bars replaced by edited notes, or notes (drum kits too) played over silence with no recording (see [Note-by-note editing](#note-by-note-editing)) |
 | `GET` | `/v1/audio/notes/instruments` | Every `instrument` that can be sent: the 128 General MIDI programs (with group and short name), the drum kits and the drum pitch range |
+| `POST` | `/v1/audio/perform` | Play a guide WAV again as a real instrument, as a music job (202); see [Playing a guide](#playing-a-guide-as-a-real-instrument) |
 | `POST` | `/v1/audio/music` | Start a music job: a track, a song with lyrics or a seamless loop (202); follow it at `/v1/audio/music/jobs/{id}`, fetch the WAV or Ogg at `.../content`, stop it at `.../cancel` (see [Music](#music)) |
 
 All use the same API key rules as the rest ([Network Access](#network-access)). Each
@@ -1900,6 +1901,38 @@ curl -X POST http://127.0.0.1:7432/v1/audio/music/jobs/music_.../cancel
 | `peak_dbfs` | none | Turn a track down so its highest sample is at most this many dB below full scale, from `-24` to `0`. See [File quality](#file-quality) |
 | `format` | `wav` | `wav`, or `ogg` (Ogg Vorbis, what Godot streams; needs `ffmpeg_path`) |
 | `loop` | `false` | `true` makes a seamless loop of `duration_seconds`. See below |
+
+### Playing a guide as a real instrument
+
+`POST /v1/audio/perform` takes a plain rendering of your own notes (the guide) and plays the
+same part again as a real instrument, with ACE-Step XL. The result has the guide's length,
+sample rate, channels and level (a little quieter if matching it would clip), so stems made one
+at a time still line up. It needs
+`ace-step-xl` and `ffmpeg`; `/v1/media/models` marks that model with `"perform": true`.
+
+The body is JSON. The reply is a music job: follow it, fetch the WAV and cancel it at
+`/v1/audio/music/jobs/{id}`, as above.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `guide_wav_base64` | required | The guide: a mono or stereo WAV (16 or 24-bit, or 32-bit float), 8 to 192 kHz, 0.1 to 599 seconds |
+| `instrument_prompt` | required | What should play it, up to 500 characters: `solo cello, expressive bowed performance, unaccompanied` |
+| `strength` | `0` | `0` keeps closest to the guide, `1` plays most freely. There are four levels: 0 to 0.2, 0.3 to 0.5, 0.6 to 0.8 and 0.9 to 1 |
+| `bpm`, `keyscale` | none | The guide's tempo and key, if you know them |
+| `seed` | random | Returned with the job |
+| `model` | `ace-step-xl` | The only one |
+
+A request may be up to 256 MB, which holds the full length in 16 or 24-bit and about 9 minutes
+of 32-bit float stereo.
+
+What to expect, from a trial on rendered guides:
+
+* Chords on guitar kept their timing and notes at every strength.
+* A fast bass line drifted by up to 0.3 s above `strength` 0: send 0 for bass.
+* A slow solo line was harder to measure. Its note starts came out soft, some tens of
+  milliseconds from the guide's.
+
+Listen before you rely on a part. The result is always 16-bit.
 
 ### Planner and temperature
 
