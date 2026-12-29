@@ -21,8 +21,11 @@ the starting picture.
 `end_image_input = false`. Without it nothing changes.
 
 ## Assumptions and risks
-- Not yet run on the GPU: the tests cover the request and the body sent to `sd-server`, not a
-  rendered clip. `sd-server` is documented to take `end_image`, and a model that cannot use it
-  would ignore it, so set `end_image_input = false` for such a model.
+- Run on the GPU on 2026-12-28: `ltx-2.5`, `minimax-h3` and `minimax-h3-fast` each rendered the
+  same start picture, prompt and seed with and without `end_image`. With it, the last frame showed
+  the end picture's subject; without it, it did not. One seed and one pair of pictures. Between two
+  unrelated pictures the `ltx-2.5` clip had a badly smeared middle frame.
+- `sd-server` ignores `end_image` on a model that cannot use it, so set
+  `end_image_input = false` for such a model.
 - An end picture is required to come with a start picture, as `sd-cli`'s first/last-frame mode
   requires both.

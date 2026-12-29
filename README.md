@@ -267,6 +267,9 @@ Full `config.toml` settings:
 | `strategy` | `llama_native` | Only `llama_native` is supported |
 | `memory_budget_mb` | llama-server default | Host RAM for the prompt cache (`--cache-ram`) |
 
+Keep the default `f16` unless memory is short. `q4_0` is reported to badly damage the answers of
+some models, mostly through `type_k`; if you need a smaller cache, try `q8_0` first.
+
 **`[logging]`**
 
 | Setting | Default | Description |
@@ -2091,8 +2094,9 @@ original under it.
 `instrument` chooses the parts, for example `strings, synth` or `drums, bass`; names are the same as
 for `add`, repeated names count once, and two to six are needed because with **one** part the model
 returns the clip nearly unchanged (measured on the sung clip: the clip at 0.94, new parts at 0.017).
-Whether the names change what you hear has **not** been checked on real music (the earlier
-comparison used the lone voice that does not work), so treat them as a hint. Details in
+On real music the names changed the sound a lot (rhythm parts gave low-heavy output, brass and
+woodwinds mid-range). Listening: drums and bass sets were good; sets with `strings` were garbled or
+thin in five renders out of five, so prefer rhythm parts and check the others by ear. Details in
 `docs/music-tempo-test.md`. `add` writes one named instrument; `accompany` writes several.
 
 ```bash
