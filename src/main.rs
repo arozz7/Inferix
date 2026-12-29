@@ -9,6 +9,7 @@ mod kv_cache;
 mod log_files;
 mod metrics;
 mod model;
+mod process_group;
 mod server;
 mod tui;
 
@@ -150,6 +151,12 @@ async fn run_command(command: Command, mut config: AppConfig) -> Result<()> {
         Command::Serve(args) => {
             let overrides = serve_overrides(&args)?;
             config.apply_cli_overrides(&overrides);
+            if let Err(error) = process_group::end_children_with_us() {
+                tracing::warn!(
+                    error = %format!("{error:#}"),
+                    "programs we start may be left running if Inferix is closed abruptly"
+                );
+            }
             cmd_serve(config).await
         }
         Command::Run(args) => {

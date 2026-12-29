@@ -200,6 +200,11 @@ Only one Inferix can run at a time. Stop it before rebuilding: Windows cannot
 replace a running program. If it stops during startup, the reason is printed in
 its window and written to the log file.
 
+On Windows, the programs Inferix starts (`llama-server`, `sd-server` and the workers)
+end with it, also when you close its window or end it from the Task Manager. Elsewhere,
+stop Inferix with Ctrl+C; a program left behind still holds its port, and Inferix
+names the port when it cannot start.
+
 ### Other commands
 
 ```sh
