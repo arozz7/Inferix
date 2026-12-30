@@ -49,7 +49,7 @@ Phase logs are in [`aiChangeLog/`](aiChangeLog/); the full plan is in [`docs/pla
 - Image editing (`/v1/images/edits`): references, `strength`, `rotate`
 - Masked edits: change one area of a picture, every pixel outside it unchanged
 - Select things in a picture (`/v1/images/segment`): by name ("the knight's helmet"), by box or by click, with SAM 3, giving a mask ready for masked edits
-- Upscaling (`/v1/images/upscale`) with Real-ESRGAN on the CPU or the GPU, or with Kandinsky ImageSR for real detail in photographs, keeping transparency
+- Upscaling (`/v1/images/upscale`) with Real-ESRGAN on the CPU or the GPU, or with Kandinsky ImageSR for real detail in photographs, or with WinkyUpscaler on the CPU, keeping transparency
 - Reflection removal (`/v1/images/reflection-removal`): glass and window reflections taken out of a photograph, with WindowSeat
 - Style LoRAs by name, per request
 - 3D models from a picture or a prompt (`/v1/3d/generations`): textured `.glb` props for Godot, with TRELLIS.2 or TripoSR
@@ -1053,6 +1053,47 @@ model_dir = "/path/to/imagesr-bf16"
 ```
 
 It also needs an image model to be set up, as it takes the GPU the way an image job does.
+
+### WinkyUpscaler
+
+`-F model=winky-fast` or `winky-detailed` uses [WinkyUpscaler 2](https://github.com/zyromay/WinkyUpscaler-2)
+(Apache-2.0), two small networks that run on the processor, so the loaded chat model stays where
+it is.
+
+```bash
+curl http://127.0.0.1:7432/v1/images/upscale -F image=@photo.png -F model=winky-fast -F scale=4
+```
+
+- A 512 pixel picture at 4x takes about 3 seconds (`winky-fast`) or 6 seconds (`winky-detailed`),
+  including starting the program, on a desktop processor; a 1536 pixel picture at 4x took about
+  13 seconds with `winky-fast`.
+- It runs on the CPU only. `scale` is 2 or 4 (2x is the 4x picture made smaller), and the picture
+  may be up to about 1536x1536. Transparency is kept.
+- In our few tests on generated pictures it was softer than Kandinsky and kept more texture than
+  the anime model above. Photographs and flat artwork were not compared.
+
+Set up once. The CPU build of PyTorch is enough:
+
+```bash
+git clone https://github.com/zyromay/WinkyUpscaler-2.git winky
+git -C winky checkout 8bde208a7184d18a4b571cb0e17b61f518d57535    # what this was tested with
+python -m venv winky-venv
+winky-venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+winky-venv/bin/pip install safetensors numpy pillow                 # Windows: winky-venv\Scripts\pip
+```
+
+```toml
+[media.upscale.winky]
+python   = "path/to/winky-venv/bin/python"
+code_dir = "path/to/winky"
+```
+
+The weights come with the checkout, in `weights/`:
+
+| File | SHA-256 |
+|---|---|
+| `WinkyUpscaler2-Detailed_x4.safetensors` | `fca51d75519d6b6650bdc26cc549805d29e6c6a1a63ad9909a53a052c814b231` |
+| `WinkyUpscaler2-Fast_x4.safetensors` | `880dd0468dc697d01b96ba21b0956f4e19c5cf4b700640b698bdfc35bb89689f` |
 
 ## Reflection removal
 

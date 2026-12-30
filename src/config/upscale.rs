@@ -1,5 +1,6 @@
 //! `[media.upscale]`: larger pictures, with Real-ESRGAN through `sd-cli`, and with Kandinsky
-//! ImageSR through its own Python program (`[media.upscale.kandinsky]`).
+//! ImageSR through its own Python program (`[media.upscale.kandinsky]`), and with
+//! WinkyUpscaler 2 on the processor (`[media.upscale.winky]`).
 
 use std::path::PathBuf;
 
@@ -17,6 +18,8 @@ pub struct UpscaleConfig {
     pub timeout_secs: u64,
     /// Kandinsky ImageSR 2.0 (`[media.upscale.kandinsky]`).
     pub kandinsky: KandinskyConfig,
+    /// WinkyUpscaler 2 (`[media.upscale.winky]`).
+    pub winky: WinkyConfig,
 }
 
 impl Default for UpscaleConfig {
@@ -26,6 +29,7 @@ impl Default for UpscaleConfig {
             model: None,
             timeout_secs: 600,
             kandinsky: KandinskyConfig::default(),
+            winky: WinkyConfig::default(),
         }
     }
 }
@@ -66,5 +70,38 @@ impl KandinskyConfig {
     /// Is there a Python to run, the program for it and the weights?
     pub fn is_configured(&self) -> bool {
         self.python.is_some() && self.code_dir.is_some() && self.model_dir.is_some()
+    }
+}
+
+/// WinkyUpscaler 2, run once for each picture, on the processor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WinkyConfig {
+    /// A Python with PyTorch (the CPU build is enough), `safetensors`, `numpy` and `pillow`.
+    /// Unset turns it off.
+    pub python: Option<PathBuf>,
+    /// A checkout of WinkyUpscaler-2, which has `upscale.py`, `winkynet.py` and `weights`.
+    pub code_dir: Option<PathBuf>,
+    /// The Inferix program that runs it.
+    pub script: PathBuf,
+    /// Longest wait for one picture.
+    pub timeout_secs: u64,
+}
+
+impl Default for WinkyConfig {
+    fn default() -> Self {
+        Self {
+            python: None,
+            code_dir: None,
+            script: PathBuf::from("scripts/media/winky.py"),
+            timeout_secs: 600,
+        }
+    }
+}
+
+impl WinkyConfig {
+    /// Is there a Python to run and a checkout for it?
+    pub fn is_configured(&self) -> bool {
+        self.python.is_some() && self.code_dir.is_some()
     }
 }

@@ -156,3 +156,4 @@ pub(crate) mod voice_design;
 #[cfg(test)]
 mod voice_design_tests;
 pub(crate) mod voice_process;
+pub(crate) mod winky_process;

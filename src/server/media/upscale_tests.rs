@@ -6,8 +6,8 @@ use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 
 use super::images::Rejected;
-use super::upscale::{enlarge, prepare, Device, Model, Upscaler};
-use crate::config::{KandinskyConfig, MediaConfig, MediaModel, UpscaleConfig};
+use super::upscale::{enlarge, prepare, Device, Model, Upscaler, WinkyVariant};
+use crate::config::{KandinskyConfig, MediaConfig, MediaModel, UpscaleConfig, WinkyConfig};
 
 fn png(picture: DynamicImage) -> Bytes {
     let mut out = Cursor::new(Vec::new());
@@ -259,4 +259,75 @@ fn a_picture_that_is_too_large_is_refused() {
 fn without_settings_there_is_no_upscaling() {
     let refused = prepare(form(&[]), &MediaConfig::default());
     assert!(matches!(refused, Err(Rejected::NotConfigured)));
+}
+
+/// `media()` with WinkyUpscaler set up as well.
+fn with_winky(mut media: MediaConfig) -> MediaConfig {
+    media.upscale.winky = WinkyConfig {
+        python: Some("python".into()),
+        code_dir: Some("winky".into()),
+        ..WinkyConfig::default()
+    };
+    media
+}
+
+#[test]
+fn both_winky_models_run_on_the_processor() {
+    for (id, model) in [
+        ("winky-fast", Model::Winky(WinkyVariant::Fast)),
+        ("winky-detailed", Model::Winky(WinkyVariant::Detailed)),
+    ] {
+        for device in [None, Some("cpu")] {
+            let mut fields = vec![("model", id), ("scale", "2")];
+            fields.extend(device.map(|d| ("device", d)));
+            let job = prepare(form(&fields), &with_winky(media())).unwrap();
+            assert_eq!((job.model, job.device, job.scale), (model, Device::Cpu, 2));
+        }
+    }
+}
+
+#[test]
+fn winky_is_not_run_on_the_gpu_and_takes_no_creativity() {
+    for (name, value, told) in [("device", "gpu", "cpu"), ("creativity", "4", "creativity")] {
+        let fields = [("model", "winky-fast"), (name, value)];
+        let refused = prepare(form(&fields), &with_winky(media()));
+        assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains(told)));
+    }
+}
+
+#[test]
+fn winky_needs_no_image_model() {
+    let media = with_winky(MediaConfig::default());
+    let job = prepare(form(&[]), &media).unwrap();
+    assert_eq!(
+        (job.model, job.device),
+        (Model::Winky(WinkyVariant::Fast), Device::Cpu)
+    );
+}
+
+#[test]
+fn setting_winky_up_changes_no_default() {
+    let all = prepare(form(&[]), &with_winky(media())).unwrap();
+    assert_eq!(all.model, Model::Esrgan);
+
+    let mut without_esrgan = with_winky(media());
+    without_esrgan.upscale.model = None;
+    let job = prepare(form(&[]), &without_esrgan).unwrap();
+    assert_eq!(job.model, Model::Kandinsky);
+}
+
+#[test]
+fn an_unknown_model_is_answered_with_all_the_names() {
+    let refused = prepare(form(&[("model", "x")]), &with_winky(media()));
+    let Err(Rejected::Invalid(message)) = refused else {
+        panic!("refused");
+    };
+    for name in [
+        "upscaler",
+        "kandinsky-imagesr",
+        "winky-fast",
+        "winky-detailed",
+    ] {
+        assert!(message.contains(name), "{message}");
+    }
 }
