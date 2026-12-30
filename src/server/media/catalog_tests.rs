@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use super::catalog::{build, parse_smi, GpuMemory};
 use crate::config::{
     KandinskyConfig, MediaConfig, MediaKind, MediaModel, MossConfig, MusicConfig, NotesConfig,
-    ReflectionConfig, SfxConfig, SpeechConfig, VoiceDesignConfig,
+    ReflectionConfig, SfxConfig, SpeechConfig, VoiceDesignConfig, WinkyConfig,
 };
 
 fn images() -> MediaConfig {
@@ -414,4 +414,24 @@ fn note_editing_lists_its_limits_rates_and_soundfonts() {
     assert_eq!(model["limits"]["max_audio_seconds"], 600.0);
     assert_eq!(model["limits"]["max_midi_bytes"], 1_048_576);
     assert_eq!(model["limits"]["max_bend_semitones"], 12.0);
+}
+
+#[test]
+fn winky_is_listed_twice_as_an_upscaler_on_the_processor() {
+    let mut media = images();
+    media.upscale.winky = WinkyConfig {
+        python: Some("python".into()),
+        code_dir: Some("winky".into()),
+        ..WinkyConfig::default()
+    };
+    let catalog = build(&media, None, None);
+
+    for id in ["winky-fast", "winky-detailed"] {
+        let listed = catalog["available_models"].as_array().unwrap();
+        let entry = listed.iter().find(|m| m["id"] == id).expect("listed");
+        assert_eq!(entry["type"], "upscale");
+        assert_eq!(entry["devices"], json!(["cpu"]));
+        assert_eq!(entry["scales"], json!([2, 4]));
+        assert_eq!(entry["license"], "Apache-2.0");
+    }
 }

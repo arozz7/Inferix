@@ -1,8 +1,8 @@
 //! Larger pictures: the request, and what is done round the upscaling model.
 //!
 //! The models read and write opaque pictures. Transparency is taken off first, scaled on
-//! its own and put back. Real-ESRGAN always answers at four times the size; Kandinsky
-//! ImageSR answers at the size asked for.
+//! its own and put back. Real-ESRGAN and WinkyUpscaler always answer at four times the
+//! size; Kandinsky ImageSR answers at the size asked for.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -44,6 +44,27 @@ pub(crate) enum Model {
     Esrgan,
     /// Kandinsky ImageSR 2.0: adds real detail to photographs. Needs the GPU.
     Kandinsky,
+    /// WinkyUpscaler 2: small enough for the processor.
+    Winky(WinkyVariant),
+}
+
+/// Which of the two WinkyUpscaler 2 models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WinkyVariant {
+    /// A few seconds a picture.
+    Fast,
+    /// Larger, and slower.
+    Detailed,
+}
+
+impl WinkyVariant {
+    /// What the model is called by its own program.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Detailed => "detailed",
+        }
+    }
 }
 
 impl Model {
@@ -51,11 +72,25 @@ impl Model {
     pub(crate) const ESRGAN_ID: &'static str = "upscaler";
     /// The id of Kandinsky in the model list.
     pub(crate) const KANDINSKY_ID: &'static str = "kandinsky-imagesr";
+    /// The id of the fast WinkyUpscaler in the model list.
+    pub(crate) const WINKY_FAST_ID: &'static str = "winky-fast";
+    /// The id of the detailed WinkyUpscaler in the model list.
+    pub(crate) const WINKY_DETAILED_ID: &'static str = "winky-detailed";
+
+    /// Every model. When a request names none, the first that is set up is used.
+    const ALL: [Self; 4] = [
+        Self::Esrgan,
+        Self::Kandinsky,
+        Self::Winky(WinkyVariant::Fast),
+        Self::Winky(WinkyVariant::Detailed),
+    ];
 
     fn id(self) -> &'static str {
         match self {
             Model::Esrgan => Self::ESRGAN_ID,
             Model::Kandinsky => Self::KANDINSKY_ID,
+            Model::Winky(WinkyVariant::Fast) => Self::WINKY_FAST_ID,
+            Model::Winky(WinkyVariant::Detailed) => Self::WINKY_DETAILED_ID,
         }
     }
 }
@@ -107,7 +142,7 @@ pub(crate) fn prepare(
     let picture = images.pop().ok_or_else(|| invalid("`image` is required"))?;
     let size = imagesize::blob_size(&picture).map_err(|_| invalid("`image` could not be read"))?;
     let (limit, about) = match model {
-        Model::Esrgan => (MAX_PIXELS, "1536x1536"),
+        Model::Esrgan | Model::Winky(_) => (MAX_PIXELS, "1536x1536"),
         Model::Kandinsky => (KANDINSKY_MAX_PIXELS, "1024x1024"),
     };
     if size.width.saturating_mul(size.height) > limit {
@@ -126,28 +161,20 @@ pub(crate) fn prepare(
 
 /// The model asked for, or else the first one that is set up.
 fn chosen_model(asked: Option<&str>, media: &MediaConfig) -> Result<Model, Rejected> {
-    let candidates = [
-        (Model::Esrgan, media.upscale.is_configured()),
-        (
-            Model::Kandinsky,
-            media.upscale.kandinsky.is_configured() && media.is_configured(),
-        ),
-    ];
-    let ready: Vec<Model> = candidates
+    let ready: Vec<Model> = Model::ALL
         .into_iter()
-        .filter_map(|(model, set_up)| set_up.then_some(model))
+        .filter(|model| match model {
+            Model::Esrgan => media.upscale.is_configured(),
+            Model::Kandinsky => media.upscale.kandinsky.is_configured() && media.is_configured(),
+            Model::Winky(_) => media.upscale.winky.is_configured(),
+        })
         .collect();
-    let model = match asked {
-        None => return ready.first().copied().ok_or(Rejected::NotConfigured),
-        Some(Model::ESRGAN_ID) => Model::Esrgan,
-        Some(Model::KANDINSKY_ID) => Model::Kandinsky,
-        Some(_) => {
-            return Err(invalid(format!(
-                "`model` must be {} or {}",
-                Model::ESRGAN_ID,
-                Model::KANDINSKY_ID
-            )))
-        }
+    let Some(asked) = asked else {
+        return ready.first().copied().ok_or(Rejected::NotConfigured);
+    };
+    let Some(model) = Model::ALL.into_iter().find(|model| model.id() == asked) else {
+        let all: Vec<&str> = Model::ALL.iter().map(|model| model.id()).collect();
+        return Err(invalid(format!("`model` must be {}", all.join(" or "))));
     };
     if ready.contains(&model) {
         return Ok(model);
@@ -171,6 +198,8 @@ fn chosen_device(
     match (asked, model) {
         (None | Some("gpu"), Model::Kandinsky) => Ok(Device::Gpu),
         (Some("cpu"), Model::Kandinsky) => Err(invalid("Kandinsky runs on the gpu only")),
+        (None | Some("cpu"), Model::Winky(_)) => Ok(Device::Cpu),
+        (Some("gpu"), Model::Winky(_)) => Err(invalid("Winky runs on the cpu only")),
         (None | Some("cpu"), Model::Esrgan) => Ok(Device::Cpu),
         (Some("gpu"), Model::Esrgan) if media.is_configured() => Ok(Device::Gpu),
         (Some("gpu"), Model::Esrgan) => {

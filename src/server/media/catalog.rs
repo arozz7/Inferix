@@ -131,6 +131,14 @@ pub(crate) fn build(
             "creativity": {"min": 0, "max": 8, "default": 4},
         }));
     }
+    if media.upscale.winky.is_configured() {
+        for id in [ImageUpscale::WINKY_FAST_ID, ImageUpscale::WINKY_DETAILED_ID] {
+            models.push(json!({
+                "id": id, "type": "upscale", "supports_edit": false,
+                "license": "Apache-2.0", "scales": [2, 4], "devices": ["cpu"],
+            }));
+        }
+    }
     if media.segment.is_configured() {
         models.push(json!({
             "id": SEGMENT_MODEL, "type": "segment", "supports_edit": false,

@@ -56,7 +56,7 @@ pub use sizes::{MAX_SIDE, MIN_SIDE};
 pub use startup::Candidate;
 pub use startup::{missing_file, plan, Skipped, StartupPlan, StartupReport};
 pub use switch::{apply_definition, apply_load_request};
-pub use upscale::{KandinskyConfig, UpscaleConfig};
+pub use upscale::{KandinskyConfig, UpscaleConfig, WinkyConfig};
 pub use video_upscale::VideoUpscaleConfig;
 pub use voice_design::VoiceDesignConfig;
 

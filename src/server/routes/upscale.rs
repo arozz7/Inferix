@@ -20,6 +20,7 @@ use crate::server::media::images::Rejected;
 use crate::server::media::kandinsky_process::Kandinsky;
 use crate::server::media::upscale::{enlarge, prepare, Device, Model, UpscaleJob, Upscaler};
 use crate::server::media::upscale_process::Esrgan;
+use crate::server::media::winky_process::Winky;
 use crate::server::AppState;
 
 /// `POST /v1/images/upscale`
@@ -89,6 +90,11 @@ async fn run(state: AppState, job: UpscaleJob) -> Result<Value> {
         Model::Kandinsky => {
             let upscaler = Kandinsky::from_config(&media.upscale.kandinsky, creativity)
                 .context("Kandinsky is not set up")?;
+            enlarged_on(&state, upscaler, picture, scale, device).await?
+        }
+        Model::Winky(variant) => {
+            let upscaler = Winky::from_config(&media.upscale.winky, variant)
+                .context("WinkyUpscaler is not set up")?;
             enlarged_on(&state, upscaler, picture, scale, device).await?
         }
     };

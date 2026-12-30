@@ -15,7 +15,7 @@ use super::upscale::{Device, Upscaler};
 use crate::config::UpscaleConfig;
 
 /// A run uses all of one device, so pictures take turns.
-static ONE_AT_A_TIME: Semaphore = Semaphore::const_new(1);
+pub(super) static ONE_AT_A_TIME: Semaphore = Semaphore::const_new(1);
 
 /// Real-ESRGAN, through stable-diffusion.cpp.
 #[derive(Debug, Clone)]
