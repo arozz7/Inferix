@@ -1054,6 +1054,27 @@ model_dir = "/path/to/imagesr-bf16"
 
 It also needs an image model to be set up, as it takes the GPU the way an image job does.
 
+#### Kandinsky ImageSR Flash
+
+`-F model=kandinsky-imagesr-flash` runs the same program with
+[ImageSR 2.0 Flash](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash) (MIT), with
+weights about half the size. It takes the same settings. In our tests it needed about 40% less GPU
+memory and looked very close. The model itself ran about twice as fast, but a whole request was
+barely faster, because the program is started for each picture.
+
+Download it from revision `18fa6a871d88c80bc02c92cfe36e8d8eaf98bff6` into a folder of its own, laid
+out like the one above, and name it:
+
+```toml
+[media.upscale.kandinsky]
+flash_model_dir = "path/to/imagesr-flash"    # beside python and code_dir
+```
+
+| File | SHA-256 |
+|---|---|
+| `transformer/diffusion_pytorch_model.safetensors` | `c58b7ff67398e69290cf7a99c0eb0b2955d84a8af682067e45e2045579739b06` |
+| `vae/diffusion_pytorch_model.safetensors` | `f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3` |
+
 ### WinkyUpscaler
 
 `-F model=winky-fast` or `winky-detailed` uses [WinkyUpscaler 2](https://github.com/zyromay/WinkyUpscaler-2)

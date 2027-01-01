@@ -24,10 +24,19 @@ pub(crate) struct Kandinsky {
 impl Kandinsky {
     /// The upscaler the settings describe, if they are all set.
     pub(crate) fn from_config(config: &KandinskyConfig, creativity: u8) -> Option<Self> {
+        Self::with_weights(config, config.model_dir.as_ref()?, creativity)
+    }
+
+    /// The same with the smaller Flash weights.
+    pub(crate) fn flash(config: &KandinskyConfig, creativity: u8) -> Option<Self> {
+        Self::with_weights(config, config.flash_model_dir.as_ref()?, creativity)
+    }
+
+    fn with_weights(config: &KandinskyConfig, weights: &Path, creativity: u8) -> Option<Self> {
         Some(Self {
             python: config.python.clone()?,
             script: config.code_dir.as_ref()?.join("scripts/run_inference.py"),
-            weights: config.model_dir.clone()?,
+            weights: weights.to_path_buf(),
             creativity,
             limit: Duration::from_secs(config.timeout_secs),
         })
@@ -109,6 +118,20 @@ mod tests {
     fn the_script_is_the_one_in_the_code_folder() {
         let script = kandinsky(4).script;
         assert!(script.ends_with("scripts/run_inference.py"));
+    }
+
+    #[test]
+    fn flash_runs_the_same_program_on_its_own_weights() {
+        let config = KandinskyConfig {
+            python: Some("python".into()),
+            code_dir: Some("code".into()),
+            flash_model_dir: Some("flash".into()),
+            ..KandinskyConfig::default()
+        };
+        let flash = Kandinsky::flash(&config, 4).expect("needs no full-size weights");
+        assert_eq!(flash.weights, PathBuf::from("flash"));
+        assert_eq!(flash.script, kandinsky(4).script);
+        assert!(Kandinsky::from_config(&config, 4).is_none());
     }
 
     #[test]
