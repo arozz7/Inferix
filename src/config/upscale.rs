@@ -51,6 +51,9 @@ pub struct KandinskyConfig {
     pub code_dir: Option<PathBuf>,
     /// Full path of the folder with the bf16 weights (`model_index.json`, `transformer`, `vae`).
     pub model_dir: Option<PathBuf>,
+    /// Full path of the folder with the ImageSR 2.0 Flash weights, laid out the same way. Set,
+    /// it offers `kandinsky-imagesr-flash` as well.
+    pub flash_model_dir: Option<PathBuf>,
     /// Longest wait for one picture.
     pub timeout_secs: u64,
 }
@@ -61,6 +64,7 @@ impl Default for KandinskyConfig {
             python: None,
             code_dir: None,
             model_dir: None,
+            flash_model_dir: None,
             timeout_secs: 600,
         }
     }
@@ -70,6 +74,11 @@ impl KandinskyConfig {
     /// Is there a Python to run, the program for it and the weights?
     pub fn is_configured(&self) -> bool {
         self.python.is_some() && self.code_dir.is_some() && self.model_dir.is_some()
+    }
+
+    /// The same for the Flash weights, which need not have the others beside them.
+    pub fn flash_is_configured(&self) -> bool {
+        self.python.is_some() && self.code_dir.is_some() && self.flash_model_dir.is_some()
     }
 }
 

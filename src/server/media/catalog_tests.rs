@@ -435,3 +435,20 @@ fn winky_is_listed_twice_as_an_upscaler_on_the_processor() {
         assert_eq!(entry["license"], "Apache-2.0");
     }
 }
+
+#[test]
+fn flash_is_listed_only_when_its_weights_are_set() {
+    let mut media = images();
+    media.upscale.kandinsky = KandinskyConfig {
+        python: Some("python".into()),
+        code_dir: Some("code".into()),
+        model_dir: Some("weights".into()),
+        ..KandinskyConfig::default()
+    };
+    let flash = ("kandinsky-imagesr-flash".into(), "upscale".into());
+    assert!(!ids(&build(&media, None, None)).contains(&flash));
+
+    media.upscale.kandinsky.flash_model_dir = Some("flash".into());
+    let catalog = build(&media, None, None);
+    assert!(ids(&catalog).contains(&flash));
+}

@@ -131,6 +131,13 @@ pub(crate) fn build(
             "creativity": {"min": 0, "max": 8, "default": 4},
         }));
     }
+    if media.upscale.kandinsky.flash_is_configured() && media.is_configured() {
+        models.push(json!({
+            "id": ImageUpscale::KANDINSKY_FLASH_ID, "type": "upscale", "supports_edit": false,
+            "license": "MIT", "scales": [2, 4], "devices": ["gpu"],
+            "creativity": {"min": 0, "max": 8, "default": 4},
+        }));
+    }
     if media.upscale.winky.is_configured() {
         for id in [ImageUpscale::WINKY_FAST_ID, ImageUpscale::WINKY_DETAILED_ID] {
             models.push(json!({

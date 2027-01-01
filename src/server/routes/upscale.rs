@@ -92,6 +92,11 @@ async fn run(state: AppState, job: UpscaleJob) -> Result<Value> {
                 .context("Kandinsky is not set up")?;
             enlarged_on(&state, upscaler, picture, scale, device).await?
         }
+        Model::KandinskyFlash => {
+            let upscaler = Kandinsky::flash(&media.upscale.kandinsky, creativity)
+                .context("Kandinsky Flash is not set up")?;
+            enlarged_on(&state, upscaler, picture, scale, device).await?
+        }
         Model::Winky(variant) => {
             let upscaler = Winky::from_config(&media.upscale.winky, variant)
                 .context("WinkyUpscaler is not set up")?;

@@ -331,3 +331,48 @@ fn an_unknown_model_is_answered_with_all_the_names() {
         assert!(message.contains(name), "{message}");
     }
 }
+
+/// `media()` with the Flash weights of Kandinsky set up as well.
+fn with_flash() -> MediaConfig {
+    let mut media = media();
+    media.upscale.kandinsky.flash_model_dir = Some("flash".into());
+    media
+}
+
+#[test]
+fn flash_is_chosen_by_name_and_behaves_like_kandinsky() {
+    let fields = [("model", "kandinsky-imagesr-flash"), ("creativity", "2")];
+    let job = prepare(form(&fields), &with_flash()).unwrap();
+    assert_eq!(
+        (job.model, job.device, job.creativity),
+        (Model::KandinskyFlash, Device::Gpu, 2)
+    );
+    let on_cpu = [("model", "kandinsky-imagesr-flash"), ("device", "cpu")];
+    let refused = prepare(form(&on_cpu), &with_flash());
+    assert!(matches!(refused, Err(Rejected::Invalid(_))));
+}
+
+#[test]
+fn flash_takes_the_same_pictures_as_kandinsky() {
+    let big = png(RgbaImage::new(1100, 1100).into());
+    let parts = vec![
+        ("image".into(), big),
+        ("model".into(), Bytes::from("kandinsky-imagesr-flash")),
+    ];
+    let refused = prepare(parts, &with_flash());
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("1024x1024")));
+}
+
+#[test]
+fn flash_is_refused_without_its_weights() {
+    let refused = prepare(form(&[("model", "kandinsky-imagesr-flash")]), &media());
+    assert!(matches!(refused, Err(Rejected::Invalid(m)) if m.contains("not set up")));
+}
+
+#[test]
+fn setting_flash_up_changes_no_default() {
+    let mut media = with_flash();
+    media.upscale.model = None;
+    let job = prepare(form(&[]), &media).unwrap();
+    assert_eq!(job.model, Model::Kandinsky);
+}

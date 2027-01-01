@@ -44,6 +44,8 @@ pub(crate) enum Model {
     Esrgan,
     /// Kandinsky ImageSR 2.0: adds real detail to photographs. Needs the GPU.
     Kandinsky,
+    /// ImageSR 2.0 Flash: the same program with weights half the size, for less GPU memory.
+    KandinskyFlash,
     /// WinkyUpscaler 2: small enough for the processor.
     Winky(WinkyVariant),
 }
@@ -72,23 +74,27 @@ impl Model {
     pub(crate) const ESRGAN_ID: &'static str = "upscaler";
     /// The id of Kandinsky in the model list.
     pub(crate) const KANDINSKY_ID: &'static str = "kandinsky-imagesr";
+    /// The id of Kandinsky Flash in the model list.
+    pub(crate) const KANDINSKY_FLASH_ID: &'static str = "kandinsky-imagesr-flash";
     /// The id of the fast WinkyUpscaler in the model list.
     pub(crate) const WINKY_FAST_ID: &'static str = "winky-fast";
     /// The id of the detailed WinkyUpscaler in the model list.
     pub(crate) const WINKY_DETAILED_ID: &'static str = "winky-detailed";
 
     /// Every model. When a request names none, the first that is set up is used.
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Esrgan,
         Self::Kandinsky,
         Self::Winky(WinkyVariant::Fast),
         Self::Winky(WinkyVariant::Detailed),
+        Self::KandinskyFlash,
     ];
 
     fn id(self) -> &'static str {
         match self {
             Model::Esrgan => Self::ESRGAN_ID,
             Model::Kandinsky => Self::KANDINSKY_ID,
+            Model::KandinskyFlash => Self::KANDINSKY_FLASH_ID,
             Model::Winky(WinkyVariant::Fast) => Self::WINKY_FAST_ID,
             Model::Winky(WinkyVariant::Detailed) => Self::WINKY_DETAILED_ID,
         }
@@ -143,7 +149,7 @@ pub(crate) fn prepare(
     let size = imagesize::blob_size(&picture).map_err(|_| invalid("`image` could not be read"))?;
     let (limit, about) = match model {
         Model::Esrgan | Model::Winky(_) => (MAX_PIXELS, "1536x1536"),
-        Model::Kandinsky => (KANDINSKY_MAX_PIXELS, "1024x1024"),
+        Model::Kandinsky | Model::KandinskyFlash => (KANDINSKY_MAX_PIXELS, "1024x1024"),
     };
     if size.width.saturating_mul(size.height) > limit {
         return Err(invalid(format!(
@@ -166,6 +172,9 @@ fn chosen_model(asked: Option<&str>, media: &MediaConfig) -> Result<Model, Rejec
         .filter(|model| match model {
             Model::Esrgan => media.upscale.is_configured(),
             Model::Kandinsky => media.upscale.kandinsky.is_configured() && media.is_configured(),
+            Model::KandinskyFlash => {
+                media.upscale.kandinsky.flash_is_configured() && media.is_configured()
+            }
             Model::Winky(_) => media.upscale.winky.is_configured(),
         })
         .collect();
@@ -196,8 +205,10 @@ fn chosen_device(
     media: &MediaConfig,
 ) -> Result<Device, Rejected> {
     match (asked, model) {
-        (None | Some("gpu"), Model::Kandinsky) => Ok(Device::Gpu),
-        (Some("cpu"), Model::Kandinsky) => Err(invalid("Kandinsky runs on the gpu only")),
+        (None | Some("gpu"), Model::Kandinsky | Model::KandinskyFlash) => Ok(Device::Gpu),
+        (Some("cpu"), Model::Kandinsky | Model::KandinskyFlash) => {
+            Err(invalid("Kandinsky runs on the gpu only"))
+        }
         (None | Some("cpu"), Model::Winky(_)) => Ok(Device::Cpu),
         (Some("gpu"), Model::Winky(_)) => Err(invalid("Winky runs on the cpu only")),
         (None | Some("cpu"), Model::Esrgan) => Ok(Device::Cpu),
@@ -213,9 +224,9 @@ fn chosen_creativity(asked: Option<&str>, model: Model) -> Result<u8, Rejected> 
     let Some(asked) = asked else {
         return Ok(DEFAULT_CREATIVITY);
     };
-    if model != Model::Kandinsky {
+    if !matches!(model, Model::Kandinsky | Model::KandinskyFlash) {
         return Err(invalid(
-            "`creativity` is only for the kandinsky-imagesr model",
+            "`creativity` is only for the kandinsky-imagesr models",
         ));
     }
     match asked.parse::<u8>() {
