@@ -37,7 +37,19 @@ def split(model, wave: torch.Tensor, rate: int) -> torch.Tensor:
     with torch.inference_mode():
         stems = apply_model(model, normalized[None], device="cpu", split=True, overlap=0.25)[0]
     stems = stems * spread + mean
-    return julius.resample_frac(stems, model.samplerate, rate, output_length=wave.shape[-1])
+    return at_length(
+        julius.resample_frac(stems, model.samplerate, rate, full=True), wave.shape[-1]
+    )
+
+
+def at_length(wave: torch.Tensor, length: int) -> torch.Tensor:
+    """`wave` cut or padded to `length` samples.
+
+    Going to the model's rate and back can end a sample short of the input, and `julius`
+    refuses to be asked for more than it has.
+    """
+    short = max(0, length - wave.shape[-1])
+    return torch.nn.functional.pad(wave[..., :length], (0, short))
 
 
 def main() -> None:
