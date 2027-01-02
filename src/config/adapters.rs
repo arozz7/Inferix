@@ -15,6 +15,13 @@ pub struct Adapter {
     pub name: String,
     /// The GGUF add-on file.
     pub path: PathBuf,
+    /// How strongly it is applied when on.
+    #[serde(default = "full_strength")]
+    pub scale: f64,
+}
+
+fn full_strength() -> f64 {
+    1.0
 }
 
 /// The entry whose settings `def` runs with: its base, or `def` itself.
@@ -45,6 +52,7 @@ pub(super) fn adapters_of(config: &AppConfig, entry: &ModelDefinition) -> Vec<Ad
             Some(Adapter {
                 name: add_on.name.clone(),
                 path: add_on.adapter.clone()?,
+                scale: add_on.adapter_scale.unwrap_or_else(full_strength),
             })
         })
         .collect()
@@ -77,6 +85,12 @@ fn add_on_problem(config: &AppConfig, def: &ModelDefinition) -> Option<String> {
         let file = adapter.file_name().unwrap_or(adapter.as_os_str());
         return Some(format!("adapter file {} not found", file.to_string_lossy()));
     }
+    if def
+        .adapter_scale
+        .is_some_and(|scale| !scale.is_finite() || scale <= 0.0)
+    {
+        return Some("its adapter_scale must be a number above 0".into());
+    }
     if def.path != base.path {
         return Some("its path is not the base's path".into());
     }
@@ -90,6 +104,7 @@ fn has_own_settings(def: &ModelDefinition) -> bool {
         path: def.path.clone(),
         base: def.base.clone(),
         adapter: def.adapter.clone(),
+        adapter_scale: def.adapter_scale,
         ..ModelDefinition::default()
     };
     serde_json::to_value(def).ok() != serde_json::to_value(expected).ok()

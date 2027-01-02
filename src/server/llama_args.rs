@@ -198,6 +198,7 @@ mod tests {
             .map(|path| crate::config::Adapter {
                 name: path.into(),
                 path: path.into(),
+                scale: 1.0,
             })
             .to_vec();
 

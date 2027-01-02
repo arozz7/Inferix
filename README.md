@@ -429,6 +429,7 @@ Both files are read on every request, so a new export needs no restart.
 | `path` | Yes | Absolute path to the `.gguf` file |
 | `base` | No | Makes this an add-on of that entry; see below |
 | `adapter` | With `base` | The GGUF add-on (LoRA) file |
+| `adapter_scale` | No | How strongly an add-on is applied when asked for, above 0; `1.0` if unset |
 | `context_size` | No | Overrides `[model] context_size` for this model |
 | `n_gpu_layers` | No | Overrides `[model] n_gpu_layers` |
 | `main_gpu` | No | Overrides `[model] main_gpu` |
@@ -452,7 +453,8 @@ sampling settings (including `top_k`) and appends its own `extra_flags`.
 loaded model, so switching between the two names needs no reload. The add-on applies
 only to a request that names it exactly (case ignored); every other request,
 whatever it sends in `lora`, gets the base model. Give it the base's `path` and no
-other setting. The loaded add-on costs the base model no writing speed until it is
+other setting than `adapter_scale`, if the add-on's author recommends a strength other
+than 1.0. The loaded add-on costs the base model no writing speed until it is
 used, and each keeps its own prompt cache.
 
 Every model switch, including `/v1/admin/load`, starts from the settings read at

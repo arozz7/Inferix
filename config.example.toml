@@ -207,6 +207,7 @@ request_timeout_secs = 900
 # base    = "my-second-model"
 # path    = "C:/llama/models/second-model.gguf"   # the base's path
 # adapter = "C:/llama/models/tuned-lora.gguf"
+# adapter_scale = 1.1                            # strength when on; 1.0 if unset
 
 # Measured advice for apps (optional). Both files are written by the test harness in
 # scripts/eval and are read on every request, so a new export needs no restart.

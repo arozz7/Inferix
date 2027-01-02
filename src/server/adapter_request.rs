@@ -67,7 +67,7 @@ fn choose(adapters: &[Adapter], requested: &str) -> (Value, Option<String>) {
             if on {
                 applied = Some(adapter.name.clone());
             }
-            json!({"id": id, "scale": if on { 1.0 } else { 0.0 }})
+            json!({"id": id, "scale": if on { adapter.scale } else { 0.0 }})
         })
         .collect();
     (Value::Array(scales), applied)

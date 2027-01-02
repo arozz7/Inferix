@@ -126,3 +126,35 @@ fn loading_by_path_uses_the_base_entry() {
 
     assert_eq!(loaded.model.context_size, 4096);
 }
+
+#[test]
+fn an_add_on_has_full_strength_unless_the_entry_says_otherwise() {
+    let dir = Dir::new("scale");
+    let mut base = config(dir.path());
+    let scale = |c: &AppConfig| apply_definition(c, &c.models[0]).model.adapters[0].scale;
+
+    assert_eq!(scale(&base), 1.0);
+    base.models[1].adapter_scale = Some(1.1);
+
+    assert_eq!(entry_problem(&base, &base.models[1]), None);
+    assert_eq!(scale(&base), 1.1);
+}
+
+#[test]
+fn a_strength_that_cannot_work_is_refused() {
+    let dir = Dir::new("scale-bad");
+    let good = config(dir.path());
+
+    for scale in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let mut base = good.clone();
+        base.models[1].adapter_scale = Some(scale);
+
+        let why = entry_problem(&base, &base.models[1]).unwrap_or_default();
+
+        assert!(why.contains("adapter_scale"), "{scale}: {why}");
+        assert!(apply_definition(&base, &base.models[0])
+            .model
+            .adapters
+            .is_empty());
+    }
+}
