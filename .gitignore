@@ -55,6 +55,7 @@ desktop.ini
 
 # model tests: local paths and results stay out of the repository
 scripts/eval/settings.local.toml
+scripts/quantize/settings.local.toml
 eval-results/
 __pycache__/
 

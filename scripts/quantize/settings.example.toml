@@ -1,0 +1,20 @@
+# Paths for the quantizing tool. Copy to settings.local.toml (gitignored) and edit.
+# Paths must be absolute. See docs/quantizing.md.
+
+[paths]
+# A llama.cpp build: the folder with llama-quantize and llama-server.
+llama = "C:/llama/b13865"
+# The llama.cpp source of the same release, and the Python that runs its converter.
+# setup.ps1 creates both and prints these two lines.
+converter = "C:/llama/tools/llama.cpp-b13865"
+python = "C:/llama/tools/convert-venv/Scripts/python.exe"
+# Original weights are kept here, as <org>/<name>; missing ones are downloaded into it.
+originals = "D:/models/originals"
+# 16-bit conversions and logs. Needs room for a little more than the weights.
+work = "D:/llm-quantize/work"
+# The quantized files.
+output = "D:/llm-quantize/out"
+# A second copy of each quantized file, checked against the first.
+backup = "E:/models/quantized"
+# Temporary files of the converter and the quantizer.
+temp = "D:/llm-quantize/tmp"
