@@ -67,7 +67,8 @@ impl AppState {
             }
             ChatGate::Serve => {
                 let current = self.current_model_name().await;
-                let switching = !ModelRegistry::matches_current(requested, &current)
+                let models = &self.base_config.models;
+                let switching = !ModelRegistry::matches_current(requested, &current, models)
                     && self.trigger_model_switch(requested).await;
                 switching.then_some(Hold::ModelLoading)
             }
@@ -87,7 +88,8 @@ impl AppState {
     async fn take_gpu_back(&self, requested: &str) {
         let current = self.config_snapshot().await;
         let name = self.current_model_name().await;
-        let wanted = if ModelRegistry::matches_current(requested, &name) {
+        let models = &self.base_config.models;
+        let wanted = if ModelRegistry::matches_current(requested, &name, models) {
             current
         } else {
             ModelRegistry::resolve(requested, &self.base_config)

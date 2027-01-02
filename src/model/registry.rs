@@ -137,19 +137,24 @@ impl ModelRegistry {
         None
     }
 
-    /// Returns `true` when `requested` refers to the currently-loaded model.
+    /// Returns `true` when `requested` can be taken to mean the loaded model by its
+    /// name alone. `current` is the loaded file's stem.
     ///
-    /// Treats `"local"` and empty strings as wildcards (always matches). Otherwise
-    /// checks for case-insensitive equality or whether the current model name
-    /// contains the requested string, so `"qwen3"` matches `"Qwen3.6-27B-Q4_K_S"`.
-    pub fn matches_current(requested: &str, current: &str) -> bool {
+    /// `"local"` and empty strings always match. The exact name of a `[[models]]`
+    /// entry in `models` never does: several entries can load one file with different
+    /// settings, so the caller must compare what that entry would run. Anything else
+    /// matches when the file stem contains it, so `"qwen3"` matches
+    /// `"Qwen3.6-27B-Q4_K_S"`.
+    pub fn matches_current(requested: &str, current: &str, models: &[ModelDefinition]) -> bool {
         if requested.is_empty() || requested.eq_ignore_ascii_case("local") {
             return true;
         }
         let requested = normalize_model_query(requested);
         let req = requested.to_lowercase();
-        let cur = current.to_lowercase();
-        cur == req || cur.contains(&req)
+        if models.iter().any(|m| m.name.to_lowercase() == req) {
+            return false;
+        }
+        current.to_lowercase().contains(&req)
     }
 }
 
@@ -328,11 +333,50 @@ mod tests {
     fn matches_current_accepts_full_path_for_loaded_model() {
         assert!(ModelRegistry::matches_current(
             "C:/llama/Models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-Q4_K_S.gguf",
-            "Qwen3.8-27B-Q4_K_S"
+            "Qwen3.8-27B-Q4_K_S",
+            &[]
         ));
         assert!(!ModelRegistry::matches_current(
             "C:/llama/Models/unsloth/DeepSeek-V4-Flash.gguf",
-            "Qwen3.8-27B-Q4_K_S"
+            "Qwen3.8-27B-Q4_K_S",
+            &[]
         ));
+    }
+
+    /// Two entries that load the same file, and the name of that file.
+    const SHARED_STEM: &str = "Qwen4-35B-A3B-UD-Q6_K-00001-of-00002";
+
+    fn shared_file_entries() -> Vec<ModelDefinition> {
+        ["Qwen4-35B-A3B-UD-Q6_K", "Qwen4-35B-A3B-Cyber-LoRA"]
+            .into_iter()
+            .map(|name| ModelDefinition {
+                name: name.into(),
+                ..ModelDefinition::default()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_entry_name_is_not_taken_as_loaded_from_the_file_name() {
+        let models = shared_file_entries();
+        for requested in ["Qwen4-35B-A3B-UD-Q6_K", "qwen4-35b-a3b-ud-q6_k"] {
+            assert!(!ModelRegistry::matches_current(
+                requested,
+                SHARED_STEM,
+                &models
+            ));
+        }
+    }
+
+    #[test]
+    fn short_names_wildcards_and_file_paths_still_match() {
+        let models = shared_file_entries();
+        let path = format!("/models/{SHARED_STEM}.gguf");
+        for requested in ["qwen4", "local", "", SHARED_STEM, path.as_str()] {
+            assert!(
+                ModelRegistry::matches_current(requested, SHARED_STEM, &models),
+                "{requested}"
+            );
+        }
     }
 }
