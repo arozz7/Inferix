@@ -8,11 +8,12 @@ fn adapters() -> Vec<Adapter> {
         .map(|name| Adapter {
             name: name.into(),
             path: format!("/m/{name}.gguf").into(),
+            scale: 1.0,
         })
         .to_vec()
 }
 
-fn scales(first: f32, second: f32) -> Value {
+fn scales(first: f64, second: f64) -> Value {
     json!([{"id": 0, "scale": first}, {"id": 1, "scale": second}])
 }
 
@@ -59,6 +60,20 @@ fn a_clients_malformed_extra_params_cannot_hide_the_setting() {
     for_messages(&mut body, &adapters(), "Cyber");
 
     assert_eq!(body["extra_params"]["lora"], scales(1.0, 0.0));
+}
+
+#[test]
+fn an_add_on_is_applied_at_its_own_strength_on_both_apis() {
+    let mut loaded = adapters();
+    loaded[1].scale = 1.1;
+    let mut chat = json!({});
+    let mut messages = json!({});
+
+    for_chat(&mut chat, &loaded, "Other");
+    for_messages(&mut messages, &loaded, "Other");
+
+    assert_eq!(chat["lora"], scales(0.0, 1.1));
+    assert_eq!(messages["extra_params"]["lora"], scales(0.0, 1.1));
 }
 
 #[test]

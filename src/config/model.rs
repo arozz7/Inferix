@@ -22,6 +22,8 @@ pub struct ModelDefinition {
     pub base: Option<String>,
     /// The GGUF add-on (LoRA) file of an entry with a `base`.
     pub adapter: Option<PathBuf>,
+    /// How strongly the add-on is applied when asked for; `1.0` if unset.
+    pub adapter_scale: Option<f64>,
     /// Override context window size for this model.
     pub context_size: Option<u32>,
     /// Override GPU layer count (`-1` = all layers).
