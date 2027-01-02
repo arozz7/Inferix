@@ -53,6 +53,17 @@ pub(super) fn build_args(config: &AppConfig) -> Vec<String> {
         args.extend(["--mmproj".into(), mmproj.to_string_lossy().into_owned()]);
     }
 
+    // Add-ons, loaded switched off; each request says which of them apply.
+    if !m.adapters.is_empty() {
+        let files: Vec<String> = m
+            .adapters
+            .iter()
+            .map(|adapter| adapter.path.to_string_lossy().into_owned())
+            .collect();
+        args.extend(["--lora".into(), files.join(",")]);
+        args.push("--lora-init-without-apply".into());
+    }
+
     // KV cache data types.
     args.extend([
         "--cache-type-k".into(),
@@ -177,6 +188,24 @@ mod tests {
         cfg.kv_cache.memory_budget_mb = Some(4096);
         let args = build_args(&cfg);
         assert!(args.windows(2).any(|w| w == ["--cache-ram", "4096"]));
+    }
+
+    #[test]
+    fn add_ons_are_loaded_switched_off() {
+        let mut cfg = AppConfig::default();
+        assert!(!build_args(&cfg).contains(&"--lora".to_string()));
+        cfg.model.adapters = ["/a.gguf", "/b.gguf"]
+            .map(|path| crate::config::Adapter {
+                name: path.into(),
+                path: path.into(),
+            })
+            .to_vec();
+
+        let args = build_args(&cfg);
+
+        let at = args.iter().position(|a| a == "--lora").unwrap();
+        assert_eq!(args[at + 1], "/a.gguf,/b.gguf");
+        assert!(args.contains(&"--lora-init-without-apply".to_string()));
     }
 
     #[test]

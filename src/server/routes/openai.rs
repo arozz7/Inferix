@@ -12,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::json;
 
+use crate::server::adapter_request;
 use crate::server::error::ApiError;
 use crate::server::hold::Hold;
 use crate::server::openai_reply::respond;
@@ -53,9 +54,10 @@ pub async fn chat_completions(
 
     let proc = state.process_snapshot().await;
     let cfg = state.config_snapshot().await;
-    let model_name = model_name(&cfg);
-
-    let request = request.into_upstream(&cfg.backend);
+    let requested = request.model().to_string();
+    let mut request = request.into_upstream(&cfg.backend);
+    let add_on = adapter_request::for_chat(&mut request.body, &cfg.model.adapters, &requested);
+    let model_name = add_on.unwrap_or_else(|| model_name(&cfg));
     let info = RequestInfo {
         id: new_id("chatcmpl"),
         model: model_name,

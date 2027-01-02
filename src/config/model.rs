@@ -16,6 +16,12 @@ pub struct ModelDefinition {
     pub name: String,
     /// Absolute path to the GGUF model file.
     pub path: PathBuf,
+    /// Makes this an add-on of the entry with this name: both run as one loaded model
+    /// with that entry's settings, and asking for this one turns `adapter` on.
+    /// `path` must be the base's.
+    pub base: Option<String>,
+    /// The GGUF add-on (LoRA) file of an entry with a `base`.
+    pub adapter: Option<PathBuf>,
     /// Override context window size for this model.
     pub context_size: Option<u32>,
     /// Override GPU layer count (`-1` = all layers).
@@ -99,6 +105,10 @@ pub struct ModelConfig {
     /// Example: `[16.0, 32.0]` for RTX 4070 Ti Super (16 GB) + Arc B70 (32 GB).
     #[serde(default)]
     pub tensor_split: Vec<f32>,
+    /// Add-ons loaded beside the model, switched per request. Filled in from the
+    /// `[[models]]` entries that name this one as their `base`.
+    #[serde(default)]
+    pub adapters: Vec<super::Adapter>,
     /// Devices llama-server may use (`--device`), as named by
     /// `llama-server --list-devices`. `tensor_split` and `main_gpu` refer to
     /// this list in order. Empty lets llama-server use every device.
@@ -139,6 +149,7 @@ impl Default for ModelConfig {
         Self {
             model_path: PathBuf::new(),
             mmproj_path: None,
+            adapters: vec![],
             models_dir: PathBuf::from("models"),
             n_gpu_layers: -1,
             main_gpu: default_main_gpu(),

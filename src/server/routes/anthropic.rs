@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
+use crate::server::adapter_request;
 use crate::server::anthropic_reply::{error_json, respond};
 use crate::server::anthropic_request::MessagesRequest;
 use crate::server::hold::Hold;
@@ -49,10 +50,12 @@ pub async fn create_message(State(state): State<AppState>, body: axum::body::Byt
     let proc = state.process_snapshot().await;
     let cfg = state.config_snapshot().await;
 
-    let request = request.into_upstream(&cfg.backend);
+    let requested = request.model().to_string();
+    let mut request = request.into_upstream(&cfg.backend);
+    let add_on = adapter_request::for_messages(&mut request.body, &cfg.model.adapters, &requested);
     let info = RequestInfo {
         id: format!("msg_{}", uuid::Uuid::new_v4().simple()),
-        model: model_name(&cfg),
+        model: add_on.unwrap_or_else(|| model_name(&cfg)),
         protocol: "anthropic",
         stream: request.stream,
         messages: request.log_messages(),

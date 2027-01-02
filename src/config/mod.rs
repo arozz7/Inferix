@@ -1,3 +1,6 @@
+mod adapters;
+#[cfg(test)]
+mod adapters_tests;
 mod backend;
 mod background;
 mod kv_cache;
@@ -27,6 +30,7 @@ mod upscale;
 mod video_upscale;
 mod voice_design;
 
+pub use adapters::{entry_problem, Adapter};
 pub use backend::BackendConfig;
 pub use background::{BackgroundConfig, BACKGROUND_LICENSE, BACKGROUND_MODEL};
 pub use kv_cache::{KvCacheConfig, KvStrategy, KvType};

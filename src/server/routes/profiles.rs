@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::images::error;
-use crate::config::{apply_definition, missing_file, AppConfig, ModelDefinition};
+use crate::config::{entry_problem, AppConfig, ModelDefinition};
 use crate::server::profiles::recommend::{
     file_state, recommend, Candidate, ModelState, Query as Ask,
 };
@@ -97,7 +97,7 @@ async fn states(
                 return (ModelState::NotInConfig, false);
             };
             let loaded = def.path.file_stem().and_then(|s| s.to_str()) == Some(current.as_str());
-            if let Some(why) = missing_file(&apply_definition(&state.base_config, def)) {
+            if let Some(why) = entry_problem(&state.base_config, def) {
                 return (ModelState::Unavailable(why), loaded);
             }
             let dirs = search_dirs(def);
