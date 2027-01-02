@@ -123,7 +123,6 @@ impl LlamaProcess {
                         );
                     }
                     tracing::warn!(error = %format!("{error:#}"), attempt, "llama-server exited at once; launching again");
-                    proc.kill().await;
                     tokio::time::sleep(delay).await;
                     attempt += 1;
                 }
@@ -155,7 +154,17 @@ impl LlamaProcess {
     async fn launch(&self) -> Result<()> {
         let launched = Instant::now();
         self.spawn_child().await?;
-        self.wait_until_ready(launched).await
+        self.ready_or_stopped(launched).await
+    }
+
+    /// Wait for the child to be ready; if it does not get there, stop it before
+    /// returning, so that its port and GPU memory are free for whatever is started next.
+    async fn ready_or_stopped(&self, launched: Instant) -> Result<()> {
+        let ready = self.wait_until_ready(launched).await;
+        if ready.is_err() {
+            self.kill().await;
+        }
+        ready
     }
 
     // ── Internal spawn ────────────────────────────────────────────────────────
@@ -453,6 +462,35 @@ mod tests {
             assert!(check_port_available(port).await.is_ok());
             assert_eq!(process.state().await, ProcessState::Stopped);
         }
+    }
+
+    #[tokio::test]
+    async fn a_start_that_times_out_leaves_the_port_free() {
+        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+        let mut config = AppConfig::default();
+        config.backend.internal_port = port;
+        config.backend.startup_timeout_secs = 0;
+        let process = LlamaProcess {
+            config: Arc::new(config),
+            state: Arc::new(Mutex::new(ProcessState::Starting)),
+            child: Arc::new(Mutex::new(Some(spawn_port_holder(port).await))),
+            health_client: reqwest::Client::builder()
+                .timeout(Duration::from_millis(200))
+                .build()
+                .unwrap(),
+            proxy_client: reqwest::Client::new(),
+        };
+
+        let error = process.ready_or_stopped(Instant::now()).await.unwrap_err();
+
+        assert!(
+            error.to_string().contains("did not become ready"),
+            "{error}"
+        );
+        assert!(check_port_available(port).await.is_ok());
+        assert_eq!(process.pid().await, None);
     }
 
     /// A config whose backend is `binary` on a free port.
