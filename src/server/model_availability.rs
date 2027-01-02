@@ -28,7 +28,7 @@ impl AppState {
     /// all (an unknown name is left to the existing handling).
     pub async fn unavailable_message(&self, requested: &str) -> Option<String> {
         let current = self.current_model_name().await;
-        if ModelRegistry::matches_current(requested, &current) {
+        if ModelRegistry::matches_current(requested, &current, &self.base_config.models) {
             return None;
         }
         let def = ModelRegistry::resolve(requested, &self.base_config)?;

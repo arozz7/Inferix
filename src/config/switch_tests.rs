@@ -249,3 +249,20 @@ fn reapplying_the_loaded_model_changes_nothing() {
     assert!(base.same_settings(&same));
     assert!(!base.same_settings(&different));
 }
+
+#[test]
+fn entries_sharing_a_file_differ_by_their_load_flags() {
+    let base = base();
+    let plain = apply_definition(&base, &entry(OTHER_MODEL));
+    let adapted = apply_definition(
+        &base,
+        &ModelDefinition {
+            path: OTHER_MODEL.into(),
+            ..entry_with_flags()
+        },
+    );
+
+    assert!(!plain.same_settings(&adapted));
+    assert!(!adapted.same_settings(&plain));
+    assert!(plain.same_settings(&apply_definition(&base, &entry(OTHER_MODEL))));
+}
