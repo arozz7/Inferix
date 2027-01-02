@@ -14,3 +14,9 @@ Entries without the setting behave as before.
 
 ## Assumptions and risks
 Changing the value takes effect after a restart, like any config change.
+
+## Live check
+Muse Glimmer 1.5 Q8 with the publisher's rank-1 adapter at 1.1, drafter and projector
+loaded. Stock answers, speed and draft acceptance were unchanged by loading it; through
+both APIs the add-on matched llama-server at 1.1, which differed from 1.0 and 0.
+
