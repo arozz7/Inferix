@@ -2644,6 +2644,9 @@ self-tests (`scripts/eval/test.ps1`). Its four short prompts fill in patterns fr
 [How to evaluate a new AI model for real-world coding](https://gab.ai/blog/how-to-evaluate-new-ai-model-for-real-world-coding)
 (gab.ai).
 
+To make your own quantized file from a model's original weights, see
+[docs/quantizing.md](docs/quantizing.md).
+
 ## Claude Code Integration
 
 Claude Code uses the Anthropic API at `/v1/messages`. See
