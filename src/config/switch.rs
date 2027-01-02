@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use super::adapters::{adapters_of, settings_entry};
 use super::{AppConfig, BackendConfig, LoadConfig, ModelConfig, ModelDefinition};
 
 /// The configuration to run `def` with: a copy of `base` with the entry applied.
@@ -13,7 +14,10 @@ use super::{AppConfig, BackendConfig, LoadConfig, ModelConfig, ModelDefinition};
 /// belong to one model file. They are inherited only when `def` points at the
 /// `[model]` file itself; any other model gets just what its entry names.
 pub fn apply_definition(base: &AppConfig, def: &ModelDefinition) -> AppConfig {
+    // An add-on runs with its base's settings, so that the two never need a reload.
+    let def = settings_entry(base, def);
     let mut config = base.clone();
+    config.model.adapters = adapters_of(base, def);
     if def.path != base.model.model_path {
         clear_file_specific_settings(&mut config.model);
     }
@@ -49,7 +53,7 @@ pub fn apply_load_request(
     let mut def = base
         .models
         .iter()
-        .find(|entry| entry.path == model_path)
+        .find(|entry| entry.base.is_none() && entry.path == model_path)
         .cloned()
         .unwrap_or_else(|| ModelDefinition {
             path: model_path,

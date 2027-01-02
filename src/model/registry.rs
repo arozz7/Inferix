@@ -166,7 +166,7 @@ impl ModelRegistry {
 /// GGUF path rather than the short name Inferix's registry and
 /// `/v1/models` use — a raw path would otherwise never match a short name
 /// via [`ModelRegistry::resolve`] or [`ModelRegistry::matches_current`].
-fn normalize_model_query(name: &str) -> String {
+pub(crate) fn normalize_model_query(name: &str) -> String {
     if name.contains('/') || name.contains('\\') {
         if let Some(stem) = Path::new(name).file_stem().and_then(|s| s.to_str()) {
             return stem.to_string();

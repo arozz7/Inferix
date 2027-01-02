@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{apply_definition, AppConfig};
+use super::{apply_definition, entry_problem, AppConfig};
 
 /// A model that was passed over, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -158,7 +158,7 @@ pub fn plan(base: &AppConfig) -> StartupPlan {
             continue;
         };
         let config = apply_definition(base, def);
-        match missing_file(&config) {
+        match entry_problem(base, def) {
             Some(reason) => skipped.push(Skipped {
                 model: name.clone(),
                 reason,

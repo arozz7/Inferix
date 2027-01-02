@@ -427,6 +427,8 @@ Both files are read on every request, so a new export needs no restart.
 |---------|----------|-------------|
 | `name` | Yes | Short identifier used as the OpenAI `model` field |
 | `path` | Yes | Absolute path to the `.gguf` file |
+| `base` | No | Makes this an add-on of that entry; see below |
+| `adapter` | With `base` | The GGUF add-on (LoRA) file |
 | `context_size` | No | Overrides `[model] context_size` for this model |
 | `n_gpu_layers` | No | Overrides `[model] n_gpu_layers` |
 | `main_gpu` | No | Overrides `[model] main_gpu` |
@@ -445,6 +447,13 @@ file. They are inherited from `[model]` only when the entry's `path` is the
 
 `[models.load]` overrides the `[backend]` speculative-decoding, chat-template and
 sampling settings (including `top_k`) and appends its own `extra_flags`.
+
+**Add-on entries.** An entry with `base` and `adapter` runs on the base entry's
+loaded model, so switching between the two names needs no reload. The add-on applies
+only to a request that names it exactly (case ignored); every other request,
+whatever it sends in `lora`, gets the base model. Give it the base's `path` and no
+other setting. The loaded add-on costs the base model no writing speed until it is
+used, and each keeps its own prompt cache.
 
 Every model switch, including `/v1/admin/load`, starts from the settings read at
 startup, so one model's overrides never carry over to the next. Restart Inferix

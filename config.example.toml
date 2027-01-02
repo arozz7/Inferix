@@ -200,6 +200,14 @@ request_timeout_secs = 900
 # top_k            = 0
 # extra_flags      = ["--n-cpu-moe", "20"]
 
+# An add-on (LoRA) of another entry. Both names run as one loaded model, so going from
+# one to the other needs no reload; the add-on applies only to requests that name it.
+# [[models]]
+# name    = "my-second-model-tuned"
+# base    = "my-second-model"
+# path    = "C:/llama/models/second-model.gguf"   # the base's path
+# adapter = "C:/llama/models/tuned-lora.gguf"
+
 # Measured advice for apps (optional). Both files are written by the test harness in
 # scripts/eval and are read on every request, so a new export needs no restart.
 # [profiles]

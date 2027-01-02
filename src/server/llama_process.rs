@@ -11,6 +11,7 @@ use anyhow::{bail, Context, Result};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 
+use super::adapter_request;
 use super::llama_args::build_args;
 use super::llama_output::{forward_stderr, forward_stdout};
 use crate::config::AppConfig;
@@ -160,7 +161,12 @@ impl LlamaProcess {
     /// Wait for the child to be ready; if it does not get there, stop it before
     /// returning, so that its port and GPU memory are free for whatever is started next.
     async fn ready_or_stopped(&self, launched: Instant) -> Result<()> {
-        let ready = self.wait_until_ready(launched).await;
+        let ready = async {
+            self.wait_until_ready(launched).await?;
+            let adapters = &self.config.model.adapters;
+            adapter_request::switch_off(&self.proxy_client, &self.base_url(), adapters).await
+        }
+        .await;
         if ready.is_err() {
             self.kill().await;
         }

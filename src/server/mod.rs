@@ -31,6 +31,9 @@ mod access_guard;
 mod access_guard_tests;
 #[cfg(test)]
 mod access_tests;
+mod adapter_request;
+#[cfg(test)]
+mod adapter_request_tests;
 mod anthropic_reply;
 #[cfg(test)]
 mod anthropic_reply_tests;

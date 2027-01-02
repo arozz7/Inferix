@@ -10,7 +10,7 @@ use axum::http::HeaderValue;
 use axum::middleware::Next;
 use axum::response::Response;
 
-use crate::config::{apply_definition, missing_file, ModelDefinition};
+use crate::config::{entry_problem, ModelDefinition};
 use crate::model::registry::ModelRegistry;
 use crate::server::AppState;
 
@@ -19,7 +19,7 @@ pub const FALLBACK_HEADER: &str = "x-inferix-fallback";
 
 /// Why `def` cannot run, or `None` when its files are all present.
 pub(super) fn unavailable_reason(state: &AppState, def: &ModelDefinition) -> Option<String> {
-    missing_file(&apply_definition(&state.base_config, def))
+    entry_problem(&state.base_config, def)
 }
 
 impl AppState {
